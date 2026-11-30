@@ -50,12 +50,14 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -99,6 +101,7 @@ import com.example.viewmodel.PawGuardSubScreen
 import com.example.viewmodel.PawGuardTab
 import com.example.viewmodel.PawGuardViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
@@ -160,8 +163,14 @@ private fun PawGuardAppRoot(
     val scope = rememberCoroutineScope()
     val languagePreferences = remember(context) { LanguagePreferences(context.applicationContext) }
     val language by languagePreferences.languageFlow.collectAsStateWithLifecycle(initialValue = AppLanguage.EN)
-    val currentUser by remember { Firebase.auth.authStateFlow() }
-        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
 
     CompositionLocalProvider(LocalAppStrings provides stringsFor(language)) {
         Surface(
@@ -175,7 +184,7 @@ private fun PawGuardAppRoot(
                     onLanguageChange = { lang ->
                         scope.launch { languagePreferences.setLanguage(lang) }
                     },
-                    onAuthSuccess = { /* AuthStateListener emits authenticated user */ }
+                    onAuthSuccess = { currentUser = Firebase.auth.currentUser }
                 )
             } else {
                 // Key composition and ViewModel strictly by authenticated UID so account switches tear down cleanly

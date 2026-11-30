@@ -60,11 +60,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.localization.LocalAppStrings
 import com.example.model.AnimalRecord
@@ -270,13 +271,17 @@ fun AnimalsListScreen(
                         .fillMaxSize()
                         .padding(32.dp)
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_empty_animals_1796036960946),
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(R.drawable.img_empty_animals_1796036960946)
+                            .crossfade(true)
+                            .build(),
                         contentDescription = strings.noAnimalsTitle,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(width = 220.dp, height = 165.dp)
                             .clip(RoundedCornerShape(24.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
                     )
                     Spacer(Modifier.height(16.dp))
                     Text(
