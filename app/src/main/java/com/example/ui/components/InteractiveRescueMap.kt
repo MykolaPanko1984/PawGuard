@@ -36,6 +36,7 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -50,10 +51,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil.ImageLoader
@@ -68,6 +71,7 @@ import okhttp3.OkHttpClient
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.atan
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.ln
@@ -143,6 +147,7 @@ fun InteractiveRescueMap(
     onAnimalPinClick: (AnimalRecord) -> Unit = {},
     onMapTap: (Double, Double) -> Unit = { _, _ -> },
     onRequestMyLocation: (() -> Unit)? = null,
+    enablePanGestures: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
@@ -186,7 +191,8 @@ fun InteractiveRescueMap(
     ) {
         val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val heightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
-        val tileSizePx = with(density) { TILE_SIZE_DP.dp.toPx() }
+        val tileSizeIntPx = with(density) { TILE_SIZE_DP.dp.roundToPx() }.coerceAtLeast(1)
+        val tileSizePx = tileSizeIntPx.toFloat()
         val (centerWorldX, centerWorldY) = latLonToWorld(mapLat, mapLon, zoom)
 
         // Subtle cartographic grid fallback (visible immediately while tiles load or offline)
@@ -218,15 +224,14 @@ fun InteractiveRescueMap(
         }
 
         // OpenStreetMap tile layer
-        val tilesHalfX = (widthPx / (2f * tileSizePx)).toInt() + 1
-        val tilesHalfY = (heightPx / (2f * tileSizePx)).toInt() + 1
+        val tilesHalfX = ceil(widthPx / (2f * tileSizePx)).toInt() + 1
+        val tilesHalfY = ceil(heightPx / (2f * tileSizePx)).toInt() + 1
         val baseTileX = floor(centerWorldX).toInt()
         val baseTileY = floor(centerWorldY).toInt()
         val maxTileIndex = (1 shl zoom)
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
+        val gestureModifier = if (enablePanGestures) {
+            Modifier
                 .pointerInput(zoom, widthPx, heightPx) {
                     detectTransformGestures { _, pan, zoomChange, _ ->
                         val (curX, curY) = latLonToWorld(mapLat, mapLon, zoom)
@@ -251,6 +256,14 @@ fun InteractiveRescueMap(
                         onMapTap(lat, lon)
                     }
                 }
+        } else {
+            Modifier
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(gestureModifier)
         ) {
             for (dy in -tilesHalfY..tilesHalfY) {
                 val ty = baseTileY + dy
@@ -262,18 +275,28 @@ fun InteractiveRescueMap(
                     val offsetY = ((ty - centerWorldY) * tileSizePx + heightPx / 2f).roundToInt()
                     val tileUrl = "https://tile.openstreetmap.org/$zoom/$wrappedTx/$ty.png"
 
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(tileUrl)
-                            .crossfade(false)
-                            .build(),
-                        imageLoader = imageLoader,
-                        contentDescription = null,
-                        contentScale = ContentScale.FillBounds,
-                        modifier = Modifier
-                            .offset { IntOffset(offsetX, offsetY) }
-                            .size(TILE_SIZE_DP.dp)
-                    )
+                    key(zoom, wrappedTx, ty) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(tileUrl)
+                                .crossfade(false)
+                                .build(),
+                            imageLoader = imageLoader,
+                            contentDescription = null,
+                            contentScale = ContentScale.FillBounds,
+                            modifier = Modifier
+                                .layout { measurable, _ ->
+                                    // Measure at exact fixed tile size (+1px seam guard) so short mini-maps never squish tiles
+                                    val placeable = measurable.measure(
+                                        Constraints.fixed(tileSizeIntPx + 1, tileSizeIntPx + 1)
+                                    )
+                                    layout(0, 0) {
+                                        placeable.place(offsetX, offsetY)
+                                    }
+                                }
+                                .testTag("map_tile")
+                        )
+                    }
                 }
             }
 
@@ -363,10 +386,11 @@ fun InteractiveRescueMap(
                         .offset {
                             IntOffset(
                                 (sx - pinHalf).roundToInt(),
-                                (sy - pinHalf * 1.6f).roundToInt()
+                                (sy - pinHalf).roundToInt()
                             )
                         }
                         .size(40.dp)
+                        .testTag("map_picked_pin")
                 ) {
                     Surface(
                         shape = CircleShape,
@@ -452,6 +476,7 @@ fun InteractiveRescueMap(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(8.dp)
+                .testTag("map_attribution_bar")
         ) {
             Text(
                 text = String.format(Locale.US, "%.4f, %.4f  •  © OpenStreetMap", mapLat, mapLon),

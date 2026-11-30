@@ -78,6 +78,7 @@ import com.example.viewmodel.AnimalFilters
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import java.util.Locale
 
 @SuppressLint("MissingPermission")
 @Composable
@@ -323,7 +324,9 @@ fun RescueMapScreen(
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
-                                        text = animal.locationLabel.ifBlank { "${animal.latitude}, ${animal.longitude}" },
+                                        text = animal.locationLabel.ifBlank {
+                                            String.format(Locale.US, "%.4f, %.4f", animal.latitude, animal.longitude)
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,

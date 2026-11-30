@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -370,13 +371,17 @@ private fun PawGuardAuthenticatedShell(
                                 Text(
                                     text = strings.appName,
                                     style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("topbar_app_title")
                                 )
                             }
                         },
                         actions = {
-                            SyncStatusChip(syncState = syncState)
-                            Spacer(Modifier.width(8.dp))
+                            SyncStatusChip(syncState = syncState, compact = true)
+                            Spacer(Modifier.width(6.dp))
                             LanguageTogglePill(
                                 currentLanguage = language,
                                 onLanguageChange = { viewModel.setLanguage(it) }

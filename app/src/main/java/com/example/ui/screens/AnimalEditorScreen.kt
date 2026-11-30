@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,6 +44,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.data.MediaProcessor
@@ -598,26 +601,41 @@ fun AnimalEditorScreen(
 
             // 3. Location Picker Section
             SectionCard(title = strings.sectionLocation) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
+                Text(
+                    text = strings.tapMapToPinHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                FilledTonalButton(
+                    onClick = { requestCurrentGps() },
+                    enabled = !locatingGps,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("editor_gps_btn")
                 ) {
-                    Text(
-                        text = strings.tapMapToPinHint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedButton(
-                        onClick = { requestCurrentGps() },
-                        enabled = !locatingGps,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("editor_gps_btn")
-                    ) {
-                        Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (locatingGps) strings.locatingGps else strings.useMyLocation)
+                    if (locatingGps) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else {
+                        Icon(
+                            Icons.Default.MyLocation,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (locatingGps) strings.locatingGps else strings.useMyLocation,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
 
                 InteractiveRescueMap(
@@ -633,9 +651,10 @@ fun AnimalEditorScreen(
                         latitude = lat
                         longitude = lon
                     },
+                    onRequestMyLocation = { requestCurrentGps() },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(210.dp)
+                        .height(220.dp)
                         .clip(RoundedCornerShape(16.dp))
                 )
 

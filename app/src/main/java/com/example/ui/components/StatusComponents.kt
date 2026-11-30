@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -259,7 +260,8 @@ fun ShelterNameDialog(
 @Composable
 fun SyncStatusChip(
     syncState: SyncBadgeState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val strings = LocalAppStrings.current
     val (label, icon, tint, bg) = when (syncState) {
@@ -283,6 +285,8 @@ fun SyncStatusChip(
         )
     }
 
+    val showText = !compact
+
     Surface(
         color = bg,
         shape = RoundedCornerShape(50),
@@ -291,20 +295,28 @@ fun SyncStatusChip(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            modifier = Modifier.padding(
+                horizontal = if (showText) 8.dp else 7.dp,
+                vertical = if (showText) 4.dp else 6.dp
+            )
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
                 tint = tint,
-                modifier = Modifier.size(14.dp)
+                modifier = Modifier.size(15.dp)
             )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = tint,
-                fontWeight = FontWeight.SemiBold
-            )
+            if (showText) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tint,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -321,7 +333,7 @@ fun LanguageTogglePill(
         modifier = modifier.testTag("language_toggle_pill")
     ) {
         Row(
-            modifier = Modifier.padding(2.dp),
+            modifier = Modifier.padding(3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AppLanguage.entries.forEach { lang ->
@@ -330,19 +342,25 @@ fun LanguageTogglePill(
                     color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                     shape = RoundedCornerShape(50),
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 32.dp)
                         .clip(RoundedCornerShape(50))
                         .clickable { onLanguageChange(lang) }
                         .testTag("lang_btn_${lang.code}")
                 ) {
-                    Text(
-                        text = if (lang == AppLanguage.EN) "EN" else "УКР",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (lang == AppLanguage.EN) "EN" else "УКР",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }

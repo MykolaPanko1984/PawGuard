@@ -80,6 +80,7 @@ import com.example.ui.theme.StatusShelterYellow
 import com.example.ui.theme.StatusStreetBg
 import com.example.ui.theme.StatusStreetRed
 import com.example.viewmodel.AnimalFilters
+import java.util.Locale
 
 @Composable
 fun AnimalsListScreen(
@@ -443,7 +444,9 @@ private fun AnimalDirectoryCard(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = animal.locationLabel.ifBlank { "${animal.latitude}, ${animal.longitude}" },
+                            text = animal.locationLabel.ifBlank {
+                                String.format(Locale.US, "%.4f, %.4f", animal.latitude, animal.longitude)
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

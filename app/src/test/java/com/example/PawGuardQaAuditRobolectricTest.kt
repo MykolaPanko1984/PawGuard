@@ -3,20 +3,51 @@ package com.example
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import kotlin.math.abs
 import com.example.data.MediaProcessor
 import com.example.data.NotificationHelper
 import com.example.data.ReportExporter
@@ -35,6 +66,7 @@ import com.example.model.PendingMediaDraft
 import com.example.model.SyncBadgeState
 import com.example.model.UserRole
 import com.example.ui.components.InteractiveRescueMap
+import com.example.ui.components.LanguageTogglePill
 import com.example.ui.components.SyncStatusChip
 import com.example.ui.components.openInExternalMaps
 import com.example.ui.components.shareUrgentAnimalIntent
@@ -736,5 +768,359 @@ class PawGuardQaAuditRobolectricTest {
         assertTrue("CSV must include shelter name for IN_SHELTER animal", csvText.contains("Притулок Добрі Руки"))
         assertFalse("CSV must not export stale shelter name for non-shelter animal", csvText.contains("StaleShelterShouldNotExport"))
     }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun `flow 1 narrow TopAppBar keeps PawGuard single row across all sync states and language toggle`() {
+        var currentSync by mutableStateOf(SyncBadgeState.ONLINE_SYNCED)
+        var currentLang by mutableStateOf(AppLanguage.UK)
+
+        composeTestRule.setContent {
+            val activeStrings = if (currentLang == AppLanguage.UK) UkStrings else EnStrings
+            CompositionLocalProvider(LocalAppStrings provides activeStrings) {
+                PawGuardTheme {
+                    Box(modifier = Modifier.width(360.dp)) {
+                        TopAppBar(
+                            title = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(modifier = Modifier.size(22.dp))
+                                    Text(
+                                        text = activeStrings.appName,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("topbar_app_title")
+                                    )
+                                }
+                            },
+                            actions = {
+                                SyncStatusChip(syncState = currentSync, compact = true)
+                                Spacer(Modifier.width(6.dp))
+                                LanguageTogglePill(
+                                    currentLanguage = currentLang,
+                                    onLanguageChange = { currentLang = it }
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Verify all 3 sync states in Ukrainian
+        val expectedUkLabels = mapOf(
+            SyncBadgeState.ONLINE_SYNCED to UkStrings.syncOnline,
+            SyncBadgeState.SYNCING_PENDING to UkStrings.syncPending,
+            SyncBadgeState.OFFLINE_QUEUED to UkStrings.syncOffline
+        )
+        expectedUkLabels.forEach { (state, expectedContentDesc) ->
+            currentSync = state
+            composeTestRule.waitForIdle()
+            val titleBounds = composeTestRule.onNodeWithTag("topbar_app_title").getBoundsInRoot()
+            val syncBounds = composeTestRule.onNodeWithTag("sync_status_chip").getBoundsInRoot()
+            val langBounds = composeTestRule.onNodeWithTag("language_toggle_pill").getBoundsInRoot()
+
+            assertTrue(
+                "PawGuard must stay single-row in state=$state (height=${titleBounds.height})",
+                titleBounds.height < 34.dp
+            )
+            assertTrue(
+                "Compact sync badge must stay narrow in state=$state (width=${syncBounds.width})",
+                syncBounds.width <= 40.dp
+            )
+            assertTrue(
+                "Language toggle pill must stay compact (width=${langBounds.width})",
+                langBounds.width <= 110.dp
+            )
+            assertTrue(
+                "TopAppBar must leave ample width for PawGuard in state=$state (gap=${syncBounds.left - titleBounds.left})",
+                (syncBounds.left - titleBounds.left) >= 150.dp
+            )
+            composeTestRule.onNodeWithContentDescription(expectedContentDesc, useUnmergedTree = true)
+                .assertIsDisplayed()
+        }
+
+        // Interactive language switch UK -> EN -> UK
+        composeTestRule.onNodeWithTag("lang_btn_en").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(AppLanguage.EN, currentLang)
+        composeTestRule.onNodeWithContentDescription(EnStrings.syncOffline, useUnmergedTree = true)
+            .assertIsDisplayed()
+        val enTitleBounds = composeTestRule.onNodeWithTag("topbar_app_title").getBoundsInRoot()
+        assertTrue("PawGuard stays single-row in EN", enTitleBounds.height < 34.dp)
+
+        composeTestRule.onNodeWithTag("lang_btn_uk").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(AppLanguage.UK, currentLang)
+    }
+
+    @Test
+    fun `flow 1 animal list card formats fallback coordinates to 4 decimals cleanly`() {
+        val rawCoordAnimal = streetAnimal.copy(
+            id = "muha_raw",
+            name = "муха",
+            locationLabel = "",
+            latitude = 48.89049986806744,
+            longitude = 24.75993123456789
+        )
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides UkStrings) {
+                PawGuardTheme {
+                    AnimalsListScreen(
+                        animals = listOf(rawCoordAnimal),
+                        totalAnimalsCount = 1,
+                        filters = AnimalFilters(),
+                        userRole = UserRole.VOLUNTEER,
+                        isExporting = false,
+                        onSearchChange = {},
+                        onStatusFilterChange = {},
+                        onSpeciesFilterChange = {},
+                        onToggleUrgentOnly = {},
+                        onUpdateAnimalStatus = { _, _ -> },
+                        onOpenAnimalDetail = {},
+                        onAddAnimal = {},
+                        onExportCsv = {},
+                        onExportPdf = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("48.8905, 24.7599", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `flow 2 detail mini-map has seamless full-size tiles without blank rows and pin stays centered across zoom and scroll`() {
+        val muha = streetAnimal.copy(
+            id = "muha_detail",
+            name = "муха",
+            latitude = 48.89050,
+            longitude = 24.75993,
+            locationLabel = ""
+        )
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides UkStrings) {
+                PawGuardTheme {
+                    Box(modifier = Modifier.width(360.dp)) {
+                        AnimalDetailScreen(
+                            animal = muha,
+                            mediaItems = emptyList(),
+                            userRole = UserRole.VOLUNTEER,
+                            currentUserId = "u1",
+                            onBack = {},
+                            onEdit = {},
+                            onDelete = {},
+                            onStatusChange = {}
+                        )
+                    }
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        val mapNode = composeTestRule.onNodeWithTag("interactive_rescue_map").performScrollTo()
+        mapNode.assertIsDisplayed()
+        val mapBounds = mapNode.getBoundsInRoot()
+
+        // 1. Verify every OSM tile is measured at full 256dp (not squished to 200dp) and tiles cover 100% of viewport height with zero gaps
+        val tileNodes = composeTestRule.onAllNodesWithTag("map_tile", useUnmergedTree = true)
+            .fetchSemanticsNodes()
+        assertTrue("Mini-map must render OSM tiles", tileNodes.isNotEmpty())
+
+        val tileBoundsList = (0 until tileNodes.size).map { idx ->
+            composeTestRule.onAllNodesWithTag("map_tile", useUnmergedTree = true)[idx]
+                .getUnclippedBoundsInRoot()
+        }
+        tileBoundsList.forEach { tb ->
+            assertTrue(
+                "Tile width must not be squished below 256dp (was ${tb.width})",
+                tb.width >= 255.dp
+            )
+            assertTrue(
+                "Tile height must not be squished to mini-map height (was ${tb.height})",
+                tb.height >= 255.dp
+            )
+        }
+
+        // Merge distinct vertical intervals of rendered tiles and prove continuous coverage of [mapBounds.top, mapBounds.bottom]
+        val yIntervals = tileBoundsList
+            .map { it.top.value to it.bottom.value }
+            .distinct()
+            .sortedBy { it.first }
+        var coveredTop = yIntervals.first().first
+        var coveredBottom = yIntervals.first().second
+        for (i in 1 until yIntervals.size) {
+            val (nextTop, nextBottom) = yIntervals[i]
+            assertTrue(
+                "Horizontal gap ('weird row') detected between map tile rows: prevBottom=$coveredBottom, nextTop=$nextTop",
+                nextTop <= coveredBottom + 1f
+            )
+            if (nextBottom > coveredBottom) coveredBottom = nextBottom
+        }
+        assertTrue(
+            "Tile coverage must reach top of mini-map (coveredTop=$coveredTop, mapTop=${mapBounds.top.value})",
+            coveredTop <= mapBounds.top.value + 1f
+        )
+        assertTrue(
+            "Tile coverage must reach bottom of mini-map (coveredBottom=$coveredBottom, mapBottom=${mapBounds.bottom.value})",
+            coveredBottom >= mapBounds.bottom.value - 1f
+        )
+
+        // 2. Verify pin is centered in the mini-map and does not collide with the bottom attribution bar
+        fun assertPinCenteredAndClear(stage: String) {
+            val mBounds = composeTestRule.onNodeWithTag("interactive_rescue_map").getBoundsInRoot()
+            val pBounds = composeTestRule.onNodeWithTag("map_pin_muha_detail", useUnmergedTree = true)
+                .getBoundsInRoot()
+            val attrBounds = composeTestRule.onNodeWithTag("map_attribution_bar", useUnmergedTree = true)
+                .getBoundsInRoot()
+            val mapCenterX = (mBounds.left.value + mBounds.right.value) / 2f
+            val mapCenterY = (mBounds.top.value + mBounds.bottom.value) / 2f
+            val pinCenterX = (pBounds.left.value + pBounds.right.value) / 2f
+            val pinCenterY = (pBounds.top.value + pBounds.bottom.value) / 2f
+
+            assertTrue(
+                "[$stage] Pin X must be centered (pinX=$pinCenterX, mapX=$mapCenterX)",
+                abs(pinCenterX - mapCenterX) <= 4f
+            )
+            assertTrue(
+                "[$stage] Pin Y must be centered (pinY=$pinCenterY, mapY=$mapCenterY)",
+                abs(pinCenterY - mapCenterY) <= 4f
+            )
+            assertTrue(
+                "[$stage] Pin must stay clear above attribution bar (pinBottom=${pBounds.bottom}, attrTop=${attrBounds.top})",
+                pBounds.bottom < attrBounds.top
+            )
+        }
+
+        assertPinCenteredAndClear("initial")
+
+        // 3. Zoom in and zoom out must keep pin centered
+        composeTestRule.onNodeWithTag("map_zoom_in").performClick()
+        composeTestRule.waitForIdle()
+        assertPinCenteredAndClear("after_zoom_in")
+
+        composeTestRule.onNodeWithTag("map_zoom_out").performClick()
+        composeTestRule.waitForIdle()
+        assertPinCenteredAndClear("after_zoom_out")
+
+        // 4. Vertical drag/scroll across mini-map must NOT pan the map or drift the pin
+        composeTestRule.onNodeWithTag("interactive_rescue_map").performTouchInput { swipeUp() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("interactive_rescue_map").performScrollTo()
+        composeTestRule.waitForIdle()
+        assertPinCenteredAndClear("after_vertical_swipe")
+    }
+
+    @Test
+    fun `flow 3 editor Ukrainian GPS button is full-width single-line and map tap-to-pin plus GPS controls work`() {
+        var snackbarFeedback: String? = null
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides UkStrings) {
+                PawGuardTheme {
+                    Box(modifier = Modifier.width(360.dp)) {
+                        AnimalEditorScreen(
+                            existingAnimal = null,
+                            existingMedia = emptyList(),
+                            initialLat = 50.45010,
+                            initialLon = 30.52340,
+                            aiParseState = AiParseState.Idle,
+                            isSaving = false,
+                            onParseMedicalCard = { _, _, _ -> },
+                            onResetAiState = {},
+                            onSave = { _, _, _, _ -> },
+                            onBack = {},
+                            onShowMessage = { snackbarFeedback = it }
+                        )
+                    }
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        // 1. Verify GPS button layout: wide single-line button cleanly above the map
+        val gpsBtn = composeTestRule.onNodeWithTag("editor_gps_btn").performScrollTo()
+        gpsBtn.assertIsDisplayed()
+        val gpsBounds = gpsBtn.getBoundsInRoot()
+        assertTrue(
+            "GPS button must be wide full-width horizontal button (w=${gpsBounds.width})",
+            gpsBounds.width >= 240.dp
+        )
+        assertTrue(
+            "GPS button must be single-row touch height 48..60dp, not squished vertical tower (h=${gpsBounds.height})",
+            gpsBounds.height in 48.dp..60.dp
+        )
+        composeTestRule.onNodeWithText(UkStrings.useMyLocation, useUnmergedTree = true).assertIsDisplayed()
+
+        // 2. Scroll to map and verify GPS button sits above map and in-map GPS control doesn't collide with zoom or attribution
+        val mapNode = composeTestRule.onNodeWithTag("interactive_rescue_map").performScrollTo()
+        mapNode.assertIsDisplayed()
+        val mapBoundsAfter = mapNode.getBoundsInRoot()
+        val gpsBoundsAfter = composeTestRule.onNodeWithTag("editor_gps_btn").getBoundsInRoot()
+        assertTrue(
+            "GPS button must sit cleanly above the map (gpsBottom=${gpsBoundsAfter.bottom}, mapTop=${mapBoundsAfter.top})",
+            gpsBoundsAfter.bottom <= mapBoundsAfter.top
+        )
+
+        val zoomOutBounds = composeTestRule.onNodeWithTag("map_zoom_out").getBoundsInRoot()
+        val myLocBounds = composeTestRule.onNodeWithTag("map_my_location").assertIsDisplayed().getBoundsInRoot()
+        val attrBounds = composeTestRule.onNodeWithTag("map_attribution_bar", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue(
+            "In-map GPS button must sit cleanly below zoom controls (zoomOutBottom=${zoomOutBounds.bottom}, myLocTop=${myLocBounds.top})",
+            myLocBounds.top >= zoomOutBounds.bottom
+        )
+        assertTrue(
+            "In-map GPS button must not collide with attribution footer (myLocRight=${myLocBounds.right}, attrRight=${attrBounds.right})",
+            myLocBounds.left >= attrBounds.right || myLocBounds.bottom <= attrBounds.top
+        )
+
+        // 3. Verify initial coordinates & tap-to-pin updates coordinates and keeps picker pin rendered
+        composeTestRule.onNodeWithText("${UkStrings.fieldCoordinates}: 50.45010, 30.52340")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("interactive_rescue_map")
+            .performScrollTo()
+            .performTouchInput {
+                click(Offset(width * 0.25f, height * 0.25f))
+            }
+        composeTestRule.waitForIdle()
+
+        // Initial exact coordinate string should have changed after tapping off-center on the map
+        val unchangedNodes = composeTestRule
+            .onAllNodesWithTag("map_picked_pin", useUnmergedTree = true)
+            .fetchSemanticsNodes()
+        assertEquals("Picked pin must remain visible after map tap", 1, unchangedNodes.size)
+        val initialCoordsStillPresent = try {
+            composeTestRule.onNodeWithText("${UkStrings.fieldCoordinates}: 50.45010, 30.52340")
+                .assertIsDisplayed()
+            true
+        } catch (_: AssertionError) {
+            false
+        }
+        assertFalse("Tapping the editor map must update picked coordinates", initialCoordsStillPresent)
+
+        // 4. Verify zoom in/out works cleanly in picker mode
+        composeTestRule.onNodeWithTag("map_zoom_in").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("map_zoom_out").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("map_picked_pin", useUnmergedTree = true).assertIsDisplayed()
+
+        // 5. Verify both GPS trigger buttons are clickable without crashing (snackbar or permission prompt)
+        composeTestRule.onNodeWithTag("editor_gps_btn").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("map_my_location").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        // No unhandled exception; snackbarFeedback may be null if ActivityResultLauncher handled permission
+        assertTrue(snackbarFeedback == null || snackbarFeedback!!.isNotBlank())
+    }
 }
+
 

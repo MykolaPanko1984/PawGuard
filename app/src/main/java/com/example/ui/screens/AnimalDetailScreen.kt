@@ -591,9 +591,10 @@ fun AnimalDetailScreen(
                             centerLat = animal.latitude,
                             centerLon = animal.longitude,
                             initialZoom = 14,
+                            enablePanGestures = false,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(190.dp)
+                                .height(200.dp)
                                 .clip(RoundedCornerShape(16.dp))
                         )
                     }
