@@ -1,0 +1,464 @@
+package com.example.ui.components
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import coil.ImageLoader
+import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import com.example.model.AnimalRecord
+import com.example.model.AnimalSpecies
+import com.example.ui.theme.StatusStreetRed
+import com.example.ui.theme.Terracotta
+import okhttp3.OkHttpClient
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.atan
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sinh
+import kotlin.math.tan
+
+private const val TILE_SIZE_DP = 256
+
+private fun latLonToWorld(lat: Double, lon: Double, zoom: Int): Pair<Double, Double> {
+    val clampedLat = lat.coerceIn(-85.0511, 85.0511)
+    val n = 2.0.pow(zoom.toDouble())
+    val x = (lon + 180.0) / 360.0 * n
+    val latRad = Math.toRadians(clampedLat)
+    val y = (1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / PI) / 2.0 * n
+    return x to y
+}
+
+private fun worldToLatLon(x: Double, y: Double, zoom: Int): Pair<Double, Double> {
+    val n = 2.0.pow(zoom.toDouble())
+    val lon = (x / n) * 360.0 - 180.0
+    val latRad = atan(sinh(PI * (1.0 - 2.0 * y / n)))
+    val lat = Math.toDegrees(latRad).coerceIn(-85.0, 85.0)
+    return lat to lon.coerceIn(-180.0, 180.0)
+}
+
+private object OsmTileImageLoader {
+    @Volatile
+    private var instance: ImageLoader? = null
+
+    fun get(context: Context): ImageLoader {
+        return instance ?: synchronized(this) {
+            instance ?: run {
+                val appContext = context.applicationContext
+                val okHttp = OkHttpClient.Builder()
+                    .addInterceptor { chain ->
+                        val req = chain.request().newBuilder()
+                            .header("User-Agent", "PawGuardRescueAndroid/1.0 (https://pawguard.rescue)")
+                            .build()
+                        chain.proceed(req)
+                    }
+                    .build()
+                ImageLoader.Builder(appContext)
+                    .okHttpClient(okHttp)
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .build()
+                    .also { instance = it }
+            }
+        }
+    }
+}
+
+@Composable
+fun rememberOsmImageLoader(): ImageLoader {
+    val context = LocalContext.current
+    return remember(context.applicationContext) {
+        OsmTileImageLoader.get(context)
+    }
+}
+
+@Composable
+fun InteractiveRescueMap(
+    animals: List<AnimalRecord>,
+    selectedAnimalId: String?,
+    centerLat: Double,
+    centerLon: Double,
+    initialZoom: Int = 13,
+    pickerMode: Boolean = false,
+    pickedLat: Double? = null,
+    pickedLon: Double? = null,
+    onAnimalPinClick: (AnimalRecord) -> Unit = {},
+    onMapTap: (Double, Double) -> Unit = { _, _ -> },
+    onRequestMyLocation: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    val context = LocalContext.current
+    val imageLoader = rememberOsmImageLoader()
+
+    var mapLat by rememberSaveable { mutableDoubleStateOf(centerLat) }
+    var mapLon by rememberSaveable { mutableDoubleStateOf(centerLon) }
+    var zoom by rememberSaveable { mutableIntStateOf(initialZoom.coerceIn(4, 17)) }
+
+    LaunchedEffect(centerLat, centerLon) {
+        mapLat = centerLat
+        mapLon = centerLon
+    }
+
+    val pulseTransition = rememberInfiniteTransition(label = "urgentPulse")
+    val pulseScale by pulseTransition.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.45f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "pulseScale"
+    )
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = 0.65f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "pulseAlpha"
+    )
+
+    BoxWithConstraints(
+        modifier = modifier
+            .clipToBounds()
+            .background(Color(0xFFE7EDE5))
+            .testTag("interactive_rescue_map")
+    ) {
+        val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val heightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+        val tileSizePx = with(density) { TILE_SIZE_DP.dp.toPx() }
+        val (centerWorldX, centerWorldY) = latLonToWorld(mapLat, mapLon, zoom)
+
+        // Subtle cartographic grid fallback (visible immediately while tiles load or offline)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val gridStep = 64.dp.toPx()
+            val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+            var x = 0f
+            while (x < size.width) {
+                drawLine(
+                    color = Color(0xFFCAD8C8),
+                    start = Offset(x, 0f),
+                    end = Offset(x, size.height),
+                    strokeWidth = 1f,
+                    pathEffect = dash
+                )
+                x += gridStep
+            }
+            var y = 0f
+            while (y < size.height) {
+                drawLine(
+                    color = Color(0xFFCAD8C8),
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 1f,
+                    pathEffect = dash
+                )
+                y += gridStep
+            }
+        }
+
+        // OpenStreetMap tile layer
+        val tilesHalfX = (widthPx / (2f * tileSizePx)).toInt() + 1
+        val tilesHalfY = (heightPx / (2f * tileSizePx)).toInt() + 1
+        val baseTileX = floor(centerWorldX).toInt()
+        val baseTileY = floor(centerWorldY).toInt()
+        val maxTileIndex = (1 shl zoom)
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(zoom, widthPx, heightPx) {
+                    detectTransformGestures { _, pan, zoomChange, _ ->
+                        val (curX, curY) = latLonToWorld(mapLat, mapLon, zoom)
+                        val newWorldX = curX - (pan.x / tileSizePx)
+                        val newWorldY = curY - (pan.y / tileSizePx)
+                        val (newLat, newLon) = worldToLatLon(newWorldX, newWorldY, zoom)
+                        mapLat = newLat
+                        mapLon = newLon
+                        if (zoomChange > 1.25f && zoom < 17) {
+                            zoom++
+                        } else if (zoomChange < 0.78f && zoom > 4) {
+                            zoom--
+                        }
+                    }
+                }
+                .pointerInput(zoom, mapLat, mapLon, widthPx, heightPx) {
+                    detectTapGestures { tapOffset ->
+                        val (curX, curY) = latLonToWorld(mapLat, mapLon, zoom)
+                        val tappedWorldX = curX + (tapOffset.x - widthPx / 2f) / tileSizePx
+                        val tappedWorldY = curY + (tapOffset.y - heightPx / 2f) / tileSizePx
+                        val (lat, lon) = worldToLatLon(tappedWorldX, tappedWorldY, zoom)
+                        onMapTap(lat, lon)
+                    }
+                }
+        ) {
+            for (dy in -tilesHalfY..tilesHalfY) {
+                val ty = baseTileY + dy
+                if (ty < 0 || ty >= maxTileIndex) continue
+                for (dx in -tilesHalfX..tilesHalfX) {
+                    val rawTx = baseTileX + dx
+                    val wrappedTx = ((rawTx % maxTileIndex) + maxTileIndex) % maxTileIndex
+                    val offsetX = ((rawTx - centerWorldX) * tileSizePx + widthPx / 2f).roundToInt()
+                    val offsetY = ((ty - centerWorldY) * tileSizePx + heightPx / 2f).roundToInt()
+                    val tileUrl = "https://tile.openstreetmap.org/$zoom/$wrappedTx/$ty.png"
+
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(tileUrl)
+                            .crossfade(false)
+                            .build(),
+                        imageLoader = imageLoader,
+                        contentDescription = null,
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier
+                            .offset { IntOffset(offsetX, offsetY) }
+                            .size(TILE_SIZE_DP.dp)
+                    )
+                }
+            }
+
+            // Animal markers
+            animals.forEach { animal ->
+                val (wx, wy) = latLonToWorld(animal.latitude, animal.longitude, zoom)
+                val sx = (wx - centerWorldX) * tileSizePx + widthPx / 2f
+                val sy = (wy - centerWorldY) * tileSizePx + heightPx / 2f
+                if (sx > -80f && sx < widthPx + 80f && sy > -80f && sy < heightPx + 80f) {
+                    val isSelected = animal.id == selectedAnimalId
+                    val pinColor = animal.resolvedStatus().accentColor()
+                    val pinSize = if (isSelected) 44.dp else 36.dp
+                    val halfPx = with(density) { (pinSize / 2).toPx() }
+
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .offset {
+                                IntOffset(
+                                    (sx - halfPx).roundToInt(),
+                                    (sy - halfPx).roundToInt()
+                                )
+                            }
+                            .size(pinSize)
+                            .testTag("map_pin_${animal.id}")
+                            .clickable { onAnimalPinClick(animal) }
+                    ) {
+                        if (animal.urgentAdoption) {
+                            Box(
+                                modifier = Modifier
+                                    .size(pinSize * pulseScale)
+                                    .clip(CircleShape)
+                                    .background(StatusStreetRed.copy(alpha = pulseAlpha))
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = pinColor,
+                            shadowElevation = if (isSelected) 8.dp else 4.dp,
+                            modifier = Modifier
+                                .size(if (isSelected) 40.dp else 32.dp)
+                                .border(
+                                    width = if (isSelected) 3.dp else 2.dp,
+                                    color = Color.White,
+                                    shape = CircleShape
+                                )
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Pets,
+                                    contentDescription = animal.name,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(if (isSelected) 20.dp else 16.dp)
+                                )
+                            }
+                        }
+                        // Species badge dot
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(15.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .border(1.dp, pinColor, CircleShape)
+                        ) {
+                            Text(
+                                text = if (animal.resolvedSpecies() == AnimalSpecies.DOG) "D" else "C",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = pinColor
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Picked pin marker (in editor picker mode)
+            if (pickerMode && pickedLat != null && pickedLon != null) {
+                val (wx, wy) = latLonToWorld(pickedLat, pickedLon, zoom)
+                val sx = (wx - centerWorldX) * tileSizePx + widthPx / 2f
+                val sy = (wy - centerWorldY) * tileSizePx + heightPx / 2f
+                val pinHalf = with(density) { 20.dp.toPx() }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                (sx - pinHalf).roundToInt(),
+                                (sy - pinHalf * 1.6f).roundToInt()
+                            )
+                        }
+                        .size(40.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Terracotta,
+                        shadowElevation = 6.dp,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .border(2.5.dp, Color.White, CircleShape)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.PushPin,
+                                contentDescription = "Selected Location",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Map zoom & GPS controls
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 10.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                shadowElevation = 4.dp
+            ) {
+                Column {
+                    IconButton(
+                        onClick = { if (zoom < 17) zoom++ },
+                        modifier = Modifier.testTag("map_zoom_in")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Zoom in",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    IconButton(
+                        onClick = { if (zoom > 4) zoom-- },
+                        modifier = Modifier.testTag("map_zoom_out")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Remove,
+                            contentDescription = "Zoom out",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
+            if (onRequestMyLocation != null) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    shadowElevation = 4.dp
+                ) {
+                    IconButton(
+                        onClick = onRequestMyLocation,
+                        modifier = Modifier.testTag("map_my_location")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MyLocation,
+                            contentDescription = "My location",
+                            tint = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                }
+            }
+        }
+
+        // Subtle coordinates & OSM attribution footer
+        Surface(
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(8.dp)
+        ) {
+            Text(
+                text = String.format(Locale.US, "%.4f, %.4f  •  © OpenStreetMap", mapLat, mapLon),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+        }
+    }
+}

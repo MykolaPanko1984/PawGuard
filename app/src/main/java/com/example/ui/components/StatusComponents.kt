@@ -1,0 +1,476 @@
+package com.example.ui.components
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.util.LruCache
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import com.example.data.MediaProcessor
+import com.example.localization.AppLanguage
+import com.example.localization.AppStrings
+import com.example.localization.LocalAppStrings
+import com.example.model.AnimalRecord
+import com.example.model.AnimalStatus
+import com.example.model.SyncBadgeState
+import com.example.ui.theme.StatusFosterBg
+import com.example.ui.theme.StatusFosterBlue
+import com.example.ui.theme.StatusPlacedBg
+import com.example.ui.theme.StatusPlacedGreen
+import com.example.ui.theme.StatusShelterBg
+import com.example.ui.theme.StatusShelterYellow
+import com.example.ui.theme.StatusStreetBg
+import com.example.ui.theme.StatusStreetRed
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.URI
+import java.util.Locale
+
+private val base64BitmapCache = LruCache<String, Bitmap>(24)
+
+private fun bitmapCacheKey(base64: String): String =
+    "${base64.length}:${base64.hashCode()}:${base64.take(24)}:${base64.takeLast(24)}"
+
+/**
+ * Strict web URL validator allowing only http:// and https:// URLs with a non-blank host.
+ * Prevents unsafe URI schemes (javascript:, file:, content:, intent:, tel:, etc.).
+ */
+fun isValidWebUrl(raw: String?): Boolean {
+    val trimmed = raw?.trim() ?: return false
+    if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return false
+    return try {
+        val uri = URI(trimmed)
+        val scheme = uri.scheme?.lowercase(Locale.US)
+        (scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank()
+    } catch (_: Exception) {
+        false
+    }
+}
+
+fun AnimalStatus.accentColor(): Color = when (this) {
+    AnimalStatus.PLACED -> StatusPlacedGreen
+    AnimalStatus.IN_SHELTER -> StatusShelterYellow
+    AnimalStatus.IN_FOSTER -> StatusFosterBlue
+    AnimalStatus.ON_STREET -> StatusStreetRed
+}
+
+fun AnimalStatus.containerColor(): Color = when (this) {
+    AnimalStatus.PLACED -> StatusPlacedBg
+    AnimalStatus.IN_SHELTER -> StatusShelterBg
+    AnimalStatus.IN_FOSTER -> StatusFosterBg
+    AnimalStatus.ON_STREET -> StatusStreetBg
+}
+
+@Composable
+fun StatusDropdownPill(
+    status: AnimalStatus,
+    enabled: Boolean,
+    onStatusSelected: (AnimalStatus) -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String = "status_dropdown"
+) {
+    val strings = LocalAppStrings.current
+    var expanded by remember { mutableStateOf(false) }
+    val accent = status.accentColor()
+    val container = status.containerColor()
+
+    Box(modifier = modifier) {
+        Surface(
+            color = container,
+            shape = RoundedCornerShape(50),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag(testTag)
+                .clip(RoundedCornerShape(50))
+                .clickable(enabled = enabled) { expanded = true }
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = status.label(strings),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (enabled) {
+                    Icon(
+                        imageVector = Icons.Default.ArrowDropDown,
+                        contentDescription = strings.fieldStatus,
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            AnimalStatus.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(option.accentColor())
+                            )
+                            Text(
+                                text = option.label(strings),
+                                fontWeight = if (option == status) FontWeight.Bold else FontWeight.Normal,
+                                color = option.accentColor()
+                            )
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onStatusSelected(option)
+                    },
+                    modifier = Modifier.testTag("status_option_${option.name.lowercase()}")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ShelterNameDialog(
+    initialShelterName: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    var shelterDraft by remember(initialShelterName) { mutableStateOf(initialShelterName) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = { Text(strings.shelterDialogTitle) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = strings.shelterDialogHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = shelterDraft,
+                    onValueChange = { shelterDraft = it.take(150) },
+                    label = { Text(strings.fieldShelterName) },
+                    placeholder = { Text(strings.shelterNamePlaceholder) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dialog_shelter_name_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(shelterDraft.trim()) },
+                modifier = Modifier.testTag("dialog_shelter_save_btn")
+            ) {
+                Text(strings.save)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("dialog_shelter_cancel_btn")
+            ) {
+                Text(strings.cancel)
+            }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .widthIn(max = 420.dp)
+            .testTag("shelter_name_dialog")
+    )
+}
+
+@Composable
+fun SyncStatusChip(
+    syncState: SyncBadgeState,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalAppStrings.current
+    val (label, icon, tint, bg) = when (syncState) {
+        SyncBadgeState.ONLINE_SYNCED -> Quad(
+            strings.syncOnline,
+            Icons.Default.CloudDone,
+            StatusPlacedGreen,
+            StatusPlacedBg
+        )
+        SyncBadgeState.SYNCING_PENDING -> Quad(
+            strings.syncPending,
+            Icons.Default.CloudSync,
+            StatusShelterYellow,
+            StatusShelterBg
+        )
+        SyncBadgeState.OFFLINE_QUEUED -> Quad(
+            strings.syncOffline,
+            Icons.Default.CloudOff,
+            StatusStreetRed,
+            StatusStreetBg
+        )
+    }
+
+    Surface(
+        color = bg,
+        shape = RoundedCornerShape(50),
+        modifier = modifier.testTag("sync_status_chip")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = tint,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
+fun LanguageTogglePill(
+    currentLanguage: AppLanguage,
+    onLanguageChange: (AppLanguage) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(50),
+        modifier = modifier.testTag("language_toggle_pill")
+    ) {
+        Row(
+            modifier = Modifier.padding(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AppLanguage.entries.forEach { lang ->
+                val selected = lang == currentLanguage
+                Surface(
+                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(50))
+                        .clickable { onLanguageChange(lang) }
+                        .testTag("lang_btn_${lang.code}")
+                ) {
+                    Text(
+                        text = if (lang == AppLanguage.EN) "EN" else "УКР",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Base64PhotoBox(
+    base64: String?,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop
+) {
+    val cachedBitmap = remember(base64) {
+        if (base64.isNullOrBlank()) null else base64BitmapCache.get(bitmapCacheKey(base64))
+    }
+    val bitmap by produceState<Bitmap?>(initialValue = cachedBitmap, key1 = base64) {
+        if (base64.isNullOrBlank()) {
+            value = null
+            return@produceState
+        }
+        val key = bitmapCacheKey(base64)
+        val existing = base64BitmapCache.get(key)
+        if (existing != null) {
+            value = existing
+            return@produceState
+        }
+        val decoded = withContext(Dispatchers.Default) {
+            MediaProcessor.decodeBase64Bitmap(base64)
+        }
+        if (decoded != null) {
+            base64BitmapCache.put(key, decoded)
+        }
+        value = decoded
+    }
+
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap!!.asImageBitmap(),
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier
+        )
+    } else {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Pets,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier.size(32.dp)
+            )
+        }
+    }
+}
+
+fun shareUrgentAnimalIntent(context: Context, animal: AnimalRecord, strings: AppStrings): Boolean {
+    val mapsUrl = String.format(
+        Locale.US,
+        "https://maps.google.com/?q=%.5f,%.5f",
+        animal.latitude,
+        animal.longitude
+    )
+    val text = buildString {
+        if (animal.urgentAdoption) {
+            appendLine("⚠️ ${strings.shareTemplateHeader} ⚠️")
+        }
+        appendLine("${animal.name} (${animal.resolvedSpecies().label(strings)}, ${animal.resolvedSex().label(strings)}, ${animal.age.ifBlank { "-" }})")
+        appendLine("${strings.shareTemplateStatus}: ${animal.resolvedStatus().label(strings)}")
+        if (animal.resolvedStatus() == AnimalStatus.IN_SHELTER && animal.shelterName.isNotBlank()) {
+            appendLine("${strings.shelterLabelPrefix}: ${animal.shelterName}")
+        }
+        if (animal.tagNumber.isNotBlank()) {
+            appendLine("${strings.shareTemplateTag}: ${animal.tagNumber}")
+        }
+        if (animal.urgentReason.isNotBlank()) {
+            appendLine("${strings.shareTemplateNote}: ${animal.urgentReason}")
+        }
+        if (animal.healthNotes.isNotBlank()) {
+            appendLine("${strings.shareTemplateHealth}: ${animal.healthNotes}")
+        }
+        appendLine("${strings.shareTemplateLocation}: ${animal.locationLabel.ifBlank { "${animal.latitude}, ${animal.longitude}" }}")
+        appendLine("${strings.shareTemplateMap}: $mapsUrl")
+        appendLine()
+        append(strings.shareTemplateFooter)
+    }
+
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "${strings.appName}: ${animal.name}")
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    val chooser = Intent.createChooser(intent, strings.shareUrgent).apply {
+        if (context !is Activity) {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+    return try {
+        context.startActivity(chooser)
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
+
+fun openInExternalMaps(context: Context, lat: Double, lon: Double, label: String): Boolean {
+    val encoded = Uri.encode(label.ifBlank { "PawGuard Pin" })
+    val geoUri = Uri.parse(String.format(Locale.US, "geo:%.5f,%.5f?q=%.5f,%.5f(%s)", lat, lon, lat, lon, encoded))
+    val geoIntent = Intent(Intent.ACTION_VIEW, geoUri).apply {
+        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return try {
+        context.startActivity(geoIntent)
+        true
+    } catch (_: Exception) {
+        val webUri = Uri.parse(String.format(Locale.US, "https://maps.google.com/?q=%.5f,%.5f", lat, lon))
+        val webIntent = Intent(Intent.ACTION_VIEW, webUri).apply {
+            if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            context.startActivity(webIntent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+}
+
+private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)

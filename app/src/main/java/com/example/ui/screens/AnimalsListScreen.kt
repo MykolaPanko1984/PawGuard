@@ -1,0 +1,566 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.localization.LocalAppStrings
+import com.example.model.AnimalRecord
+import com.example.model.AnimalSpecies
+import com.example.model.AnimalStatus
+import com.example.model.UserRole
+import com.example.ui.components.Base64PhotoBox
+import com.example.ui.components.ShelterNameDialog
+import com.example.ui.components.StatusDropdownPill
+import com.example.ui.components.accentColor
+import com.example.ui.components.shareUrgentAnimalIntent
+import com.example.ui.theme.StatusShelterYellow
+import com.example.ui.theme.StatusStreetBg
+import com.example.ui.theme.StatusStreetRed
+import com.example.viewmodel.AnimalFilters
+
+@Composable
+fun AnimalsListScreen(
+    animals: List<AnimalRecord>,
+    totalAnimalsCount: Int,
+    filters: AnimalFilters,
+    userRole: UserRole,
+    isExporting: Boolean,
+    onSearchChange: (String) -> Unit,
+    onStatusFilterChange: (AnimalStatus?) -> Unit,
+    onSpeciesFilterChange: (AnimalSpecies?) -> Unit,
+    onToggleUrgentOnly: () -> Unit,
+    onUpdateAnimalStatus: (AnimalRecord, AnimalStatus) -> Unit,
+    onOpenAnimalDetail: (AnimalRecord) -> Unit,
+    onAddAnimal: () -> Unit,
+    onExportCsv: () -> Unit,
+    onExportPdf: () -> Unit,
+    onUpdateAnimalStatusWithShelter: ((AnimalRecord, AnimalStatus, String?) -> Unit)? = null
+) {
+    val strings = LocalAppStrings.current
+    val context = LocalContext.current
+    var showExportMenu by remember { mutableStateOf(false) }
+    var pendingShelterAnimal by remember { mutableStateOf<AnimalRecord?>(null) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Search bar + Export button row
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                OutlinedTextField(
+                    value = filters.searchQuery,
+                    onValueChange = onSearchChange,
+                    placeholder = { Text(strings.searchPlaceholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = {
+                        Icon(Icons.Default.Search, contentDescription = null)
+                    },
+                    trailingIcon = {
+                        if (filters.searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { onSearchChange("") }) {
+                                Icon(Icons.Default.Close, contentDescription = strings.cancel)
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("animals_search_input")
+                )
+
+                Box {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(enabled = !isExporting) { showExportMenu = true }
+                            .testTag("animals_export_menu_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (isExporting) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Download,
+                                    contentDescription = strings.exportReport,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = showExportMenu,
+                        onDismissRequest = { showExportMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(strings.exportPdf) },
+                            onClick = {
+                                showExportMenu = false
+                                onExportPdf()
+                            },
+                            modifier = Modifier.testTag("export_pdf_option")
+                        )
+                        DropdownMenuItem(
+                            text = { Text(strings.exportCsv) },
+                            onClick = {
+                                showExportMenu = false
+                                onExportCsv()
+                            },
+                            modifier = Modifier.testTag("export_csv_option")
+                        )
+                    }
+                }
+            }
+
+            // Status filter chips
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+            ) {
+                FilterChip(
+                    selected = filters.status == null,
+                    onClick = { onStatusFilterChange(null) },
+                    label = { Text("${strings.statusAll} ($totalAnimalsCount)") },
+                    modifier = Modifier.testTag("list_filter_status_all")
+                )
+                AnimalStatus.entries.forEach { st ->
+                    FilterChip(
+                        selected = filters.status == st,
+                        onClick = {
+                            onStatusFilterChange(if (filters.status == st) null else st)
+                        },
+                        leadingIcon = {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(st.accentColor())
+                            )
+                        },
+                        label = { Text(st.label(strings)) },
+                        modifier = Modifier.testTag("list_filter_${st.name.lowercase()}")
+                    )
+                }
+            }
+
+            // Species + Urgent filter chips
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                FilterChip(
+                    selected = filters.urgentOnly,
+                    onClick = onToggleUrgentOnly,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = StatusStreetRed,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text(strings.urgentOnly) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = StatusStreetBg,
+                        selectedLabelColor = StatusStreetRed
+                    ),
+                    modifier = Modifier.testTag("list_filter_urgent")
+                )
+                AnimalSpecies.entries.forEach { sp ->
+                    FilterChip(
+                        selected = filters.species == sp,
+                        onClick = {
+                            onSpeciesFilterChange(if (filters.species == sp) null else sp)
+                        },
+                        label = { Text(sp.label(strings)) },
+                        modifier = Modifier.testTag("list_filter_species_${sp.name.lowercase()}")
+                    )
+                }
+            }
+
+            if (animals.isEmpty()) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(32.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_empty_animals_1796036960946),
+                        contentDescription = strings.noAnimalsTitle,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(width = 220.dp, height = 165.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = strings.noAnimalsTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = strings.noAnimalsSubtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 92.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("animals_lazy_list")
+                ) {
+                    items(animals, key = { it.id }) { animal ->
+                        val canEditStatus = userRole.canWrite() &&
+                            (animal.resolvedStatus() != AnimalStatus.PLACED || userRole == UserRole.ADMIN)
+                        AnimalDirectoryCard(
+                            animal = animal,
+                            canEditStatus = canEditStatus,
+                            onStatusSelected = { newSt ->
+                                if (newSt == AnimalStatus.IN_SHELTER && onUpdateAnimalStatusWithShelter != null) {
+                                    pendingShelterAnimal = animal
+                                } else if (onUpdateAnimalStatusWithShelter != null) {
+                                    onUpdateAnimalStatusWithShelter(animal, newSt, null)
+                                } else {
+                                    onUpdateAnimalStatus(animal, newSt)
+                                }
+                            },
+                            onShareClick = { shareUrgentAnimalIntent(context, animal, strings) },
+                            onClick = { onOpenAnimalDetail(animal) }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (userRole.canWrite()) {
+            FloatingActionButton(
+                onClick = onAddAnimal,
+                containerColor = MaterialTheme.colorScheme.secondary,
+                contentColor = MaterialTheme.colorScheme.onSecondary,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp)
+                    .testTag("list_add_animal_fab")
+            ) {
+                Icon(Icons.Default.Add, contentDescription = strings.addAnimal)
+            }
+        }
+    }
+
+    pendingShelterAnimal?.let { target ->
+        ShelterNameDialog(
+            initialShelterName = target.shelterName,
+            onDismiss = { pendingShelterAnimal = null },
+            onConfirm = { shelter ->
+                pendingShelterAnimal = null
+                onUpdateAnimalStatusWithShelter?.invoke(target, AnimalStatus.IN_SHELTER, shelter)
+            }
+        )
+    }
+}
+
+@Composable
+private fun AnimalDirectoryCard(
+    animal: AnimalRecord,
+    canEditStatus: Boolean,
+    onStatusSelected: (AnimalStatus) -> Unit,
+    onShareClick: () -> Unit,
+    onClick: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val status = animal.resolvedStatus()
+
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(
+            width = if (animal.urgentAdoption) 1.5.dp else 1.dp,
+            color = if (animal.urgentAdoption) StatusStreetRed.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.outlineVariant
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("animal_card_${animal.id}")
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Base64PhotoBox(
+                    base64 = animal.coverPhotoBase64,
+                    contentDescription = animal.name,
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = animal.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = onShareClick,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("animal_card_share_${animal.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = strings.shareUrgent,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "${animal.resolvedSpecies().label(strings)} • ${animal.resolvedSex().label(strings)} • ${animal.age.ifBlank { "-" }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    if (animal.tagNumber.isNotBlank()) {
+                        Text(
+                            text = "${strings.tagPrefix}${animal.tagNumber}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LocationOn,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = animal.locationLabel.ifBlank { "${animal.latitude}, ${animal.longitude}" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (status == AnimalStatus.IN_SHELTER && animal.shelterName.isNotBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.testTag("animal_card_shelter_${animal.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Home,
+                                contentDescription = null,
+                                tint = StatusShelterYellow,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "${strings.shelterLabelPrefix}: ${animal.shelterName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StatusShelterYellow,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (animal.urgentAdoption) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    color = StatusStreetBg,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = StatusStreetRed,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = animal.urgentReason.ifBlank { strings.urgentBadge },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = StatusStreetRed,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Bottom row: Status Dropdown + Media/Medical badges
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                StatusDropdownPill(
+                    status = status,
+                    enabled = canEditStatus,
+                    onStatusSelected = onStatusSelected,
+                    testTag = "card_status_dropdown_${animal.id}"
+                )
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (animal.photoCount > 0) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PhotoLibrary,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = animal.photoCount.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    if (animal.videoCount > 0 || !animal.videoLink.isNullOrBlank()) {
+                        Icon(
+                            imageVector = Icons.Default.Videocam,
+                            contentDescription = strings.videosTitle,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    if (!animal.medicalCardName.isNullOrBlank()) {
+                        Icon(
+                            imageVector = Icons.Default.Description,
+                            contentDescription = strings.medicalCardTitle,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,608 @@
+package com.example
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Pets
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.ConnectivityMonitor
+import com.example.data.LanguagePreferences
+import com.example.data.MedicalCardAiService
+import com.example.data.NotificationHelper
+import com.example.data.PawGuardRepository
+import com.example.firebase.authStateFlow
+import com.example.firebase.configureAppCheck
+import com.example.firebase.signOutGoogle
+import com.example.localization.AppLanguage
+import com.example.localization.LocalAppStrings
+import com.example.localization.stringsFor
+import com.example.model.UiState
+import com.example.ui.components.LanguageTogglePill
+import com.example.ui.components.SyncStatusChip
+import com.example.ui.screens.AdminDashboardScreen
+import com.example.ui.screens.AlertsProfileScreen
+import com.example.ui.screens.AnimalDetailScreen
+import com.example.ui.screens.AnimalEditorScreen
+import com.example.ui.screens.AnimalsListScreen
+import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.RescueMapScreen
+import com.example.ui.theme.PawGuardTheme
+import com.example.ui.theme.StatusShelterBg
+import com.example.ui.theme.StatusShelterYellow
+import com.example.viewmodel.PawGuardSubScreen
+import com.example.viewmodel.PawGuardTab
+import com.example.viewmodel.PawGuardViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    private val deepLinkAnimalIdState = mutableStateOf<String?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // STEP 1: Configure App Check with launch intent BEFORE UI, ViewModels, or Firebase operations
+        configureAppCheck(this, intent)
+        deepLinkAnimalIdState.value = extractDeepLinkAnimalId(intent)
+
+        enableEdgeToEdge()
+
+        setContent {
+            PawGuardTheme {
+                PawGuardAppRoot(
+                    deepLinkAnimalId = deepLinkAnimalIdState.value,
+                    onDeepLinkConsumed = { deepLinkAnimalIdState.value = null }
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractDeepLinkAnimalId(intent)?.let { targetId ->
+            deepLinkAnimalIdState.value = targetId
+        }
+    }
+
+    companion object {
+        fun extractDeepLinkAnimalId(intent: Intent?): String? {
+            if (intent == null) return null
+            val fromExtra = intent.getStringExtra(NotificationHelper.EXTRA_ANIMAL_ID)
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+            if (fromExtra != null) return fromExtra
+
+            val data = intent.data ?: return null
+            if (data.scheme.equals("pawguard", ignoreCase = true) &&
+                data.host.equals("animal", ignoreCase = true)
+            ) {
+                return data.lastPathSegment?.trim()?.takeIf { it.isNotEmpty() }
+            }
+            return null
+        }
+    }
+}
+
+@Composable
+private fun PawGuardAppRoot(
+    deepLinkAnimalId: String?,
+    onDeepLinkConsumed: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val languagePreferences = remember(context) { LanguagePreferences(context.applicationContext) }
+    val language by languagePreferences.languageFlow.collectAsStateWithLifecycle(initialValue = AppLanguage.EN)
+    val currentUser by remember { Firebase.auth.authStateFlow() }
+        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+
+    CompositionLocalProvider(LocalAppStrings provides stringsFor(language)) {
+        Surface(
+            color = MaterialTheme.colorScheme.background,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            val user = currentUser
+            if (user == null) {
+                AuthScreen(
+                    currentLanguage = language,
+                    onLanguageChange = { lang ->
+                        scope.launch { languagePreferences.setLanguage(lang) }
+                    },
+                    onAuthSuccess = { /* AuthStateListener emits authenticated user */ }
+                )
+            } else {
+                // Key composition and ViewModel strictly by authenticated UID so account switches tear down cleanly
+                key(user.uid) {
+                    PawGuardAuthenticatedShell(
+                        currentUserId = user.uid,
+                        languagePreferences = languagePreferences,
+                        deepLinkAnimalId = deepLinkAnimalId,
+                        onDeepLinkConsumed = onDeepLinkConsumed
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PawGuardAuthenticatedShell(
+    currentUserId: String,
+    languagePreferences: LanguagePreferences,
+    deepLinkAnimalId: String?,
+    onDeepLinkConsumed: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val strings = LocalAppStrings.current
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    val viewModel: PawGuardViewModel = viewModel(
+        key = currentUserId,
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                PawGuardViewModel(
+                    repository = PawGuardRepository(app),
+                    aiService = MedicalCardAiService(),
+                    connectivityMonitor = ConnectivityMonitor(app),
+                    languagePreferences = languagePreferences,
+                    currentUserId = currentUserId,
+                    appContext = app
+                )
+            }
+        }
+    )
+
+    val animalsState by viewModel.animalsState.collectAsStateWithLifecycle()
+    val filteredAnimals by viewModel.filteredAnimals.collectAsStateWithLifecycle()
+    val filters by viewModel.filters.collectAsStateWithLifecycle()
+    val selectedMedia by viewModel.selectedAnimalMedia.collectAsStateWithLifecycle()
+    val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val userRole by viewModel.currentUserRole.collectAsStateWithLifecycle()
+    val teamUsers by viewModel.teamUsers.collectAsStateWithLifecycle()
+    val activityLogs by viewModel.activityLogs.collectAsStateWithLifecycle()
+    val notifications by viewModel.notifications.collectAsStateWithLifecycle()
+    val syncState by viewModel.syncBadgeState.collectAsStateWithLifecycle()
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
+    val language by viewModel.language.collectAsStateWithLifecycle()
+    val aiParseState by viewModel.aiParseState.collectAsStateWithLifecycle()
+    val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+    val isExporting by viewModel.isExporting.collectAsStateWithLifecycle()
+
+    val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
+    val subScreen by viewModel.subScreen.collectAsStateWithLifecycle()
+    val editorMediaDrafts by viewModel.editorMediaDrafts.collectAsStateWithLifecycle()
+
+    LaunchedEffect(deepLinkAnimalId) {
+        if (!deepLinkAnimalId.isNullOrBlank()) {
+            viewModel.handleDeepLinkAnimalId(deepLinkAnimalId)
+            onDeepLinkConsumed()
+        }
+    }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(viewModel) {
+        viewModel.snackbarMessages.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    val allAnimals = (animalsState as? UiState.Success)?.data ?: emptyList()
+    val unreadAlerts = notifications.count { !it.read }
+
+    // Sub-screens (Full-screen Detail & Editor with BackHandler)
+    when (val screen = subScreen) {
+        is PawGuardSubScreen.Detail -> {
+            val target = allAnimals.firstOrNull { it.id == screen.animalId }
+            if (target != null) {
+                LaunchedEffect(target.id) { viewModel.selectAnimal(target.id) }
+                AnimalDetailScreen(
+                    animal = target,
+                    mediaItems = selectedMedia,
+                    userRole = userRole,
+                    currentUserId = currentUserId,
+                    onBack = { viewModel.closeSubScreen() },
+                    onEdit = {
+                        viewModel.openEditor(target.id, target.latitude, target.longitude)
+                    },
+                    onDelete = {
+                        viewModel.deleteAnimal(target) {
+                            viewModel.closeSubScreen()
+                        }
+                    },
+                    onStatusChange = { newStatus ->
+                        viewModel.updateStatus(target, newStatus)
+                    },
+                    onShowMessage = { msg ->
+                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                    },
+                    onStatusWithShelterChange = { newStatus, shelter ->
+                        viewModel.updateStatus(target, newStatus, shelter)
+                    }
+                )
+                return
+            } else if (animalsState is UiState.Success) {
+                LaunchedEffect(screen.animalId) { viewModel.closeSubScreen() }
+            }
+        }
+        is PawGuardSubScreen.Editor -> {
+            val existing = screen.animalId?.let { id -> allAnimals.firstOrNull { it.id == id } }
+            LaunchedEffect(screen.animalId) { viewModel.selectAnimal(screen.animalId) }
+            AnimalEditorScreen(
+                existingAnimal = existing,
+                existingMedia = if (existing != null) selectedMedia else emptyList(),
+                initialLat = screen.lat,
+                initialLon = screen.lon,
+                aiParseState = aiParseState,
+                isSaving = isSaving,
+                onParseMedicalCard = { uri, mime, fileName ->
+                    viewModel.parseMedicalCardWithAi(uri, mime, fileName)
+                },
+                onResetAiState = { viewModel.resetAiParseState() },
+                onSave = { updatedRecord, drafts, existingPhotos, existingVideos ->
+                    viewModel.saveAnimal(
+                        existingAnimal = existing,
+                        updatedRecord = updatedRecord,
+                        newMediaDrafts = drafts,
+                        existingPhotoCount = existingPhotos,
+                        existingVideoCount = existingVideos
+                    ) { savedId ->
+                        viewModel.resetAiParseState()
+                        viewModel.openDetail(savedId)
+                    }
+                },
+                onBack = {
+                    viewModel.closeSubScreen(returnToDetailId = existing?.id)
+                },
+                draftMedia = editorMediaDrafts,
+                onAddDraftMedia = { draft, existingPhotosCount ->
+                    viewModel.addEditorDraft(draft, existingPhotosCount)
+                },
+                onRemoveDraftMedia = { draft ->
+                    viewModel.removeEditorDraft(draft)
+                },
+                onShowMessage = { msg ->
+                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                }
+            )
+            return
+        }
+        PawGuardSubScreen.None -> Unit
+    }
+
+    val navItems = listOf(
+        NavTabItem(PawGuardTab.MAP, strings.navMap, Icons.Filled.Map, Icons.Outlined.Map, 0),
+        NavTabItem(PawGuardTab.ANIMALS, strings.navAnimals, Icons.Filled.Pets, Icons.Outlined.Pets, 0),
+        NavTabItem(PawGuardTab.ADMIN, strings.navAdmin, Icons.Filled.AdminPanelSettings, Icons.Outlined.AdminPanelSettings, 0),
+        NavTabItem(PawGuardTab.ALERTS, strings.navAlerts, Icons.Filled.Notifications, Icons.Outlined.Notifications, unreadAlerts)
+    )
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useNavRail = maxWidth >= 600.dp
+
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                Column {
+                    TopAppBar(
+                        title = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Pets,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Text(
+                                    text = strings.appName,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        },
+                        actions = {
+                            SyncStatusChip(syncState = syncState)
+                            Spacer(Modifier.width(8.dp))
+                            LanguageTogglePill(
+                                currentLanguage = language,
+                                onLanguageChange = { viewModel.setLanguage(it) }
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background
+                        )
+                    )
+                    if (!isOnline) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(StatusShelterBg)
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                                .testTag("offline_mode_banner")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CloudOff,
+                                contentDescription = null,
+                                tint = StatusShelterYellow,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = strings.offlineBannerMessage,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StatusShelterYellow,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            },
+            bottomBar = {
+                if (!useNavRail) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                        navItems.forEach { item ->
+                            val selected = currentTab == item.tab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { viewModel.selectTab(item.tab) },
+                                icon = {
+                                    if (item.badgeCount > 0) {
+                                        BadgedBox(badge = { Badge { Text(item.badgeCount.toString()) } }) {
+                                            Icon(
+                                                if (selected) item.selectedIcon else item.unselectedIcon,
+                                                contentDescription = item.label
+                                            )
+                                        }
+                                    } else {
+                                        Icon(
+                                            if (selected) item.selectedIcon else item.unselectedIcon,
+                                            contentDescription = item.label
+                                        )
+                                    }
+                                },
+                                label = { Text(item.label) },
+                                modifier = Modifier.testTag("nav_tab_${item.tab.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useNavRail) {
+                    NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+                        navItems.forEach { item ->
+                            val selected = currentTab == item.tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { viewModel.selectTab(item.tab) },
+                                icon = {
+                                    if (item.badgeCount > 0) {
+                                        BadgedBox(badge = { Badge { Text(item.badgeCount.toString()) } }) {
+                                            Icon(
+                                                if (selected) item.selectedIcon else item.unselectedIcon,
+                                                contentDescription = item.label
+                                            )
+                                        }
+                                    } else {
+                                        Icon(
+                                            if (selected) item.selectedIcon else item.unselectedIcon,
+                                            contentDescription = item.label
+                                        )
+                                    }
+                                },
+                                label = { Text(item.label) },
+                                modifier = Modifier.testTag("rail_tab_${item.tab.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    when (val state = animalsState) {
+                        UiState.Loading -> {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                CircularProgressIndicator()
+                                Spacer(Modifier.size(12.dp))
+                                Text(strings.loadingData, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        is UiState.Error -> {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(24.dp)
+                            ) {
+                                Text(
+                                    text = state.message,
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(Modifier.height(16.dp))
+                                Button(
+                                    onClick = { viewModel.retryLoadAnimals() },
+                                    modifier = Modifier.testTag("error_retry_btn")
+                                ) {
+                                    Text(strings.retry)
+                                }
+                            }
+                        }
+                        is UiState.Success -> {
+                            when (currentTab) {
+                                PawGuardTab.MAP -> RescueMapScreen(
+                                    animals = filteredAnimals,
+                                    filters = filters,
+                                    userRole = userRole,
+                                    onStatusFilterChange = { viewModel.setStatusFilter(it) },
+                                    onToggleUrgentOnly = { viewModel.toggleUrgentOnly() },
+                                    onUpdateAnimalStatus = { animal, st -> viewModel.updateStatus(animal, st) },
+                                    onOpenAnimalDetail = { animal -> viewModel.openDetail(animal.id) },
+                                    onAddAnimalAtLocation = { lat, lon ->
+                                        viewModel.openEditor(null, lat, lon)
+                                    },
+                                    onShowMessage = { msg ->
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                    },
+                                    onUpdateAnimalStatusWithShelter = { animal, st, shelter ->
+                                        viewModel.updateStatus(animal, st, shelter)
+                                    }
+                                )
+                                PawGuardTab.ANIMALS -> AnimalsListScreen(
+                                    animals = filteredAnimals,
+                                    totalAnimalsCount = allAnimals.size,
+                                    filters = filters,
+                                    userRole = userRole,
+                                    isExporting = isExporting,
+                                    onSearchChange = { viewModel.setSearchQuery(it) },
+                                    onStatusFilterChange = { viewModel.setStatusFilter(it) },
+                                    onSpeciesFilterChange = { viewModel.setSpeciesFilter(it) },
+                                    onToggleUrgentOnly = { viewModel.toggleUrgentOnly() },
+                                    onUpdateAnimalStatus = { animal, st -> viewModel.updateStatus(animal, st) },
+                                    onOpenAnimalDetail = { animal -> viewModel.openDetail(animal.id) },
+                                    onAddAnimal = {
+                                        viewModel.openEditor(null)
+                                    },
+                                    onExportCsv = { viewModel.exportCsv(context, filteredAnimals) },
+                                    onExportPdf = { viewModel.exportPdf(context, filteredAnimals) },
+                                    onUpdateAnimalStatusWithShelter = { animal, st, shelter ->
+                                        viewModel.updateStatus(animal, st, shelter)
+                                    }
+                                )
+                                PawGuardTab.ADMIN -> AdminDashboardScreen(
+                                    animals = allAnimals,
+                                    users = teamUsers,
+                                    activityLogs = activityLogs,
+                                    currentUserRole = userRole,
+                                    currentUserId = currentUserId,
+                                    isExporting = isExporting,
+                                    onUpdateUserRole = { target, newRole ->
+                                        viewModel.updateUserRole(target, newRole)
+                                    },
+                                    onExportPdf = { viewModel.exportPdf(context, allAnimals) },
+                                    onExportCsv = { viewModel.exportCsv(context, allAnimals) }
+                                )
+                                PawGuardTab.ALERTS -> AlertsProfileScreen(
+                                    userProfile = userProfile,
+                                    userRole = userRole,
+                                    currentLanguage = language,
+                                    syncState = syncState,
+                                    notifications = notifications,
+                                    onLanguageChange = { viewModel.setLanguage(it) },
+                                    onMarkAllRead = { viewModel.markAllNotificationsRead() },
+                                    onNotificationClick = { alert ->
+                                        viewModel.markNotificationRead(alert.id)
+                                        if (allAnimals.any { it.id == alert.animalId }) {
+                                            viewModel.openDetail(alert.animalId)
+                                        }
+                                    },
+                                    onSignOut = {
+                                        signOutGoogle(
+                                            credentialManager = credentialManager,
+                                            scope = scope,
+                                            onBeforeSignOut = { viewModel.closeSubScreen() }
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class NavTabItem(
+    val tab: PawGuardTab,
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val badgeCount: Int
+)

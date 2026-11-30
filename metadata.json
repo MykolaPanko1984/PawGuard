@@ -1,0 +1,6 @@
+{
+  "name": "PawGuard",
+  "description": "Track homeless dogs and cats with interactive rescue maps, AI medical card parsing, multi-user roles, offline sync, and PDF/CSV reports in English and Ukrainian.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

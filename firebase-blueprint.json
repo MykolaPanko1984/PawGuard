@@ -1,0 +1,326 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated team member profile with role-based access level and localization preference.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name."
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address (PII, restricted to owner and admins)."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "volunteer", "viewer"],
+          "description": "Access level role."
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["en", "uk"],
+          "description": "Preferred UI language code (English or Ukrainian)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["uid", "displayName", "email", "role", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "AnimalRecord": {
+      "title": "AnimalRecord",
+      "description": "Homeless dog or cat record with geolocation, care status, health/vaccination notes, and medical card summary.",
+      "type": "object",
+      "properties": {
+        "registryScope": {
+          "type": "string",
+          "enum": ["public_rescue"],
+          "description": "Shared rescue registry partition key used for rule-aligned list queries."
+        },
+        "name": {
+          "type": "string",
+          "description": "Animal name or identifier."
+        },
+        "species": {
+          "type": "string",
+          "enum": ["DOG", "CAT"],
+          "description": "Animal species."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PLACED", "IN_SHELTER", "IN_FOSTER", "ON_STREET"],
+          "description": "Placement status: Placed (green), In a shelter (yellow), In foster care (blue), On the street (red)."
+        },
+        "shelterName": {
+          "type": "string",
+          "description": "Optional shelter name when status is IN_SHELTER."
+        },
+        "age": {
+          "type": "string",
+          "description": "Estimated age (e.g., 2 years, 6 months)."
+        },
+        "sex": {
+          "type": "string",
+          "enum": ["MALE", "FEMALE", "UNKNOWN"],
+          "description": "Sex of the animal."
+        },
+        "tagNumber": {
+          "type": "string",
+          "description": "Microchip or ear tag number."
+        },
+        "healthNotes": {
+          "type": "string",
+          "description": "Health condition, treatments, and clinical remarks."
+        },
+        "vaccinations": {
+          "type": "array",
+          "description": "Bounded list of vaccination entries."
+        },
+        "urgentAdoption": {
+          "type": "boolean",
+          "description": "True if the animal urgently needs adoption or foster care."
+        },
+        "urgentReason": {
+          "type": "string",
+          "description": "Reason for urgent adoption need."
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Latitude coordinate (-90 to 90)."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Longitude coordinate (-180 to 180)."
+        },
+        "locationLabel": {
+          "type": "string",
+          "description": "Human-readable street/district location description."
+        },
+        "medicalCardName": {
+          "type": "string",
+          "description": "Original filename of uploaded PDF/image medical card."
+        },
+        "medicalCardMimeType": {
+          "type": "string",
+          "description": "MIME type of uploaded medical card."
+        },
+        "medicalCardSummary": {
+          "type": "string",
+          "description": "AI-parsed summary of the animal's medical card."
+        },
+        "coverPhotoBase64": {
+          "type": "string",
+          "description": "Compressed cover photo JPEG encoded as base64."
+        },
+        "photoCount": {
+          "type": "integer",
+          "description": "Number of photos attached to this animal."
+        },
+        "videoCount": {
+          "type": "integer",
+          "description": "Number of videos attached to this animal."
+        },
+        "videoLink": {
+          "type": "string",
+          "description": "Optional external video share link."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "UID of the user who created the record."
+        },
+        "createdByName": {
+          "type": "string",
+          "description": "Display name of the creator."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "UID of the user who last updated the record."
+        },
+        "updatedByName": {
+          "type": "string",
+          "description": "Display name of the last editor."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "registryScope",
+        "name",
+        "species",
+        "status",
+        "age",
+        "sex",
+        "tagNumber",
+        "healthNotes",
+        "vaccinations",
+        "urgentAdoption",
+        "urgentReason",
+        "latitude",
+        "longitude",
+        "locationLabel",
+        "photoCount",
+        "videoCount",
+        "createdByUid",
+        "createdByName",
+        "updatedByUid",
+        "updatedByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AnimalMedia": {
+      "title": "AnimalMedia",
+      "description": "Photo, video preview, or medical card attachment belonging to an animal record.",
+      "type": "object",
+      "properties": {
+        "animalId": {
+          "type": "string",
+          "description": "Parent animal document ID."
+        },
+        "registryScope": {
+          "type": "string",
+          "enum": ["public_rescue"],
+          "description": "Denormalized scope for rule-aligned list queries."
+        },
+        "mediaType": {
+          "type": "string",
+          "enum": ["PHOTO", "VIDEO", "MEDICAL_CARD"],
+          "description": "Type of media attachment."
+        },
+        "fileName": {
+          "type": "string",
+          "description": "Attachment filename."
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "Attachment MIME type."
+        },
+        "dataBase64": {
+          "type": "string",
+          "description": "Compressed image or video frame thumbnail as base64."
+        },
+        "externalUrl": {
+          "type": "string",
+          "description": "Optional external video/document URL."
+        },
+        "localUri": {
+          "type": "string",
+          "description": "Optional local device file URI for full video playback."
+        },
+        "durationSec": {
+          "type": "integer",
+          "description": "Optional video duration in seconds."
+        },
+        "uploadedByUid": {
+          "type": "string",
+          "description": "UID of the uploader."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "animalId",
+        "registryScope",
+        "mediaType",
+        "fileName",
+        "mimeType",
+        "uploadedByUid",
+        "createdAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Append-only audit log of user actions for the Admin Dashboard.",
+      "type": "object",
+      "properties": {
+        "actorUid": {
+          "type": "string",
+          "description": "UID of the user performing the action."
+        },
+        "actorName": {
+          "type": "string",
+          "description": "Display name of the actor."
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["admin", "volunteer", "viewer"],
+          "description": "Role of the actor at the time of the action."
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "ANIMAL_CREATED",
+            "ANIMAL_UPDATED",
+            "STATUS_CHANGED",
+            "ANIMAL_DELETED",
+            "MEDICAL_PARSED",
+            "MEDIA_ADDED",
+            "ROLE_UPDATED",
+            "REPORT_EXPORTED"
+          ],
+          "description": "Action type."
+        },
+        "targetId": {
+          "type": "string",
+          "description": "Target entity ID."
+        },
+        "targetName": {
+          "type": "string",
+          "description": "Target entity label."
+        },
+        "details": {
+          "type": "string",
+          "description": "Human-readable action details."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["actorUid", "actorName", "actorRole", "action", "targetId", "targetName", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles, roles, and language preferences."
+    },
+    "/animals/{animalId}": {
+      "schema": { "$ref": "#/entities/AnimalRecord" },
+      "description": "Shared rescue registry of homeless dogs and cats."
+    },
+    "/animals/{animalId}/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/AnimalMedia" },
+      "description": "Photos, video previews, and medical card attachments for an animal."
+    },
+    "/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Append-only user activity audit logs for Admin Dashboard analytics."
+    }
+  }
+}

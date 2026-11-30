@@ -1,0 +1,280 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        'email' in request.auth.token &&
+        request.auth.token.email == 'punkfranuk@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+      );
+    }
+
+    function canWriteAnimals() {
+      return isBootstrappedAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'volunteer']
+      );
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidUser(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() <= 150 &&
+        data.role in ['admin', 'volunteer', 'viewer'] &&
+        data.preferredLanguage in ['en', 'uk'] &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAnimal(data) {
+      return data.registryScope == 'public_rescue' &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.species in ['DOG', 'CAT'] &&
+        data.status in ['PLACED', 'IN_SHELTER', 'IN_FOSTER', 'ON_STREET'] &&
+        (!('shelterName' in data) || data.shelterName == null ||
+          (data.shelterName is string && data.shelterName.size() <= 150)) &&
+        data.age is string && data.age.size() <= 40 &&
+        data.sex in ['MALE', 'FEMALE', 'UNKNOWN'] &&
+        data.tagNumber is string && data.tagNumber.size() <= 60 &&
+        data.healthNotes is string && data.healthNotes.size() <= 2000 &&
+        data.vaccinations is list && data.vaccinations.size() <= 30 &&
+          (data.vaccinations.size() == 0 || data.vaccinations[0] is string) &&
+        data.urgentAdoption is bool &&
+        data.urgentReason is string && data.urgentReason.size() <= 300 &&
+        data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+        data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+        data.locationLabel is string && data.locationLabel.size() <= 200 &&
+        (!('medicalCardName' in data) || data.medicalCardName == null ||
+          (data.medicalCardName is string && data.medicalCardName.size() <= 150)) &&
+        (!('medicalCardMimeType' in data) || data.medicalCardMimeType == null ||
+          (data.medicalCardMimeType is string && data.medicalCardMimeType.size() <= 80)) &&
+        (!('medicalCardSummary' in data) || data.medicalCardSummary == null ||
+          (data.medicalCardSummary is string && data.medicalCardSummary.size() <= 3000)) &&
+        (!('coverPhotoBase64' in data) || data.coverPhotoBase64 == null ||
+          (data.coverPhotoBase64 is string && data.coverPhotoBase64.size() <= 180000)) &&
+        data.photoCount is int && data.photoCount >= 0 && data.photoCount <= 20 &&
+        data.videoCount is int && data.videoCount >= 0 && data.videoCount <= 10 &&
+        (!('videoLink' in data) || data.videoLink == null ||
+          (data.videoLink is string && data.videoLink.size() <= 500)) &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80 &&
+        data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+        data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 80 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMedia(data) {
+      return data.animalId is string && data.animalId.size() >= 1 && data.animalId.size() <= 128 &&
+        data.registryScope == 'public_rescue' &&
+        data.mediaType in ['PHOTO', 'VIDEO', 'MEDICAL_CARD'] &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 150 &&
+        data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 100 &&
+        (!('dataBase64' in data) || data.dataBase64 == null ||
+          (data.dataBase64 is string && data.dataBase64.size() <= 220000)) &&
+        (!('externalUrl' in data) || data.externalUrl == null ||
+          (data.externalUrl is string && data.externalUrl.size() <= 500)) &&
+        (!('localUri' in data) || data.localUri == null ||
+          (data.localUri is string && data.localUri.size() <= 500)) &&
+        (!('durationSec' in data) || data.durationSec == null ||
+          (data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 3600)) &&
+        data.uploadedByUid is string && data.uploadedByUid.size() >= 1 && data.uploadedByUid.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidActivityLog(data) {
+      return data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+        data.actorRole in ['admin', 'volunteer', 'viewer'] &&
+        data.action in [
+          'ANIMAL_CREATED',
+          'ANIMAL_UPDATED',
+          'STATUS_CHANGED',
+          'ANIMAL_DELETED',
+          'MEDICAL_PARSED',
+          'MEDIA_ADDED',
+          'ROLE_UPDATED',
+          'REPORT_EXPORTED'
+        ] &&
+        data.targetId is string && data.targetId.size() <= 128 &&
+        data.targetName is string && data.targetName.size() <= 120 &&
+        data.details is string && data.details.size() <= 500 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- COLLECTION: USERS (PII isolated to owner or admin) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUser(incoming()) &&
+        incoming().uid == userId &&
+        incoming().keys().hasAll(['uid', 'displayName', 'email', 'role', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'displayName', 'email', 'role', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+        (incoming().role == 'volunteer' || (incoming().role == 'admin' && isBootstrappedAdmin()));
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'preferredLanguage', 'updatedAt'])) ||
+          (request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLanguage', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- COLLECTION: ANIMALS ---
+    match /animals/{animalId} {
+      allow get: if isSignedIn() && isValidId(animalId) && existing().registryScope == 'public_rescue';
+      allow list: if isSignedIn() && resource.data.registryScope == 'public_rescue';
+
+      allow create: if isSignedIn() &&
+        isValidId(animalId) &&
+        isValidAnimal(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().keys().hasAll([
+          'registryScope', 'name', 'species', 'status', 'age', 'sex', 'tagNumber',
+          'healthNotes', 'vaccinations', 'urgentAdoption', 'urgentReason',
+          'latitude', 'longitude', 'locationLabel', 'photoCount', 'videoCount',
+          'createdByUid', 'createdByName', 'updatedByUid', 'updatedByName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'registryScope', 'name', 'species', 'status', 'shelterName', 'age', 'sex', 'tagNumber',
+          'healthNotes', 'vaccinations', 'urgentAdoption', 'urgentReason',
+          'latitude', 'longitude', 'locationLabel', 'medicalCardName',
+          'medicalCardMimeType', 'medicalCardSummary', 'coverPhotoBase64',
+          'photoCount', 'videoCount', 'videoLink',
+          'createdByUid', 'createdByName', 'updatedByUid', 'updatedByName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        canWriteAnimals();
+
+      allow update: if isSignedIn() &&
+        isValidId(animalId) &&
+        isValidAnimal(incoming()) &&
+        incoming().registryScope == existing().registryScope &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdByName == existing().createdByName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        canWriteAnimals() &&
+        (
+          // Action 1: Admin override (can modify any mutable field including terminal PLACED records)
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'species', 'status', 'shelterName', 'age', 'sex', 'tagNumber',
+            'healthNotes', 'vaccinations', 'urgentAdoption', 'urgentReason',
+            'latitude', 'longitude', 'locationLabel', 'medicalCardName',
+            'medicalCardMimeType', 'medicalCardSummary', 'coverPhotoBase64',
+            'photoCount', 'videoCount', 'videoLink',
+            'updatedByUid', 'updatedByName', 'updatedAt'
+          ])) ||
+          // Action 2: Volunteer full edit on non-PLACED records
+          (existing().status != 'PLACED' && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'species', 'status', 'shelterName', 'age', 'sex', 'tagNumber',
+            'healthNotes', 'vaccinations', 'urgentAdoption', 'urgentReason',
+            'latitude', 'longitude', 'locationLabel', 'medicalCardName',
+            'medicalCardMimeType', 'medicalCardSummary', 'coverPhotoBase64',
+            'photoCount', 'videoCount', 'videoLink',
+            'updatedByUid', 'updatedByName', 'updatedAt'
+          ])) ||
+          // Action 3: Quick status transition on non-PLACED records
+          (existing().status != 'PLACED' && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'shelterName', 'updatedByUid', 'updatedByName', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if isSignedIn() &&
+        isValidId(animalId) &&
+        (isAdmin() || (canWriteAnimals() && existing().createdByUid == request.auth.uid));
+
+      // --- SUBCOLLECTION: ANIMAL MEDIA ---
+      match /media/{mediaId} {
+        allow get: if isSignedIn() && isValidId(animalId) && isValidId(mediaId) && existing().registryScope == 'public_rescue';
+        allow list: if isSignedIn() && resource.data.registryScope == 'public_rescue';
+
+        allow create: if isSignedIn() &&
+          isValidId(animalId) &&
+          isValidId(mediaId) &&
+          isValidMedia(incoming()) &&
+          incoming().animalId == animalId &&
+          incoming().uploadedByUid == request.auth.uid &&
+          incoming().keys().hasAll(['animalId', 'registryScope', 'mediaType', 'fileName', 'mimeType', 'uploadedByUid', 'createdAt']) &&
+          incoming().keys().hasOnly(['animalId', 'registryScope', 'mediaType', 'fileName', 'mimeType', 'dataBase64', 'externalUrl', 'localUri', 'durationSec', 'uploadedByUid', 'createdAt']) &&
+          canWriteAnimals() &&
+          existsAfter(/databases/$(database)/documents/animals/$(animalId));
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() &&
+          isValidId(animalId) &&
+          isValidId(mediaId) &&
+          (
+            isAdmin() ||
+            (canWriteAnimals() && (
+              existing().uploadedByUid == request.auth.uid ||
+              (exists(/databases/$(database)/documents/animals/$(animalId)) &&
+                get(/databases/$(database)/documents/animals/$(animalId)).data.createdByUid == request.auth.uid)
+            ))
+          );
+      }
+    }
+
+    // --- COLLECTION: ACTIVITY LOGS (Append-only audit trail) ---
+    match /activity_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (isAdmin() || existing().actorUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.actorUid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(logId) &&
+        isValidActivityLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().keys().hasAll(['actorUid', 'actorName', 'actorRole', 'action', 'targetId', 'targetName', 'details', 'createdAt']) &&
+        incoming().keys().hasOnly(['actorUid', 'actorName', 'actorRole', 'action', 'targetId', 'targetName', 'details', 'createdAt']);
+
+      allow update, delete: if false;
+    }
+  }
+}

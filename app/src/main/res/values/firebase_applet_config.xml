@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-pawguard-3e0ccb54-f0ca-49d5-a00d-a019f3acfb8e</string>
+    <string name="recaptcha_site_key" translatable="false">6LdF8DkuAAAAAMAAgXxpzLxHdCzq5YQkQSNsqjnA</string>
+</resources>

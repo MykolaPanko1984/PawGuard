@@ -1,0 +1,790 @@
+package com.example.data
+
+import android.content.Context
+import android.util.Log
+import com.example.R
+import com.example.firebase.OperationType
+import com.example.firebase.handleFirestoreError
+import com.example.model.ActivityAction
+import com.example.model.ActivityLog
+import com.example.model.AnimalMedia
+import com.example.model.AnimalRecord
+import com.example.model.AnimalStatus
+import com.example.model.BOOTSTRAPPED_ADMIN_EMAIL
+import com.example.model.PendingMediaDraft
+import com.example.model.REGISTRY_SCOPE_PUBLIC
+import com.example.model.UserProfile
+import com.example.model.UserRole
+import com.example.model.WriteOutcome
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.FirebaseFirestoreSettings
+import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.PersistentCacheSettings
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
+import java.util.UUID
+
+data class AnimalsSnapshotResult(
+    val animals: List<AnimalRecord>,
+    val isFromCache: Boolean,
+    val hasPendingWrites: Boolean
+)
+
+class PawGuardRepository(
+    private val db: FirebaseFirestore,
+    private val auth: FirebaseAuth = Firebase.auth
+) {
+    constructor(context: Context) : this(createConfiguredFirestore(context))
+
+    companion object {
+        private const val TAG = "PawGuardRepo"
+        private const val ONLINE_WRITE_TIMEOUT_MS = 6_000L
+
+        fun createConfiguredFirestore(context: Context): FirebaseFirestore {
+            val databaseId = context.applicationContext.getString(R.string.firestore_database_id)
+            val instance = FirebaseFirestore.getInstance(databaseId)
+            try {
+                val settings = FirebaseFirestoreSettings.Builder()
+                    .setLocalCacheSettings(
+                        PersistentCacheSettings.newBuilder()
+                            .setSizeBytes(FirebaseFirestoreSettings.CACHE_SIZE_UNLIMITED)
+                            .build()
+                    )
+                    .build()
+                instance.firestoreSettings = settings
+            } catch (_: IllegalStateException) {
+                // Settings already configured on this process instance
+            }
+            return instance
+        }
+    }
+
+    private fun requireUserId(): String =
+        auth.currentUser?.uid
+            ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
+
+    private fun currentDisplayName(): String {
+        val user = auth.currentUser
+        return user?.displayName?.takeIf { it.isNotBlank() }
+            ?: user?.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
+            ?: "Rescuer"
+    }
+
+    private fun isCurrentBootstrappedAdmin(): Boolean {
+        val user = auth.currentUser ?: return false
+        return user.isEmailVerified && user.email.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
+    }
+
+    suspend fun ensureUserProfile(preferredLanguage: String): Result<UserProfile> {
+        val uid = auth.currentUser?.uid
+            ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        val path = "users/$uid"
+        return try {
+            val docRef = db.collection("users").document(uid)
+            val snapshot = docRef.get().await()
+            if (snapshot.exists()) {
+                val existing = snapshot.toObject(
+                    UserProfile::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                ) ?: UserProfile(uid = uid, displayName = currentDisplayName())
+                Result.success(existing)
+            } else {
+                val initialRole = if (isCurrentBootstrappedAdmin()) {
+                    UserRole.ADMIN.wireValue
+                } else {
+                    UserRole.VOLUNTEER.wireValue
+                }
+                val displayName = currentDisplayName().take(80)
+                val email = (auth.currentUser?.email ?: "").take(150)
+                val lang = if (preferredLanguage == "uk") "uk" else "en"
+                val payload = mapOf(
+                    "uid" to uid,
+                    "displayName" to displayName,
+                    "email" to email,
+                    "role" to initialRole,
+                    "preferredLanguage" to lang,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                docRef.set(payload).await()
+                Result.success(
+                    UserProfile(
+                        id = uid,
+                        uid = uid,
+                        displayName = displayName,
+                        email = email,
+                        role = initialRole,
+                        preferredLanguage = lang
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeUserProfile(uid: String): Flow<UserProfile?> = flow {
+        require(uid.isNotBlank()) { "User ID must not be blank" }
+        val path = "users/$uid"
+        emitAll(
+            db.collection("users").document(uid)
+                .snapshots()
+                .map { snapshot ->
+                    if (snapshot.exists()) {
+                        snapshot.toObject(
+                            UserProfile::class.java,
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                        )
+                    } else null
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val toLog = firestoreError ?: (error as? Exception)
+                    if (toLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(toLog, OperationType.GET, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    fun observeAllUsersForAdmin(): Flow<List<UserProfile>> = flow {
+        val uid = requireUserId()
+        val path = "users"
+        emitAll(
+            db.collection("users")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        UserProfile::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedBy { it.displayName.lowercase() }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val toLog = firestoreError ?: (error as? Exception)
+                    if (toLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(toLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    fun observeAnimals(): Flow<AnimalsSnapshotResult> = flow {
+        val uid = requireUserId()
+        val path = "animals"
+        emitAll(
+            db.collection("animals")
+                .whereEqualTo("registryScope", REGISTRY_SCOPE_PUBLIC)
+                .snapshots(MetadataChanges.INCLUDE)
+                .map { snapshot ->
+                    val list = snapshot.toObjects(
+                        AnimalRecord::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.updatedAt?.seconds ?: it.createdAt?.seconds ?: 0L }
+                    AnimalsSnapshotResult(
+                        animals = list,
+                        isFromCache = snapshot.metadata.isFromCache,
+                        hasPendingWrites = snapshot.metadata.hasPendingWrites()
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val toLog = firestoreError ?: (error as? Exception)
+                    if (toLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(toLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    fun observeAnimalMedia(animalId: String): Flow<List<AnimalMedia>> = flow {
+        val uid = requireUserId()
+        require(animalId.isNotBlank()) { "Animal ID must not be blank" }
+        val path = "animals/$animalId/media"
+        emitAll(
+            db.collection("animals").document(animalId)
+                .collection("media")
+                .whereEqualTo("registryScope", REGISTRY_SCOPE_PUBLIC)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        AnimalMedia::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedBy { it.createdAt?.seconds ?: 0L }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val toLog = firestoreError ?: (error as? Exception)
+                    if (toLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(toLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    fun observeActivityLogs(isAdmin: Boolean, currentUid: String): Flow<List<ActivityLog>> = flow {
+        val uid = requireUserId()
+        val path = "activity_logs"
+        val query = if (isAdmin) {
+            db.collection("activity_logs")
+        } else {
+            db.collection("activity_logs").whereEqualTo("actorUid", currentUid)
+        }
+        emitAll(
+            query.snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        ActivityLog::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.createdAt?.seconds ?: 0L }.take(150)
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val toLog = firestoreError ?: (error as? Exception)
+                    if (toLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(toLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun createAnimal(
+        animal: AnimalRecord,
+        mediaDrafts: List<PendingMediaDraft>,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<Pair<String, WriteOutcome>> {
+        val docId = "anm_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val path = "animals/$docId"
+        return try {
+            val uid = requireUserId()
+            val actorName = currentDisplayName().take(80)
+            val cleanName = animal.name.trim().take(80)
+            require(cleanName.isNotEmpty()) { "Animal name is required" }
+
+            val photoDrafts = mediaDrafts.filter { it.mediaType.name == "PHOTO" }
+            val videoDrafts = mediaDrafts.filter { it.mediaType.name == "VIDEO" }
+            val coverPhoto = (animal.coverPhotoBase64 ?: photoDrafts.firstOrNull()?.dataBase64)
+                ?.takeIf { it.isNotBlank() && it.length <= 180000 }
+
+            val payload = buildMap<String, Any> {
+                put("registryScope", REGISTRY_SCOPE_PUBLIC)
+                put("name", cleanName)
+                put("species", animal.resolvedSpecies().name)
+                put("status", animal.resolvedStatus().name)
+                put(
+                    "shelterName",
+                    if (animal.resolvedStatus() == AnimalStatus.IN_SHELTER) {
+                        animal.shelterName.trim().take(150)
+                    } else {
+                        ""
+                    }
+                )
+                put("age", animal.age.trim().take(40))
+                put("sex", animal.resolvedSex().name)
+                put("tagNumber", animal.tagNumber.trim().take(60))
+                put("healthNotes", animal.healthNotes.trim().take(2000))
+                put("vaccinations", animal.vaccinations.map { it.trim().take(100) }.filter { it.isNotEmpty() }.take(30))
+                put("urgentAdoption", animal.urgentAdoption)
+                put("urgentReason", animal.urgentReason.trim().take(300))
+                put("latitude", animal.latitude.coerceIn(-90.0, 90.0))
+                put("longitude", animal.longitude.coerceIn(-180.0, 180.0))
+                put("locationLabel", animal.locationLabel.trim().take(200))
+                animal.medicalCardName?.takeIf { it.isNotBlank() }?.let { put("medicalCardName", it.take(150)) }
+                animal.medicalCardMimeType?.takeIf { it.isNotBlank() }?.let { put("medicalCardMimeType", it.take(80)) }
+                animal.medicalCardSummary?.takeIf { it.isNotBlank() }?.let { put("medicalCardSummary", it.take(3000)) }
+                coverPhoto?.let { put("coverPhotoBase64", it) }
+                put("photoCount", photoDrafts.size.coerceIn(0, 20))
+                put("videoCount", videoDrafts.size.coerceIn(0, 10))
+                animal.videoLink?.takeIf { it.isNotBlank() }?.let { put("videoLink", it.take(500)) }
+                put("createdByUid", uid)
+                put("createdByName", actorName)
+                put("updatedByUid", uid)
+                put("updatedByName", actorName)
+                put("createdAt", FieldValue.serverTimestamp())
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
+
+            val docRef = db.collection("animals").document(docId)
+            val batch = db.batch()
+            batch.set(docRef, payload)
+
+            for (draft in mediaDrafts) {
+                val mediaPayload = buildMap<String, Any> {
+                    put("animalId", docId)
+                    put("registryScope", REGISTRY_SCOPE_PUBLIC)
+                    put("mediaType", draft.mediaType.name)
+                    put("fileName", draft.fileName.trim().ifBlank { "media_item" }.take(150))
+                    put("mimeType", draft.mimeType.trim().ifBlank { "application/octet-stream" }.take(100))
+                    draft.dataBase64?.takeIf { it.isNotBlank() && it.length <= 220000 }?.let { put("dataBase64", it) }
+                    draft.externalUrl?.takeIf { it.isNotBlank() }?.let { put("externalUrl", it.take(500)) }
+                    draft.localUri?.takeIf { it.isNotBlank() }?.let { put("localUri", it.take(500)) }
+                    draft.durationSec?.let { put("durationSec", it.coerceIn(0L, 3600L)) }
+                    put("uploadedByUid", uid)
+                    put("createdAt", FieldValue.serverTimestamp())
+                }
+                val mediaId = draft.id.replace(Regex("[^a-zA-Z0-9_-]"), "").ifBlank {
+                    "m_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+                }
+                batch.set(docRef.collection("media").document(mediaId), mediaPayload)
+            }
+
+            val logId = "log_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+            batch.set(
+                db.collection("activity_logs").document(logId),
+                buildActivityLogPayload(
+                    actorUid = uid,
+                    actorName = actorName,
+                    actorRole = actorRole,
+                    action = ActivityAction.ANIMAL_CREATED,
+                    targetId = docId,
+                    targetName = cleanName,
+                    details = "${animal.resolvedSpecies().name} • ${animal.resolvedStatus().name} • ${animal.locationLabel.take(120)}"
+                )
+            )
+
+            val outcome = executeOfflineAwareWrite(isOnline) {
+                batch.commit()
+            }
+
+            Result.success(docId to outcome)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateAnimal(
+        animal: AnimalRecord,
+        newMediaDrafts: List<PendingMediaDraft>,
+        totalPhotoCount: Int,
+        totalVideoCount: Int,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> {
+        val path = "animals/${animal.id}"
+        return try {
+            val uid = requireUserId()
+            require(animal.id.isNotBlank()) { "Animal ID must not be blank for update" }
+            val actorName = currentDisplayName().take(80)
+            val cleanName = animal.name.trim().take(80)
+            require(cleanName.isNotEmpty()) { "Animal name is required" }
+
+            val updates = buildMap<String, Any> {
+                put("name", cleanName)
+                put("species", animal.resolvedSpecies().name)
+                put("status", animal.resolvedStatus().name)
+                put(
+                    "shelterName",
+                    if (animal.resolvedStatus() == AnimalStatus.IN_SHELTER) {
+                        animal.shelterName.trim().take(150)
+                    } else {
+                        ""
+                    }
+                )
+                put("age", animal.age.trim().take(40))
+                put("sex", animal.resolvedSex().name)
+                put("tagNumber", animal.tagNumber.trim().take(60))
+                put("healthNotes", animal.healthNotes.trim().take(2000))
+                put("vaccinations", animal.vaccinations.map { it.trim().take(100) }.filter { it.isNotEmpty() }.take(30))
+                put("urgentAdoption", animal.urgentAdoption)
+                put("urgentReason", animal.urgentReason.trim().take(300))
+                put("latitude", animal.latitude.coerceIn(-90.0, 90.0))
+                put("longitude", animal.longitude.coerceIn(-180.0, 180.0))
+                put("locationLabel", animal.locationLabel.trim().take(200))
+                animal.medicalCardName?.takeIf { it.isNotBlank() }?.let { put("medicalCardName", it.take(150)) }
+                animal.medicalCardMimeType?.takeIf { it.isNotBlank() }?.let { put("medicalCardMimeType", it.take(80)) }
+                animal.medicalCardSummary?.takeIf { it.isNotBlank() }?.let { put("medicalCardSummary", it.take(3000)) }
+                animal.coverPhotoBase64?.takeIf { it.isNotBlank() && it.length <= 180000 }?.let { put("coverPhotoBase64", it) }
+                put("photoCount", totalPhotoCount.coerceIn(0, 20))
+                put("videoCount", totalVideoCount.coerceIn(0, 10))
+                animal.videoLink?.takeIf { it.isNotBlank() }?.let { put("videoLink", it.take(500)) }
+                put("updatedByUid", uid)
+                put("updatedByName", actorName)
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
+
+            val docRef = db.collection("animals").document(animal.id)
+            val batch = db.batch()
+            batch.update(docRef, updates)
+
+            for (draft in newMediaDrafts) {
+                val mediaPayload = buildMap<String, Any> {
+                    put("animalId", animal.id)
+                    put("registryScope", REGISTRY_SCOPE_PUBLIC)
+                    put("mediaType", draft.mediaType.name)
+                    put("fileName", draft.fileName.trim().ifBlank { "media_item" }.take(150))
+                    put("mimeType", draft.mimeType.trim().ifBlank { "application/octet-stream" }.take(100))
+                    draft.dataBase64?.takeIf { it.isNotBlank() && it.length <= 220000 }?.let { put("dataBase64", it) }
+                    draft.externalUrl?.takeIf { it.isNotBlank() }?.let { put("externalUrl", it.take(500)) }
+                    draft.localUri?.takeIf { it.isNotBlank() }?.let { put("localUri", it.take(500)) }
+                    draft.durationSec?.let { put("durationSec", it.coerceIn(0L, 3600L)) }
+                    put("uploadedByUid", uid)
+                    put("createdAt", FieldValue.serverTimestamp())
+                }
+                val mediaId = draft.id.replace(Regex("[^a-zA-Z0-9_-]"), "").ifBlank {
+                    "m_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+                }
+                batch.set(docRef.collection("media").document(mediaId), mediaPayload)
+            }
+
+            val logId = "log_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+            batch.set(
+                db.collection("activity_logs").document(logId),
+                buildActivityLogPayload(
+                    actorUid = uid,
+                    actorName = actorName,
+                    actorRole = actorRole,
+                    action = ActivityAction.ANIMAL_UPDATED,
+                    targetId = animal.id,
+                    targetName = cleanName,
+                    details = "Updated profile (${animal.resolvedStatus().name})"
+                )
+            )
+
+            val outcome = executeOfflineAwareWrite(isOnline) {
+                batch.commit()
+            }
+
+            Result.success(outcome)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateAnimalStatus(
+        animal: AnimalRecord,
+        newStatus: AnimalStatus,
+        actorRole: UserRole,
+        isOnline: Boolean,
+        shelterName: String? = null
+    ): Result<WriteOutcome> {
+        val path = "animals/${animal.id}"
+        return try {
+            val uid = requireUserId()
+            require(animal.id.isNotBlank()) { "Animal ID must not be blank" }
+            val actorName = currentDisplayName().take(80)
+            val resolvedShelter = if (newStatus == AnimalStatus.IN_SHELTER) {
+                (shelterName ?: animal.shelterName).trim().take(150)
+            } else {
+                ""
+            }
+            val docRef = db.collection("animals").document(animal.id)
+            val batch = db.batch()
+            batch.update(
+                docRef,
+                mapOf(
+                    "status" to newStatus.name,
+                    "shelterName" to resolvedShelter,
+                    "updatedByUid" to uid,
+                    "updatedByName" to actorName,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            val shelterSuffix = if (newStatus == AnimalStatus.IN_SHELTER && resolvedShelter.isNotEmpty()) {
+                " ($resolvedShelter)"
+            } else {
+                ""
+            }
+            val logId = "log_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+            batch.set(
+                db.collection("activity_logs").document(logId),
+                buildActivityLogPayload(
+                    actorUid = uid,
+                    actorName = actorName,
+                    actorRole = actorRole,
+                    action = ActivityAction.STATUS_CHANGED,
+                    targetId = animal.id,
+                    targetName = animal.name,
+                    details = "${animal.status} -> ${newStatus.name}$shelterSuffix"
+                )
+            )
+            val outcome = executeOfflineAwareWrite(isOnline) {
+                batch.commit()
+            }
+            Result.success(outcome)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteAnimal(
+        animal: AnimalRecord,
+        actorRole: UserRole,
+        isOnline: Boolean,
+        appContext: Context? = null
+    ): Result<WriteOutcome> {
+        val path = "animals/${animal.id}"
+        return try {
+            val uid = requireUserId()
+            require(animal.id.isNotBlank()) { "Animal ID must not be blank" }
+            val actorName = currentDisplayName().take(80)
+            val animalRef = db.collection("animals").document(animal.id)
+
+            // Collect media subcollection docs to cascade-delete and clean up managed local video files
+            val mediaDocs = try {
+                val snap = withTimeout(if (isOnline) 2_500L else 1_000L) {
+                    animalRef.collection("media")
+                        .whereEqualTo("registryScope", REGISTRY_SCOPE_PUBLIC)
+                        .get()
+                        .await()
+                }
+                snap.documents
+            } catch (_: Exception) {
+                emptyList()
+            }
+
+            val localPathsToDelete = mediaDocs.mapNotNull { it.getString("localUri") }
+            val batch = db.batch()
+            for (mediaDoc in mediaDocs) {
+                val uploadedBy = mediaDoc.getString("uploadedByUid")
+                if (actorRole == UserRole.ADMIN || uploadedBy == uid || animal.createdByUid == uid) {
+                    batch.delete(mediaDoc.reference)
+                }
+            }
+            batch.delete(animalRef)
+
+            val logId = "log_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+            batch.set(
+                db.collection("activity_logs").document(logId),
+                buildActivityLogPayload(
+                    actorUid = uid,
+                    actorName = actorName,
+                    actorRole = actorRole,
+                    action = ActivityAction.ANIMAL_DELETED,
+                    targetId = animal.id,
+                    targetName = animal.name,
+                    details = "Removed record ${animal.name}"
+                )
+            )
+
+            val outcome = executeOfflineAwareWrite(isOnline) {
+                batch.commit()
+            }
+
+            if (appContext != null) {
+                localPathsToDelete.forEach { localPath ->
+                    MediaProcessor.deleteLocalVideoIfManaged(appContext, localPath)
+                }
+            }
+
+            Result.success(outcome)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateUserRole(
+        targetUser: UserProfile,
+        newRole: UserRole,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> {
+        val path = "users/${targetUser.uid}"
+        return try {
+            val uid = requireUserId()
+            val actorName = currentDisplayName().take(80)
+            val batch = db.batch()
+            batch.update(
+                db.collection("users").document(targetUser.uid),
+                mapOf(
+                    "role" to newRole.wireValue,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            val logId = "log_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+            batch.set(
+                db.collection("activity_logs").document(logId),
+                buildActivityLogPayload(
+                    actorUid = uid,
+                    actorName = actorName,
+                    actorRole = actorRole,
+                    action = ActivityAction.ROLE_UPDATED,
+                    targetId = targetUser.uid,
+                    targetName = targetUser.displayName,
+                    details = "Role changed: ${targetUser.role} -> ${newRole.wireValue}"
+                )
+            )
+            val outcome = executeOfflineAwareWrite(isOnline) {
+                batch.commit()
+            }
+            Result.success(outcome)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateOwnPreferredLanguage(langCode: String, isOnline: Boolean): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.success(Unit)
+        val path = "users/$uid"
+        return try {
+            val cleanLang = if (langCode == "uk") "uk" else "en"
+            executeOfflineAwareWrite(isOnline) {
+                db.collection("users").document(uid).update(
+                    mapOf(
+                        "preferredLanguage" to cleanLang,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun recordCustomActivity(
+        action: ActivityAction,
+        targetId: String,
+        targetName: String,
+        details: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ) {
+        val uid = auth.currentUser?.uid ?: return
+        try {
+            logActivityInternal(
+                actorUid = uid,
+                actorName = currentDisplayName().take(80),
+                actorRole = actorRole,
+                action = action,
+                targetId = targetId,
+                targetName = targetName,
+                details = details,
+                isOnline = isOnline
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Non-fatal activity log failure: ${e.message}")
+        }
+    }
+
+    private fun buildActivityLogPayload(
+        actorUid: String,
+        actorName: String,
+        actorRole: UserRole,
+        action: ActivityAction,
+        targetId: String,
+        targetName: String,
+        details: String
+    ): Map<String, Any> = mapOf(
+        "actorUid" to actorUid.take(128),
+        "actorName" to actorName.take(80),
+        "actorRole" to actorRole.wireValue,
+        "action" to action.name,
+        "targetId" to targetId.take(128),
+        "targetName" to targetName.take(120),
+        "details" to details.take(500),
+        "createdAt" to FieldValue.serverTimestamp()
+    )
+
+    private suspend fun logActivityInternal(
+        actorUid: String,
+        actorName: String,
+        actorRole: UserRole,
+        action: ActivityAction,
+        targetId: String,
+        targetName: String,
+        details: String,
+        isOnline: Boolean
+    ) {
+        val logId = "log_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val payload = buildActivityLogPayload(
+            actorUid = actorUid,
+            actorName = actorName,
+            actorRole = actorRole,
+            action = action,
+            targetId = targetId,
+            targetName = targetName,
+            details = details
+        )
+        try {
+            executeOfflineAwareWrite(isOnline) {
+                db.collection("activity_logs").document(logId).set(payload)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, "activity_logs/$logId")
+        }
+    }
+
+    /**
+     * When online, awaits server acknowledgement (with a 6s fallback in case the network drops
+     * mid-flight, since Firestore has already committed the mutation to its local persistent cache).
+     * When offline, enqueues the write immediately in local persistent cache so UI never blocks
+     * and Firestore automatically syncs upon reconnection.
+     */
+    private suspend fun executeOfflineAwareWrite(
+        isOnline: Boolean,
+        block: () -> com.google.android.gms.tasks.Task<Void>
+    ): WriteOutcome {
+        val task = block()
+        if (!isOnline) {
+            return WriteOutcome.QUEUED_OFFLINE
+        }
+        return try {
+            withTimeout(ONLINE_WRITE_TIMEOUT_MS) {
+                task.await()
+            }
+            WriteOutcome.SYNCED_CLOUD
+        } catch (_: TimeoutCancellationException) {
+            WriteOutcome.QUEUED_OFFLINE
+        }
+    }
+}

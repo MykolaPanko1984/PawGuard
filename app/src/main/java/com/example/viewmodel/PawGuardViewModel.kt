@@ -1,0 +1,740 @@
+package com.example.viewmodel
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.ConnectivityMonitor
+import com.example.data.LanguagePreferences
+import com.example.data.MediaProcessor
+import com.example.data.MedicalCardAiService
+import com.example.data.NotificationHelper
+import com.example.data.PawGuardRepository
+import com.example.data.ReportExporter
+import com.example.localization.AppLanguage
+import com.example.localization.stringsFor
+import com.example.model.ActivityAction
+import com.example.model.ActivityLog
+import com.example.model.AnimalMedia
+import com.example.model.AnimalRecord
+import com.example.model.AnimalSpecies
+import com.example.model.AnimalStatus
+import com.example.model.BOOTSTRAPPED_ADMIN_EMAIL
+import com.example.model.InAppNotification
+import com.example.model.MediaType
+import com.example.model.ParsedMedicalCard
+import com.example.model.PendingMediaDraft
+import com.example.model.SyncBadgeState
+import com.example.model.UiState
+import com.example.model.UserProfile
+import com.example.model.UserRole
+import com.example.model.WriteOutcome
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class PawGuardTab { MAP, ANIMALS, ADMIN, ALERTS }
+
+sealed interface PawGuardSubScreen {
+    data object None : PawGuardSubScreen
+    data class Detail(val animalId: String) : PawGuardSubScreen
+    data class Editor(val animalId: String?, val lat: Double, val lon: Double) : PawGuardSubScreen
+}
+
+data class AnimalFilters(
+    val status: AnimalStatus? = null,
+    val species: AnimalSpecies? = null,
+    val urgentOnly: Boolean = false,
+    val searchQuery: String = ""
+)
+
+sealed interface AiParseState {
+    data object Idle : AiParseState
+    data object Parsing : AiParseState
+    data class Success(val result: ParsedMedicalCard) : AiParseState
+    data class Error(val message: String) : AiParseState
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PawGuardViewModel(
+    private val repository: PawGuardRepository,
+    private val aiService: MedicalCardAiService,
+    private val connectivityMonitor: ConnectivityMonitor,
+    private val languagePreferences: LanguagePreferences,
+    private val currentUserId: String,
+    private val appContext: Context
+) : ViewModel() {
+
+    // Navigation & editor draft state survive configuration changes / screen rotation
+    private val _currentTab = MutableStateFlow(PawGuardTab.MAP)
+    val currentTab: StateFlow<PawGuardTab> = _currentTab.asStateFlow()
+
+    private val _subScreen = MutableStateFlow<PawGuardSubScreen>(PawGuardSubScreen.None)
+    val subScreen: StateFlow<PawGuardSubScreen> = _subScreen.asStateFlow()
+
+    private val _lastPinLat = MutableStateFlow(50.4501)
+    val lastPinLat: StateFlow<Double> = _lastPinLat.asStateFlow()
+
+    private val _lastPinLon = MutableStateFlow(30.5234)
+    val lastPinLon: StateFlow<Double> = _lastPinLon.asStateFlow()
+
+    private val _editorMediaDrafts = MutableStateFlow<List<PendingMediaDraft>>(emptyList())
+    val editorMediaDrafts: StateFlow<List<PendingMediaDraft>> = _editorMediaDrafts.asStateFlow()
+
+    private val _pendingDeepLinkAnimalId = MutableStateFlow<String?>(null)
+
+    private val _retryTrigger = MutableStateFlow(0)
+
+    private val _filters = MutableStateFlow(AnimalFilters())
+    val filters: StateFlow<AnimalFilters> = _filters.asStateFlow()
+
+    private val _selectedAnimalId = MutableStateFlow<String?>(null)
+    val selectedAnimalId: StateFlow<String?> = _selectedAnimalId.asStateFlow()
+
+    private val _aiParseState = MutableStateFlow<AiParseState>(AiParseState.Idle)
+    val aiParseState: StateFlow<AiParseState> = _aiParseState.asStateFlow()
+
+    private val _isSaving = MutableStateFlow(false)
+    val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
+
+    private val _isExporting = MutableStateFlow(false)
+    val isExporting: StateFlow<Boolean> = _isExporting.asStateFlow()
+
+    private val _notifications = MutableStateFlow<List<InAppNotification>>(emptyList())
+    val notifications: StateFlow<List<InAppNotification>> = _notifications.asStateFlow()
+
+    private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
+
+    val isOnline: StateFlow<Boolean> = connectivityMonitor.isOnline
+
+    val language: StateFlow<AppLanguage> = languagePreferences.languageFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), AppLanguage.EN)
+
+    val userProfile: StateFlow<UserProfile?> = _retryTrigger
+        .flatMapLatest {
+            repository.observeUserProfile(currentUserId)
+                .catch { error ->
+                    val firestoreError = unwrapFirestoreError(error)
+                    if (firestoreError == null && error is CancellationException) throw error
+                    Log.w(TAG, "Error observing user profile", firestoreError ?: error)
+                    emit(null)
+                }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
+
+    // Least-privilege default: VIEWER until profile loads (unless verified bootstrapped admin)
+    val currentUserRole: StateFlow<UserRole> = userProfile
+        .map { profile ->
+            resolveSafeUserRole(
+                profile = profile,
+                authEmail = Firebase.auth.currentUser?.email,
+                isEmailVerified = Firebase.auth.currentUser?.isEmailVerified == true
+            )
+        }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000L),
+            resolveSafeUserRole(
+                profile = null,
+                authEmail = Firebase.auth.currentUser?.email,
+                isEmailVerified = Firebase.auth.currentUser?.isEmailVerified == true
+            )
+        )
+
+    private val _hasPendingWrites = MutableStateFlow(false)
+    private val _isFromCache = MutableStateFlow(false)
+    private val knownAnimalIds = mutableSetOf<String>()
+    private var initialSnapshotLoaded = false
+
+    val syncBadgeState: StateFlow<SyncBadgeState> = combine(
+        isOnline,
+        _hasPendingWrites
+    ) { online, pending ->
+        when {
+            !online -> SyncBadgeState.OFFLINE_QUEUED
+            pending -> SyncBadgeState.SYNCING_PENDING
+            else -> SyncBadgeState.ONLINE_SYNCED
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), SyncBadgeState.ONLINE_SYNCED)
+
+    val animalsState: StateFlow<UiState<List<AnimalRecord>>> = _retryTrigger
+        .flatMapLatest {
+            repository.observeAnimals()
+                .map<com.example.data.AnimalsSnapshotResult, UiState<List<AnimalRecord>>> { snap ->
+                    _hasPendingWrites.value = snap.hasPendingWrites
+                    _isFromCache.value = snap.isFromCache
+                    detectNewEntriesForNotifications(snap.animals)
+                    resolvePendingDeepLink(snap.animals)
+                    UiState.Success(snap.animals)
+                }
+                .catch { error ->
+                    val firestoreError = unwrapFirestoreError(error)
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val root = firestoreError ?: error
+                    Log.w(TAG, "Error observing animals", root)
+                    emit(UiState.Error(root.message ?: "Failed to load animal registry"))
+                }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), UiState.Loading)
+
+    val filteredAnimals: StateFlow<List<AnimalRecord>> = combine(
+        animalsState,
+        filters
+    ) { state, filter ->
+        val all = (state as? UiState.Success)?.data ?: emptyList()
+        all.filter { animal ->
+            val matchesStatus = filter.status == null || animal.resolvedStatus() == filter.status
+            val matchesSpecies = filter.species == null || animal.resolvedSpecies() == filter.species
+            val matchesUrgent = !filter.urgentOnly || animal.urgentAdoption
+            val q = filter.searchQuery.trim().lowercase()
+            val matchesQuery = q.isEmpty() ||
+                animal.name.lowercase().contains(q) ||
+                animal.tagNumber.lowercase().contains(q) ||
+                animal.locationLabel.lowercase().contains(q) ||
+                animal.shelterName.lowercase().contains(q) ||
+                animal.healthNotes.lowercase().contains(q)
+            matchesStatus && matchesSpecies && matchesUrgent && matchesQuery
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val selectedAnimalMedia: StateFlow<List<AnimalMedia>> = _selectedAnimalId
+        .flatMapLatest { id ->
+            if (id.isNullOrBlank()) {
+                flowOf(emptyList())
+            } else {
+                repository.observeAnimalMedia(id).catch { error ->
+                    val firestoreError = unwrapFirestoreError(error)
+                    if (firestoreError == null && error is CancellationException) throw error
+                    Log.w(TAG, "Error observing media for $id", firestoreError ?: error)
+                    emit(emptyList())
+                }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val teamUsers: StateFlow<List<UserProfile>> = currentUserRole
+        .flatMapLatest { role ->
+            if (role == UserRole.ADMIN) {
+                repository.observeAllUsersForAdmin().catch { error ->
+                    val firestoreError = unwrapFirestoreError(error)
+                    if (firestoreError == null && error is CancellationException) throw error
+                    Log.w(TAG, "Error observing team users", firestoreError ?: error)
+                    emit(emptyList())
+                }
+            } else {
+                flowOf(emptyList())
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val activityLogs: StateFlow<List<ActivityLog>> = currentUserRole
+        .flatMapLatest { role ->
+            repository.observeActivityLogs(
+                isAdmin = role == UserRole.ADMIN,
+                currentUid = currentUserId
+            ).catch { error ->
+                val firestoreError = unwrapFirestoreError(error)
+                if (firestoreError == null && error is CancellationException) throw error
+                Log.w(TAG, "Error observing activity logs", firestoreError ?: error)
+                emit(emptyList())
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    init {
+        NotificationHelper.ensureChannel(appContext)
+        viewModelScope.launch {
+            repository.ensureUserProfile(language.value.code)
+        }
+    }
+
+    fun selectTab(tab: PawGuardTab) {
+        _currentTab.value = tab
+    }
+
+    fun openDetail(animalId: String) {
+        _selectedAnimalId.value = animalId
+        _subScreen.value = PawGuardSubScreen.Detail(animalId)
+    }
+
+    fun openEditor(animalId: String?, lat: Double? = null, lon: Double? = null) {
+        if (lat != null && lon != null) {
+            _lastPinLat.value = lat
+            _lastPinLon.value = lon
+        }
+        clearEditorDrafts(deleteUnusedLocalVideos = true)
+        resetAiParseState()
+        _selectedAnimalId.value = animalId
+        _subScreen.value = PawGuardSubScreen.Editor(
+            animalId = animalId,
+            lat = lat ?: _lastPinLat.value,
+            lon = lon ?: _lastPinLon.value
+        )
+    }
+
+    fun closeSubScreen(returnToDetailId: String? = null) {
+        clearEditorDrafts(deleteUnusedLocalVideos = true)
+        resetAiParseState()
+        if (returnToDetailId != null) {
+            _selectedAnimalId.value = returnToDetailId
+            _subScreen.value = PawGuardSubScreen.Detail(returnToDetailId)
+        } else {
+            _selectedAnimalId.value = null
+            _subScreen.value = PawGuardSubScreen.None
+        }
+    }
+
+    fun addEditorDraft(draft: PendingMediaDraft, existingPhotosCount: Int) {
+        val current = _editorMediaDrafts.value
+        if (draft.mediaType == MediaType.PHOTO) {
+            val totalPhotos = existingPhotosCount + current.count { it.mediaType == MediaType.PHOTO }
+            if (totalPhotos >= 12) return
+            _editorMediaDrafts.value = current + draft
+        } else if (draft.mediaType == MediaType.MEDICAL_CARD) {
+            _editorMediaDrafts.value = current.filterNot { it.mediaType == MediaType.MEDICAL_CARD } + draft
+        } else {
+            _editorMediaDrafts.value = current + draft
+        }
+    }
+
+    fun removeEditorDraft(draft: PendingMediaDraft) {
+        _editorMediaDrafts.value = _editorMediaDrafts.value.filterNot { it.id == draft.id }
+        if (draft.mediaType == MediaType.VIDEO) {
+            MediaProcessor.deleteLocalVideoIfManaged(appContext, draft.localUri)
+        }
+    }
+
+    private fun clearEditorDrafts(deleteUnusedLocalVideos: Boolean) {
+        if (deleteUnusedLocalVideos) {
+            _editorMediaDrafts.value
+                .filter { it.mediaType == MediaType.VIDEO }
+                .forEach { MediaProcessor.deleteLocalVideoIfManaged(appContext, it.localUri) }
+        }
+        _editorMediaDrafts.value = emptyList()
+    }
+
+    fun handleDeepLinkAnimalId(animalId: String?) {
+        val cleanId = animalId?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val currentAnimals = (animalsState.value as? UiState.Success)?.data
+        if (currentAnimals != null && currentAnimals.any { it.id == cleanId }) {
+            openDetail(cleanId)
+            _pendingDeepLinkAnimalId.value = null
+        } else {
+            _pendingDeepLinkAnimalId.value = cleanId
+        }
+    }
+
+    private fun resolvePendingDeepLink(animals: List<AnimalRecord>) {
+        val pending = _pendingDeepLinkAnimalId.value ?: return
+        if (animals.any { it.id == pending }) {
+            _pendingDeepLinkAnimalId.value = null
+            openDetail(pending)
+        }
+    }
+
+    fun retryLoadAnimals() {
+        viewModelScope.launch {
+            repository.ensureUserProfile(language.value.code)
+        }
+        _retryTrigger.value = _retryTrigger.value + 1
+    }
+
+    private fun detectNewEntriesForNotifications(animals: List<AnimalRecord>) {
+        if (!initialSnapshotLoaded) {
+            knownAnimalIds.addAll(animals.map { it.id })
+            initialSnapshotLoaded = true
+            val initialAlerts = animals
+                .filter { it.urgentAdoption }
+                .take(5)
+                .map { animal ->
+                    val strings = stringsFor(language.value)
+                    InAppNotification(
+                        id = "init_${animal.id}",
+                        animalId = animal.id,
+                        animalName = animal.name,
+                        urgent = true,
+                        message = "${strings.urgentBadge}: ${animal.name} — ${animal.locationLabel.ifBlank { animal.resolvedStatus().label(strings) }}",
+                        timestampMillis = (animal.updatedAt?.seconds ?: animal.createdAt?.seconds ?: (System.currentTimeMillis() / 1000L)) * 1000L,
+                        read = true
+                    )
+                }
+            if (initialAlerts.isNotEmpty()) {
+                _notifications.value = initialAlerts
+            }
+            return
+        }
+
+        val newlyAdded = animals.filter { it.id.isNotBlank() && !knownAnimalIds.contains(it.id) }
+        if (newlyAdded.isNotEmpty()) {
+            knownAnimalIds.addAll(newlyAdded.map { it.id })
+            val strings = stringsFor(language.value)
+            val remoteEntries = newlyAdded.filter { it.createdByUid != currentUserId }
+            if (remoteEntries.size > 3) {
+                NotificationHelper.postBurstSummaryNotification(appContext, remoteEntries, strings)
+            } else {
+                remoteEntries.forEach { animal ->
+                    val statusLabel = animal.resolvedStatus().label(strings)
+                    NotificationHelper.postNewAnimalNotification(appContext, animal, statusLabel, strings)
+                }
+            }
+            val newItems = newlyAdded.map { animal ->
+                val statusLabel = animal.resolvedStatus().label(strings)
+                InAppNotification(
+                    id = "new_${animal.id}_${System.currentTimeMillis()}",
+                    animalId = animal.id,
+                    animalName = animal.name,
+                    urgent = animal.urgentAdoption,
+                    message = if (animal.urgentAdoption) {
+                        "${strings.urgentBadge}: ${animal.name} ($statusLabel)"
+                    } else {
+                        "${animal.name} • $statusLabel • ${animal.locationLabel.ifBlank { animal.createdByName }}"
+                    },
+                    timestampMillis = System.currentTimeMillis(),
+                    read = false
+                )
+            }
+            _notifications.value = (newItems + _notifications.value).take(40)
+        }
+    }
+
+    fun selectAnimal(animalId: String?) {
+        _selectedAnimalId.value = animalId
+    }
+
+    fun setStatusFilter(status: AnimalStatus?) {
+        _filters.value = _filters.value.copy(status = status)
+    }
+
+    fun setSpeciesFilter(species: AnimalSpecies?) {
+        _filters.value = _filters.value.copy(species = species)
+    }
+
+    fun toggleUrgentOnly() {
+        _filters.value = _filters.value.copy(urgentOnly = !_filters.value.urgentOnly)
+    }
+
+    fun setSearchQuery(query: String) {
+        _filters.value = _filters.value.copy(searchQuery = query)
+    }
+
+    fun setLanguage(lang: AppLanguage) {
+        viewModelScope.launch {
+            languagePreferences.setLanguage(lang)
+            repository.updateOwnPreferredLanguage(lang.code, isOnline.value)
+        }
+    }
+
+    fun markAllNotificationsRead() {
+        _notifications.value = _notifications.value.map { it.copy(read = true) }
+    }
+
+    fun markNotificationRead(id: String) {
+        _notifications.value = _notifications.value.map {
+            if (it.id == id) it.copy(read = true) else it
+        }
+    }
+
+    fun resetAiParseState() {
+        _aiParseState.value = AiParseState.Idle
+    }
+
+    fun parseMedicalCardWithAi(uri: Uri, mimeType: String, fileName: String) {
+        viewModelScope.launch {
+            _aiParseState.value = AiParseState.Parsing
+            val result = aiService.parseMedicalCard(appContext, uri, mimeType, language.value)
+            result.fold(
+                onSuccess = { parsed ->
+                    _aiParseState.value = AiParseState.Success(parsed)
+                    repository.recordCustomActivity(
+                        action = ActivityAction.MEDICAL_PARSED,
+                        targetId = fileName.take(80),
+                        targetName = parsed.name.ifBlank { fileName },
+                        details = "AI parsed medical card ($mimeType)",
+                        actorRole = currentUserRole.value,
+                        isOnline = isOnline.value
+                    )
+                },
+                onFailure = { err ->
+                    _aiParseState.value = AiParseState.Error(
+                        err.localizedMessage ?: "Failed to parse medical card"
+                    )
+                }
+            )
+        }
+    }
+
+    fun saveAnimal(
+        existingAnimal: AnimalRecord?,
+        updatedRecord: AnimalRecord,
+        newMediaDrafts: List<PendingMediaDraft>,
+        existingPhotoCount: Int,
+        existingVideoCount: Int,
+        onComplete: (String) -> Unit
+    ) {
+        val strings = stringsFor(language.value)
+        if (!currentUserRole.value.canWrite()) {
+            _snackbarMessages.tryEmit(strings.viewerReadOnlyNotice)
+            return
+        }
+        viewModelScope.launch {
+            _isSaving.value = true
+            try {
+                if (userProfile.value == null) {
+                    repository.ensureUserProfile(language.value.code)
+                }
+                if (existingAnimal == null) {
+                    val res = repository.createAnimal(
+                        animal = updatedRecord,
+                        mediaDrafts = newMediaDrafts,
+                        actorRole = currentUserRole.value,
+                        isOnline = isOnline.value
+                    )
+                    res.fold(
+                        onSuccess = { (id, outcome) ->
+                            clearEditorDrafts(deleteUnusedLocalVideos = false)
+                            val msg = if (outcome == WriteOutcome.QUEUED_OFFLINE) {
+                                strings.savedOfflineMessage
+                            } else {
+                                strings.savedSyncedMessage
+                            }
+                            _snackbarMessages.tryEmit(msg)
+                            onComplete(id)
+                        },
+                        onFailure = { e ->
+                            _snackbarMessages.tryEmit(e.localizedMessage ?: "Save failed")
+                        }
+                    )
+                } else {
+                    val addedPhotos = newMediaDrafts.count { it.mediaType.name == "PHOTO" }
+                    val addedVideos = newMediaDrafts.count { it.mediaType.name == "VIDEO" }
+                    val res = repository.updateAnimal(
+                        animal = updatedRecord.copy(id = existingAnimal.id),
+                        newMediaDrafts = newMediaDrafts,
+                        totalPhotoCount = existingPhotoCount + addedPhotos,
+                        totalVideoCount = existingVideoCount + addedVideos,
+                        actorRole = currentUserRole.value,
+                        isOnline = isOnline.value
+                    )
+                    res.fold(
+                        onSuccess = { outcome ->
+                            clearEditorDrafts(deleteUnusedLocalVideos = false)
+                            val msg = if (outcome == WriteOutcome.QUEUED_OFFLINE) {
+                                strings.savedOfflineMessage
+                            } else {
+                                strings.savedSyncedMessage
+                            }
+                            _snackbarMessages.tryEmit(msg)
+                            onComplete(existingAnimal.id)
+                        },
+                        onFailure = { e ->
+                            _snackbarMessages.tryEmit(e.localizedMessage ?: "Update failed")
+                        }
+                    )
+                }
+            } finally {
+                _isSaving.value = false
+            }
+        }
+    }
+
+    fun updateStatus(
+        animal: AnimalRecord,
+        newStatus: AnimalStatus,
+        shelterName: String? = null
+    ) {
+        val strings = stringsFor(language.value)
+        val role = currentUserRole.value
+        if (!role.canWrite()) {
+            _snackbarMessages.tryEmit(strings.viewerReadOnlyNotice)
+            return
+        }
+        if (animal.resolvedStatus() == AnimalStatus.PLACED && role != UserRole.ADMIN) {
+            _snackbarMessages.tryEmit(strings.placedLockNotice)
+            return
+        }
+        val normalizedShelter = shelterName?.trim()
+        val shelterChanged = newStatus == AnimalStatus.IN_SHELTER &&
+            normalizedShelter != null &&
+            normalizedShelter != animal.shelterName.trim()
+        if (animal.resolvedStatus() == newStatus && !shelterChanged) return
+
+        viewModelScope.launch {
+            val result = repository.updateAnimalStatus(
+                animal = animal,
+                newStatus = newStatus,
+                actorRole = role,
+                isOnline = isOnline.value,
+                shelterName = normalizedShelter
+            )
+            result.fold(
+                onSuccess = { outcome ->
+                    val effectiveShelter = if (newStatus == AnimalStatus.IN_SHELTER) {
+                        (normalizedShelter ?: animal.shelterName).trim()
+                    } else {
+                        ""
+                    }
+                    val statusSuffix = if (effectiveShelter.isNotEmpty()) {
+                        "${newStatus.label(strings)} ($effectiveShelter)"
+                    } else {
+                        newStatus.label(strings)
+                    }
+                    val msg = if (outcome == WriteOutcome.QUEUED_OFFLINE) {
+                        strings.savedOfflineMessage
+                    } else {
+                        "${animal.name}: $statusSuffix"
+                    }
+                    _snackbarMessages.tryEmit(msg)
+                },
+                onFailure = { e ->
+                    _snackbarMessages.tryEmit(e.localizedMessage ?: "Status update failed")
+                }
+            )
+        }
+    }
+
+    fun deleteAnimal(animal: AnimalRecord, onDeleted: () -> Unit) {
+        val strings = stringsFor(language.value)
+        val role = currentUserRole.value
+        if (role != UserRole.ADMIN && !(role.canWrite() && animal.createdByUid == currentUserId)) {
+            _snackbarMessages.tryEmit(strings.viewerReadOnlyNotice)
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.deleteAnimal(animal, role, isOnline.value, appContext)
+            res.fold(
+                onSuccess = {
+                    onDeleted()
+                },
+                onFailure = { e ->
+                    _snackbarMessages.tryEmit(e.localizedMessage ?: "Delete failed")
+                }
+            )
+        }
+    }
+
+    fun updateUserRole(targetUser: UserProfile, newRole: UserRole) {
+        if (currentUserRole.value != UserRole.ADMIN) return
+        viewModelScope.launch {
+            val res = repository.updateUserRole(targetUser, newRole, currentUserRole.value, isOnline.value)
+            res.fold(
+                onSuccess = {
+                    val strings = stringsFor(language.value)
+                    _snackbarMessages.tryEmit("${targetUser.displayName}: ${newRole.label(strings)}")
+                },
+                onFailure = { e ->
+                    _snackbarMessages.tryEmit(e.localizedMessage ?: "Role update failed")
+                }
+            )
+        }
+    }
+
+    fun exportCsv(activityContext: Context, animals: List<AnimalRecord>) {
+        val strings = stringsFor(language.value)
+        viewModelScope.launch {
+            _isExporting.value = true
+            try {
+                val res = ReportExporter.exportCsvFile(appContext, animals, strings)
+                res.fold(
+                    onSuccess = { file ->
+                        val launched = ReportExporter.shareExportedFile(
+                            activityContext,
+                            file,
+                            "text/csv",
+                            strings.exportCsv
+                        )
+                        repository.recordCustomActivity(
+                            action = ActivityAction.REPORT_EXPORTED,
+                            targetId = file.name,
+                            targetName = "CSV Report",
+                            details = "Exported ${animals.size} records to CSV",
+                            actorRole = currentUserRole.value,
+                            isOnline = isOnline.value
+                        )
+                        _snackbarMessages.tryEmit(if (launched) strings.exportSuccess else strings.noAppToOpenError)
+                    },
+                    onFailure = { e ->
+                        _snackbarMessages.tryEmit("${strings.exportError}${e.localizedMessage ?: ""}")
+                    }
+                )
+            } finally {
+                _isExporting.value = false
+            }
+        }
+    }
+
+    fun exportPdf(activityContext: Context, animals: List<AnimalRecord>) {
+        val strings = stringsFor(language.value)
+        viewModelScope.launch {
+            _isExporting.value = true
+            try {
+                val res = ReportExporter.exportPdfFile(appContext, animals, strings)
+                res.fold(
+                    onSuccess = { file ->
+                        val launched = ReportExporter.shareExportedFile(
+                            activityContext,
+                            file,
+                            "application/pdf",
+                            strings.exportPdf
+                        )
+                        repository.recordCustomActivity(
+                            action = ActivityAction.REPORT_EXPORTED,
+                            targetId = file.name,
+                            targetName = "PDF Report",
+                            details = "Exported ${animals.size} records to PDF",
+                            actorRole = currentUserRole.value,
+                            isOnline = isOnline.value
+                        )
+                        _snackbarMessages.tryEmit(if (launched) strings.exportSuccess else strings.noAppToOpenError)
+                    },
+                    onFailure = { e ->
+                        _snackbarMessages.tryEmit("${strings.exportError}${e.localizedMessage ?: ""}")
+                    }
+                )
+            } finally {
+                _isExporting.value = false
+            }
+        }
+    }
+
+    private fun unwrapFirestoreError(error: Throwable): FirebaseFirestoreException? =
+        generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+
+    override fun onCleared() {
+        super.onCleared()
+        connectivityMonitor.unregister()
+    }
+
+    companion object {
+        private const val TAG = "PawGuardVM"
+
+        internal fun resolveSafeUserRole(
+            profile: UserProfile?,
+            authEmail: String?,
+            isEmailVerified: Boolean
+        ): UserRole = when {
+            profile != null -> profile.resolvedRole()
+            isEmailVerified && authEmail.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true) -> UserRole.ADMIN
+            else -> UserRole.VIEWER
+        }
+    }
+}

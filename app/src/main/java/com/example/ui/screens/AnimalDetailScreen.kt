@@ -1,0 +1,678 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import android.widget.MediaController
+import android.widget.VideoView
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MedicalServices
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Vaccines
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import com.example.localization.LocalAppStrings
+import com.example.model.AnimalMedia
+import com.example.model.AnimalRecord
+import com.example.model.AnimalStatus
+import com.example.model.MediaType
+import com.example.model.UserRole
+import com.example.ui.components.Base64PhotoBox
+import com.example.ui.components.InteractiveRescueMap
+import com.example.ui.components.ShelterNameDialog
+import com.example.ui.components.StatusDropdownPill
+import com.example.ui.components.isValidWebUrl
+import com.example.ui.components.openInExternalMaps
+import com.example.ui.components.shareUrgentAnimalIntent
+import com.example.ui.theme.StatusStreetBg
+import com.example.ui.theme.StatusStreetRed
+import java.io.File
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun AnimalDetailScreen(
+    animal: AnimalRecord,
+    mediaItems: List<AnimalMedia>,
+    userRole: UserRole,
+    currentUserId: String,
+    onBack: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onStatusChange: (AnimalStatus) -> Unit,
+    onShowMessage: (String) -> Unit = {},
+    onStatusWithShelterChange: ((AnimalStatus, String?) -> Unit)? = null
+) {
+    BackHandler(onBack = onBack)
+
+    val strings = LocalAppStrings.current
+    val context = LocalContext.current
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var showShelterDialog by remember { mutableStateOf(false) }
+    var playingVideoPath by remember { mutableStateOf<String?>(null) }
+
+    val canEdit = userRole.canWrite() &&
+        (animal.resolvedStatus() != AnimalStatus.PLACED || userRole == UserRole.ADMIN)
+    val canDelete = userRole == UserRole.ADMIN ||
+        (userRole.canWrite() && animal.createdByUid == currentUserId)
+
+    val photos = remember(mediaItems, animal.coverPhotoBase64) {
+        val fromSub = mediaItems.filter { it.resolvedMediaType() == MediaType.PHOTO }
+        if (fromSub.isNotEmpty()) fromSub
+        else if (!animal.coverPhotoBase64.isNullOrBlank()) {
+            listOf(
+                AnimalMedia(
+                    id = "cover",
+                    animalId = animal.id,
+                    mediaType = MediaType.PHOTO.name,
+                    fileName = "cover.jpg",
+                    dataBase64 = animal.coverPhotoBase64
+                )
+            )
+        } else emptyList()
+    }
+    val videos = remember(mediaItems) {
+        mediaItems.filter { it.resolvedMediaType() == MediaType.VIDEO }
+    }
+    val medicalDocs = remember(mediaItems) {
+        mediaItems.filter { it.resolvedMediaType() == MediaType.MEDICAL_CARD }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(animal.name, maxLines = 1) },
+                navigationIcon = {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("detail_back_btn")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.cancel)
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            if (!shareUrgentAnimalIntent(context, animal, strings)) {
+                                onShowMessage(strings.noAppToOpenError)
+                            }
+                        },
+                        modifier = Modifier.testTag("detail_share_btn")
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = strings.shareUrgent)
+                    }
+                    if (canEdit) {
+                        IconButton(onClick = onEdit, modifier = Modifier.testTag("detail_edit_btn")) {
+                            Icon(Icons.Default.Edit, contentDescription = strings.editAnimal)
+                        }
+                    }
+                    if (canDelete) {
+                        IconButton(
+                            onClick = { showDeleteDialog = true },
+                            modifier = Modifier.testTag("detail_delete_btn")
+                        ) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = strings.deleteAnimal,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 28.dp)
+        ) {
+            // Photo Gallery Carousel (3+ photos supported)
+            if (photos.isNotEmpty()) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(photos, key = { it.id }) { photo ->
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            shadowElevation = 4.dp,
+                            modifier = Modifier.size(width = 270.dp, height = 210.dp)
+                        ) {
+                            Base64PhotoBox(
+                                base64 = photo.dataBase64,
+                                contentDescription = photo.fileName,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+            }
+
+            Column(
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.padding(horizontal = 16.dp)
+            ) {
+                // Urgent Banner
+                if (animal.urgentAdoption) {
+                    Surface(
+                        color = StatusStreetBg,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, StatusStreetRed.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(14.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Warning, contentDescription = null, tint = StatusStreetRed)
+                                Column {
+                                    Text(
+                                        text = strings.urgentBadge,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = StatusStreetRed,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    if (animal.urgentReason.isNotBlank()) {
+                                        Text(
+                                            text = animal.urgentReason,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = StatusStreetRed
+                                        )
+                                    }
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    if (!shareUrgentAnimalIntent(context, animal, strings)) {
+                                        onShowMessage(strings.noAppToOpenError)
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = StatusStreetRed),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+
+                // Identity & Status Card
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(20.dp),
+                    tonalElevation = 1.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column {
+                                Text(animal.name, style = MaterialTheme.typography.headlineMedium)
+                                Text(
+                                    text = "${animal.resolvedSpecies().label(strings)} • ${animal.resolvedSex().label(strings)} • ${animal.age.ifBlank { "-" }}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            StatusDropdownPill(
+                                status = animal.resolvedStatus(),
+                                enabled = canEdit,
+                                onStatusSelected = { newSt ->
+                                    if (newSt == AnimalStatus.IN_SHELTER && onStatusWithShelterChange != null) {
+                                        showShelterDialog = true
+                                    } else if (onStatusWithShelterChange != null) {
+                                        onStatusWithShelterChange(newSt, null)
+                                    } else {
+                                        onStatusChange(newSt)
+                                    }
+                                },
+                                testTag = "detail_status_dropdown"
+                            )
+                        }
+
+                        if (animal.resolvedStatus() == AnimalStatus.PLACED && userRole != UserRole.ADMIN) {
+                            Text(
+                                text = strings.placedLockNotice,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (animal.resolvedStatus() == AnimalStatus.IN_SHELTER && animal.shelterName.isNotBlank()) {
+                                MetaChip("${strings.shelterLabelPrefix}: ${animal.shelterName}")
+                            }
+                            if (animal.tagNumber.isNotBlank()) {
+                                MetaChip("${strings.tagPrefix}${animal.tagNumber}")
+                            }
+                            MetaChip("${photos.size} ${strings.photosCountSuffix}")
+                            if (videos.isNotEmpty() || !animal.videoLink.isNullOrBlank()) {
+                                MetaChip("${maxOf(videos.size, 1)} ${strings.videosCountSuffix}")
+                            }
+                            MetaChip("${strings.createdByLabel}: ${animal.createdByName}")
+                        }
+                    }
+                }
+
+                // Health & Vaccinations Card
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(20.dp),
+                    tonalElevation = 1.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.MedicalServices,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(strings.sectionHealthAndMedical, style = MaterialTheme.typography.titleMedium)
+                        }
+
+                        Text(
+                            text = animal.healthNotes.ifBlank { "-" },
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+
+                        if (animal.vaccinations.isNotEmpty()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Vaccines,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(strings.fieldVaccinations, style = MaterialTheme.typography.titleSmall)
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                animal.vaccinations.forEach { vac ->
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = RoundedCornerShape(50)
+                                    ) {
+                                        Text(
+                                            text = vac,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (!animal.medicalCardName.isNullOrBlank() || !animal.medicalCardSummary.isNullOrBlank()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(12.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Description,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = animal.medicalCardName ?: strings.medicalCardTitle,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    if (!animal.medicalCardSummary.isNullOrBlank()) {
+                                        Text(
+                                            text = animal.medicalCardSummary,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                    medicalDocs.firstOrNull()?.dataBase64?.let { preview ->
+                                        Base64PhotoBox(
+                                            base64 = preview,
+                                            contentDescription = animal.medicalCardName ?: "Medical card",
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(160.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Videos Section
+                if (videos.isNotEmpty() || !animal.videoLink.isNullOrBlank()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(20.dp),
+                        tonalElevation = 1.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Text(strings.videosTitle, style = MaterialTheme.typography.titleMedium)
+
+                            videos.forEach { vid ->
+                                val localExists = !vid.localUri.isNullOrBlank() && File(vid.localUri).exists()
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = localExists) {
+                                            playingVideoPath = vid.localUri
+                                        }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(10.dp)
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(72.dp, 54.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                        ) {
+                                            Base64PhotoBox(
+                                                base64 = vid.dataBase64,
+                                                contentDescription = vid.fileName,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.Black.copy(alpha = 0.6f))
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.PlayArrow,
+                                                    contentDescription = strings.watchVideo,
+                                                    tint = Color.White
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(vid.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                                            val dur = vid.durationSec?.let { "${it}s" } ?: ""
+                                            Text(
+                                                text = if (localExists) "${strings.watchVideo} $dur" else strings.videoLocalMissing,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (!animal.videoLink.isNullOrBlank()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val link = animal.videoLink.trim()
+                                        if (!isValidWebUrl(link)) {
+                                            onShowMessage(strings.invalidVideoUrlError)
+                                        } else {
+                                            try {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+                                            } catch (_: Exception) {
+                                                onShowMessage(strings.noAppToOpenError)
+                                            }
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("detail_open_video_link_btn")
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(strings.openVideoLink)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Location Mini-Map Card
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(20.dp),
+                    tonalElevation = 1.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    Icons.Default.LocationOn,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                                Column {
+                                    Text(
+                                        text = animal.locationLabel.ifBlank { strings.sectionLocation },
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = String.format(Locale.US, "%.5f, %.5f", animal.latitude, animal.longitude),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            TextButton(
+                                onClick = {
+                                    if (!openInExternalMaps(context, animal.latitude, animal.longitude, animal.name)) {
+                                        onShowMessage(strings.noAppToOpenError)
+                                    }
+                                }
+                            ) {
+                                Text(strings.openInMaps)
+                            }
+                        }
+
+                        InteractiveRescueMap(
+                            animals = listOf(animal),
+                            selectedAnimalId = animal.id,
+                            centerLat = animal.latitude,
+                            centerLon = animal.longitude,
+                            initialZoom = 14,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(190.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showShelterDialog) {
+        ShelterNameDialog(
+            initialShelterName = animal.shelterName,
+            onDismiss = { showShelterDialog = false },
+            onConfirm = { shelter ->
+                showShelterDialog = false
+                onStatusWithShelterChange?.invoke(AnimalStatus.IN_SHELTER, shelter)
+            }
+        )
+    }
+
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text(strings.deleteConfirmTitle) },
+            text = { Text(strings.deleteConfirmBody) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteDialog = false
+                        onDelete()
+                    }
+                ) {
+                    Text(strings.confirm, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) {
+                    Text(strings.cancel)
+                }
+            }
+        )
+    }
+
+    playingVideoPath?.let { path ->
+        Dialog(onDismissRequest = { playingVideoPath = null }) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = Color.Black,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(340.dp)
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        VideoView(ctx).apply {
+                            setVideoPath(path)
+                            val controller = MediaController(ctx)
+                            controller.setAnchorView(this)
+                            setMediaController(controller)
+                            start()
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetaChip(text: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(50)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+        )
+    }
+}
