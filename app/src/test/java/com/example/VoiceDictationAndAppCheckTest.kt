@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.content.Intent
 import android.speech.SpeechRecognizer
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.VoiceDictationAction
@@ -8,11 +9,15 @@ import com.example.data.VoiceDictationErrorType
 import com.example.data.VoiceDictationReducer
 import com.example.data.VoiceDictationState
 import com.example.firebase.AppCheckProviderMode
+import com.example.firebase.activeAppCheckMode
+import com.example.firebase.configureAppCheck
 import com.example.firebase.formatAppCheckAiError
 import com.example.firebase.isAppCheckFailureMessage
+import com.example.firebase.lastAppCheckInitError
 import com.example.firebase.lookupRecaptchaSiteKey
 import com.example.firebase.persistAppCheckDebugSecretSync
 import com.example.firebase.readStoredAppCheckDebugSecret
+import com.example.firebase.resetAppCheckStateForTest
 import com.example.firebase.resolveAppCheckMode
 import com.example.localization.EnStrings
 import com.example.localization.UkStrings
@@ -336,37 +341,78 @@ class VoiceDictationAndAppCheckTest {
     }
 
     @Test
+    fun appCheck_configureInstallsRecaptchaFallbackWithoutErrorWhenNoDebugTokenProvided() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        resetAppCheckStateForTest()
+        try {
+            configureAppCheck(context, Intent())
+            assertNull(
+                "configureAppCheck should not throw when installing RecaptchaAppCheckProviderFactory",
+                lastAppCheckInitError
+            )
+            assertEquals(
+                AppCheckProviderMode.DEBUG_RECAPTCHA_FALLBACK,
+                activeAppCheckMode
+            )
+        } finally {
+            resetAppCheckStateForTest()
+        }
+    }
+
+    @Test
     fun appCheck_formatsActionableDebugErrorWithoutLeakingInReleaseOrRecaptchaFallback() {
         val raw = "Firebase App Check token is invalid."
         assertTrue(isAppCheckFailureMessage(raw))
         assertFalse(isAppCheckFailureMessage("Network timed out"))
 
-        // Debug provider mode includes the exact device debug token so devs can allowlist it
+        // Debug provider mode includes the exact device debug token and version/provider diagnostics
         val debugFormatted = formatAppCheckAiError(
             rawMessage = raw,
             isDebugBuild = true,
             localDebugToken = "abc-123-uuid",
-            activeMode = AppCheckProviderMode.DEBUG_GENERATED_TOKEN
+            activeMode = AppCheckProviderMode.DEBUG_GENERATED_TOKEN,
+            initError = null,
+            versionName = "3.0.1"
         )
         assertTrue(debugFormatted.startsWith(raw))
+        assertTrue(debugFormatted.contains("v3.0.1"))
+        assertTrue(debugFormatted.contains("DEBUG_GENERATED_TOKEN"))
         assertTrue(debugFormatted.contains("abc-123-uuid"))
-        assertTrue(debugFormatted.contains("FIREBASE_APPCHECK_DEBUG_TOKEN"))
 
-        // Sideloaded debug APK using reCAPTCHA must NOT display a stale debug UUID from prior installs
+        // Sideloaded debug APK using reCAPTCHA includes diagnostic tag and NEVER displays a stale debug UUID
         val recaptchaFallbackFormatted = formatAppCheckAiError(
             rawMessage = raw,
             isDebugBuild = true,
             localDebugToken = "58979556-7e71-4817-b6f9-d10a9d553935",
-            activeMode = AppCheckProviderMode.DEBUG_RECAPTCHA_FALLBACK
+            activeMode = AppCheckProviderMode.DEBUG_RECAPTCHA_FALLBACK,
+            initError = null,
+            versionName = "3.0.1"
         )
-        assertEquals(raw, recaptchaFallbackFormatted)
+        assertTrue(recaptchaFallbackFormatted.contains("v3.0.1"))
+        assertTrue(recaptchaFallbackFormatted.contains("DEBUG_RECAPTCHA_FALLBACK"))
+        assertFalse(recaptchaFallbackFormatted.contains("58979556-7e71-4817-b6f9-d10a9d553935"))
+
+        // Init failures report the real initialization exception rather than blaming a stale debug token
+        val initErrFormatted = formatAppCheckAiError(
+            rawMessage = raw,
+            isDebugBuild = true,
+            localDebugToken = "58979556-7e71-4817-b6f9-d10a9d553935",
+            activeMode = null,
+            initError = "IllegalStateException: provider init failed",
+            versionName = "3.0.1"
+        )
+        assertTrue(initErrFormatted.contains("AppCheck init failed"))
+        assertTrue(initErrFormatted.contains("provider init failed"))
+        assertFalse(initErrFormatted.contains("58979556-7e71-4817-b6f9-d10a9d553935"))
 
         // Release build never exposes debug token hints
         val releaseFormatted = formatAppCheckAiError(
             rawMessage = raw,
             isDebugBuild = false,
             localDebugToken = "abc-123-uuid",
-            activeMode = AppCheckProviderMode.RELEASE_RECAPTCHA
+            activeMode = AppCheckProviderMode.RELEASE_RECAPTCHA,
+            initError = null,
+            versionName = "3.0.1"
         )
         assertEquals(raw, releaseFormatted)
 
@@ -378,7 +424,9 @@ class VoiceDictationAndAppCheckTest {
                 otherError,
                 isDebugBuild = true,
                 localDebugToken = "abc-123-uuid",
-                activeMode = AppCheckProviderMode.DEBUG_GENERATED_TOKEN
+                activeMode = AppCheckProviderMode.DEBUG_GENERATED_TOKEN,
+                initError = null,
+                versionName = "3.0.1"
             )
         )
     }

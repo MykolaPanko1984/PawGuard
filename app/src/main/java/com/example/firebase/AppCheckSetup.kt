@@ -36,7 +36,17 @@ internal var activeAppCheckMode: AppCheckProviderMode? = null
     private set
 
 @Volatile
+internal var lastAppCheckInitError: String? = null
+    private set
+
+@Volatile
 private var lastAppliedResolution: AppCheckResolution? = null
+
+internal fun resetAppCheckStateForTest() {
+    activeAppCheckMode = null
+    lastAppCheckInitError = null
+    lastAppliedResolution = null
+}
 
 internal fun resolveAppCheckMode(
     isDebugBuild: Boolean,
@@ -113,15 +123,23 @@ internal fun formatAppCheckAiError(
     rawMessage: String,
     isDebugBuild: Boolean,
     localDebugToken: String?,
-    activeMode: AppCheckProviderMode? = activeAppCheckMode
+    activeMode: AppCheckProviderMode? = activeAppCheckMode,
+    initError: String? = lastAppCheckInitError,
+    versionName: String = BuildConfig.VERSION_NAME
 ): String {
     if (!isAppCheckFailureMessage(rawMessage)) return rawMessage
     if (!isDebugBuild) return rawMessage
-    if (activeMode != null && !activeMode.usesDebugProvider) return rawMessage
+    if (!initError.isNullOrBlank()) {
+        return "$rawMessage [v$versionName | AppCheck init failed: $initError]"
+    }
+    if (activeMode != null && !activeMode.usesDebugProvider) {
+        return "$rawMessage [v$versionName | provider=${activeMode.name}]"
+    }
+    val modeTag = activeMode?.name ?: "UNINITIALIZED"
     return if (!localDebugToken.isNullOrBlank()) {
-        "$rawMessage (Debug build token: $localDebugToken — register it in Firebase Console → App Check → Manage debug tokens, or set FIREBASE_APPCHECK_DEBUG_TOKEN in GitHub Secrets.)"
+        "$rawMessage [v$versionName | provider=$modeTag] (Debug build token: $localDebugToken — register it in Firebase Console → App Check → Manage debug tokens.)"
     } else {
-        "$rawMessage (Debug build requires a registered App Check debug token in Firebase Console → App Check → Manage debug tokens, or a signed release build.)"
+        "$rawMessage [v$versionName | provider=$modeTag] (Debug build requires a registered App Check debug token or reCAPTCHA Enterprise attestation.)"
     }
 }
 
@@ -131,8 +149,17 @@ internal fun lookupRecaptchaSiteKey(context: Context): String? {
         "string",
         context.packageName
     )
-    if (resId == 0) return null
-    return runCatching { context.getString(resId) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+    if (resId != 0) {
+        val resolved = runCatching { context.getString(resId) }
+            .getOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        if (resolved != null) return resolved
+    }
+    return runCatching { context.getString(com.example.R.string.recaptcha_site_key) }
+        .getOrNull()
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
 }
 
 fun configureAppCheck(context: Context, intent: Intent?) {
@@ -202,8 +229,10 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             }
         }
         activeAppCheckMode = resolution.mode
+        lastAppCheckInitError = null
         lastAppliedResolution = resolution
     } catch (e: Exception) {
+        lastAppCheckInitError = "${e.javaClass.simpleName}: ${e.message ?: "unknown error"}"
         Log.e(TAG, "Failed to initialize Firebase App Check", e)
     }
 }

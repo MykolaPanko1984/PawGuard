@@ -193,8 +193,6 @@ jobs:
           gradle-version: '9.3.1'
 
       - name: Build Debug APK
-        env:
-          FIREBASE_APPCHECK_DEBUG_TOKEN: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
         run: >
           gradle assembleDebug
           -PversionName=${{ steps.ver.outputs.version_name }}
