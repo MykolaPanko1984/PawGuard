@@ -9,8 +9,11 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.util.Log
 import com.example.BuildConfig
+import com.example.firebase.AppCheckTokenProbeResult
 import com.example.firebase.formatAppCheckAiError
+import com.example.firebase.isAppCheckFailureMessage
 import com.example.firebase.readLocalAppCheckDebugSecret
+import com.example.firebase.refreshAppCheckTokenForDiagnostics
 import com.example.localization.AppLanguage
 import com.example.model.AnimalSex
 import com.example.model.AnimalSpecies
@@ -170,14 +173,15 @@ class MedicalCardAiService : MedicalCardAiContract {
                 append(langInstruction)
             }
 
+            val requestContent = content {
+                bitmaps.forEach { bmp -> image(bmp) }
+                text(promptText)
+            }
             val response = try {
-                withTimeout(AI_TIMEOUT_MS) {
-                    model.generateContent(
-                        content {
-                            bitmaps.forEach { bmp -> image(bmp) }
-                            text(promptText)
-                        }
-                    )
+                executeWithAppCheckRecovery {
+                    withTimeout(AI_TIMEOUT_MS) {
+                        model.generateContent(requestContent)
+                    }
                 }
             } finally {
                 bitmaps.forEach { if (!it.isRecycled) it.recycle() }
@@ -194,6 +198,15 @@ class MedicalCardAiService : MedicalCardAiContract {
             Result.failure(Exception("AI parsing timed out after 60 seconds. Please try again."))
         } catch (e: CancellationException) {
             throw e
+        } catch (e: AppCheckRecoveredFailureException) {
+            Log.e(TAG, "Failed to parse medical card (App Check)", e)
+            val detailed = formatAppCheckAiError(
+                rawMessage = e.original.localizedMessage ?: "AI parsing failed.",
+                isDebugBuild = BuildConfig.DEBUG,
+                localDebugToken = readLocalAppCheckDebugSecret(),
+                tokenError = e.tokenProbeDetail
+            )
+            Result.failure(Exception(detailed, e.original))
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse medical card", e)
             val detailed = formatAppCheckAiError(
@@ -235,8 +248,10 @@ class MedicalCardAiService : MedicalCardAiContract {
                 append(cleaned.take(2500))
             }
 
-            val response = withTimeout(AI_TIMEOUT_MS) {
-                voiceModel.generateContent(promptText)
+            val response = executeWithAppCheckRecovery {
+                withTimeout(AI_TIMEOUT_MS) {
+                    voiceModel.generateContent(promptText)
+                }
             }
 
             val jsonText = response.text?.takeIf { it.isNotBlank() }
@@ -250,6 +265,15 @@ class MedicalCardAiService : MedicalCardAiContract {
             Result.failure(Exception("Voice AI parsing timed out. Please try again."))
         } catch (e: CancellationException) {
             throw e
+        } catch (e: AppCheckRecoveredFailureException) {
+            Log.e(TAG, "Failed to parse voice intake (App Check)", e)
+            val detailed = formatAppCheckAiError(
+                rawMessage = e.original.localizedMessage ?: "Voice AI parsing failed.",
+                isDebugBuild = BuildConfig.DEBUG,
+                localDebugToken = readLocalAppCheckDebugSecret(),
+                tokenError = e.tokenProbeDetail
+            )
+            Result.failure(Exception(detailed, e.original))
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse voice intake", e)
             val detailed = formatAppCheckAiError(
@@ -258,6 +282,42 @@ class MedicalCardAiService : MedicalCardAiContract {
                 localDebugToken = readLocalAppCheckDebugSecret()
             )
             Result.failure(Exception(detailed, e))
+        }
+    }
+
+    private class AppCheckRecoveredFailureException(
+        val original: Exception,
+        val tokenProbeDetail: String
+    ) : Exception(original)
+
+    private suspend fun <T> executeWithAppCheckRecovery(block: suspend () -> T): T {
+        return try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isAppCheckFailureMessage(e.localizedMessage)) throw e
+            when (val probe = refreshAppCheckTokenForDiagnostics()) {
+                is AppCheckTokenProbeResult.Success -> {
+                    try {
+                        block()
+                    } catch (retryError: CancellationException) {
+                        throw retryError
+                    } catch (retryError: Exception) {
+                        throw AppCheckRecoveredFailureException(
+                            original = retryError,
+                            tokenProbeDetail = "token refreshed (len=${probe.tokenLength}) but rejected by AI backend"
+                        )
+                    }
+                }
+
+                is AppCheckTokenProbeResult.Failure -> {
+                    throw AppCheckRecoveredFailureException(
+                        original = e,
+                        tokenProbeDetail = probe.reason
+                    )
+                }
+            }
         }
     }
 

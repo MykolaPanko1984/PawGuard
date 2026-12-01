@@ -12,6 +12,7 @@ import com.example.firebase.AppCheckProviderMode
 import com.example.firebase.activeAppCheckMode
 import com.example.firebase.configureAppCheck
 import com.example.firebase.formatAppCheckAiError
+import com.example.firebase.formatAppCheckException
 import com.example.firebase.isAppCheckFailureMessage
 import com.example.firebase.lastAppCheckInitError
 import com.example.firebase.lookupRecaptchaSiteKey
@@ -379,18 +380,27 @@ class VoiceDictationAndAppCheckTest {
         assertTrue(debugFormatted.contains("DEBUG_GENERATED_TOKEN"))
         assertTrue(debugFormatted.contains("abc-123-uuid"))
 
-        // Sideloaded debug APK using reCAPTCHA includes diagnostic tag and NEVER displays a stale debug UUID
+        // Sideloaded debug APK using reCAPTCHA includes diagnostic tag and underlying SDK cause,
+        // and NEVER displays a stale debug UUID
         val recaptchaFallbackFormatted = formatAppCheckAiError(
             rawMessage = raw,
             isDebugBuild = true,
             localDebugToken = "58979556-7e71-4817-b6f9-d10a9d553935",
             activeMode = AppCheckProviderMode.DEBUG_RECAPTCHA_FALLBACK,
             initError = null,
+            tokenError = "FirebaseException: Error returned from API. code: 403 body: App attestation failed.",
             versionName = "3.0.1"
         )
         assertTrue(recaptchaFallbackFormatted.contains("v3.0.1"))
         assertTrue(recaptchaFallbackFormatted.contains("DEBUG_RECAPTCHA_FALLBACK"))
+        assertTrue(recaptchaFallbackFormatted.contains("App attestation failed"))
         assertFalse(recaptchaFallbackFormatted.contains("58979556-7e71-4817-b6f9-d10a9d553935"))
+
+        val chained = formatAppCheckException(
+            RuntimeException("Outer failure", IllegalStateException("Recaptcha key mismatch"))
+        )
+        assertTrue(chained.contains("RuntimeException: Outer failure"))
+        assertTrue(chained.contains("IllegalStateException: Recaptcha key mismatch"))
 
         // Init failures report the real initialization exception rather than blaming a stale debug token
         val initErrFormatted = formatAppCheckAiError(
@@ -399,6 +409,7 @@ class VoiceDictationAndAppCheckTest {
             localDebugToken = "58979556-7e71-4817-b6f9-d10a9d553935",
             activeMode = null,
             initError = "IllegalStateException: provider init failed",
+            tokenError = null,
             versionName = "3.0.1"
         )
         assertTrue(initErrFormatted.contains("AppCheck init failed"))
@@ -412,6 +423,7 @@ class VoiceDictationAndAppCheckTest {
             localDebugToken = "abc-123-uuid",
             activeMode = AppCheckProviderMode.RELEASE_RECAPTCHA,
             initError = null,
+            tokenError = null,
             versionName = "3.0.1"
         )
         assertEquals(raw, releaseFormatted)
@@ -426,6 +438,7 @@ class VoiceDictationAndAppCheckTest {
                 localDebugToken = "abc-123-uuid",
                 activeMode = AppCheckProviderMode.DEBUG_GENERATED_TOKEN,
                 initError = null,
+                tokenError = null,
                 versionName = "3.0.1"
             )
         )

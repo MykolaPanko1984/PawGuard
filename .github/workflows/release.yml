@@ -343,6 +343,13 @@ jobs:
           (cd release-assets && sha256sum * > SHA256SUMS.txt)
           ls -lh release-assets
 
+      - name: Upload Release APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pawguard-v${{ steps.ver.outputs.version_name }}-release-assets
+          path: release-assets/
+          retention-days: 30
+
       - name: Generate automatic release notes
         env:
           EXTRA_NOTES: ${{ inputs.release_notes }}
