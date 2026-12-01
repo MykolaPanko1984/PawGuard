@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Vaccines
@@ -73,9 +75,11 @@ import com.example.localization.LocalAppStrings
 import com.example.model.AnimalMedia
 import com.example.model.AnimalRecord
 import com.example.model.AnimalStatus
+import com.example.model.FullScreenMediaPage
 import com.example.model.MediaType
 import com.example.model.UserRole
 import com.example.ui.components.Base64PhotoBox
+import com.example.ui.components.FullScreenMediaViewer
 import com.example.ui.components.InteractiveRescueMap
 import com.example.ui.components.ShelterNameDialog
 import com.example.ui.components.StatusDropdownPill
@@ -108,6 +112,8 @@ fun AnimalDetailScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showShelterDialog by remember { mutableStateOf(false) }
     var playingVideoPath by remember { mutableStateOf<String?>(null) }
+    var viewerPages by remember { mutableStateOf<List<FullScreenMediaPage>?>(null) }
+    var viewerInitialIndex by remember { mutableStateOf(0) }
 
     val canEdit = userRole.canWrite() &&
         (animal.resolvedStatus() != AnimalStatus.PLACED || userRole == UserRole.ADMIN)
@@ -133,7 +139,9 @@ fun AnimalDetailScreen(
         mediaItems.filter { it.resolvedMediaType() == MediaType.VIDEO }
     }
     val medicalDocs = remember(mediaItems) {
-        mediaItems.filter { it.resolvedMediaType() == MediaType.MEDICAL_CARD }
+        mediaItems
+            .filter { it.resolvedMediaType() == MediaType.MEDICAL_CARD }
+            .sortedWith(compareBy<AnimalMedia> { it.createdAt?.seconds ?: 0L }.thenBy { it.id })
     }
 
     Scaffold(
@@ -188,23 +196,55 @@ fun AnimalDetailScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 28.dp)
         ) {
-            // Photo Gallery Carousel (3+ photos supported)
+            // Photo Gallery Carousel (tap any photo to open full-size zoomable viewer)
             if (photos.isNotEmpty()) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(photos, key = { it.id }) { photo ->
+                    itemsIndexed(photos, key = { _, it -> it.id }) { index, photo ->
                         Surface(
                             shape = RoundedCornerShape(22.dp),
                             shadowElevation = 4.dp,
-                            modifier = Modifier.size(width = 270.dp, height = 210.dp)
+                            modifier = Modifier
+                                .size(width = 270.dp, height = 210.dp)
+                                .testTag("detail_photo_$index")
+                                .clickable {
+                                    viewerPages = photos.mapIndexed { idx, item ->
+                                        FullScreenMediaPage(
+                                            id = item.id,
+                                            title = animal.name,
+                                            subtitle = item.fileName.ifBlank { "${strings.photosTitle} ${idx + 1}" },
+                                            dataBase64 = item.dataBase64,
+                                            mimeType = item.mimeType.ifBlank { "image/jpeg" }
+                                        )
+                                    }
+                                    viewerInitialIndex = index
+                                }
                         ) {
-                            Base64PhotoBox(
-                                base64 = photo.dataBase64,
-                                contentDescription = photo.fileName,
-                                modifier = Modifier.fillMaxSize()
-                            )
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                Base64PhotoBox(
+                                    base64 = photo.dataBase64,
+                                    contentDescription = photo.fileName,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(10.dp)
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.58f))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.OpenInFull,
+                                        contentDescription = strings.viewFullSize,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -393,30 +433,74 @@ fun AnimalDetailScreen(
                             }
                         }
 
-                        if (!animal.medicalCardName.isNullOrBlank() || !animal.medicalCardSummary.isNullOrBlank()) {
+                        if (!animal.medicalCardName.isNullOrBlank() ||
+                            !animal.medicalCardSummary.isNullOrBlank() ||
+                            medicalDocs.isNotEmpty()
+                        ) {
+                            val openMedicalCardViewer: (Int) -> Unit = { startIndex ->
+                                if (medicalDocs.isNotEmpty()) {
+                                    viewerPages = medicalDocs.mapIndexed { idx, doc ->
+                                        FullScreenMediaPage(
+                                            id = doc.id,
+                                            title = animal.medicalCardName ?: doc.fileName.ifBlank { strings.medicalCardTitle },
+                                            subtitle = if (medicalDocs.size > 1) {
+                                                "${strings.pageLabel} ${idx + 1}/${medicalDocs.size}"
+                                            } else {
+                                                doc.fileName
+                                            },
+                                            dataBase64 = doc.dataBase64,
+                                            mimeType = doc.mimeType.ifBlank { animal.medicalCardMimeType ?: "application/pdf" },
+                                            localPdfPath = doc.localUri
+                                        )
+                                    }
+                                    viewerInitialIndex = startIndex
+                                }
+                            }
+
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.padding(12.dp)
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Icon(
-                                            Icons.Default.Description,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                        Text(
-                                            text = animal.medicalCardName ?: strings.medicalCardTitle,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Description,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(
+                                                text = animal.medicalCardName ?: strings.medicalCardTitle,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        if (medicalDocs.size > 1) {
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                shape = RoundedCornerShape(50)
+                                            ) {
+                                                Text(
+                                                    text = "${medicalDocs.size} ${strings.pagesCountSuffix}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                     if (!animal.medicalCardSummary.isNullOrBlank()) {
                                         Text(
@@ -424,15 +508,65 @@ fun AnimalDetailScreen(
                                             style = MaterialTheme.typography.bodySmall
                                         )
                                     }
-                                    medicalDocs.firstOrNull()?.dataBase64?.let { preview ->
-                                        Base64PhotoBox(
-                                            base64 = preview,
-                                            contentDescription = animal.medicalCardName ?: "Medical card",
+                                    val firstPreviewDoc = medicalDocs.firstOrNull { !it.dataBase64.isNullOrBlank() }
+                                    if (firstPreviewDoc != null) {
+                                        Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(160.dp)
+                                                .height(175.dp)
                                                 .clip(RoundedCornerShape(12.dp))
-                                        )
+                                                .testTag("detail_medcard_preview")
+                                                .clickable { openMedicalCardViewer(0) }
+                                        ) {
+                                            Base64PhotoBox(
+                                                base64 = firstPreviewDoc.dataBase64,
+                                                contentDescription = animal.medicalCardName ?: strings.medicalCardTitle,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            Surface(
+                                                color = Color.Black.copy(alpha = 0.65f),
+                                                shape = RoundedCornerShape(50),
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .padding(8.dp)
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.OpenInFull,
+                                                        contentDescription = null,
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Text(
+                                                        text = strings.viewFullSize,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = Color.White,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (medicalDocs.isNotEmpty()) {
+                                        OutlinedButton(
+                                            onClick = { openMedicalCardViewer(0) },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("detail_open_medcard_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.OpenInFull,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(strings.viewFullSize)
+                                        }
                                     }
                                 }
                             }
@@ -660,6 +794,15 @@ fun AnimalDetailScreen(
                 )
             }
         }
+    }
+
+    viewerPages?.let { pages ->
+        FullScreenMediaViewer(
+            pages = pages,
+            initialPage = viewerInitialIndex,
+            onDismiss = { viewerPages = null },
+            onShowMessage = onShowMessage
+        )
     }
 }
 

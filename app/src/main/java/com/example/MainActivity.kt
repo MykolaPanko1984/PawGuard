@@ -246,6 +246,7 @@ private fun PawGuardAuthenticatedShell(
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val language by viewModel.language.collectAsStateWithLifecycle()
     val aiParseState by viewModel.aiParseState.collectAsStateWithLifecycle()
+    val voiceParseState by viewModel.voiceParseState.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
     val isExporting by viewModel.isExporting.collectAsStateWithLifecycle()
 
@@ -328,6 +329,7 @@ private fun PawGuardAuthenticatedShell(
                         existingVideoCount = existingVideos
                     ) { savedId ->
                         viewModel.resetAiParseState()
+                        viewModel.resetVoiceParseState()
                         viewModel.openDetail(savedId)
                     }
                 },
@@ -343,7 +345,32 @@ private fun PawGuardAuthenticatedShell(
                 },
                 onShowMessage = { msg ->
                     scope.launch { snackbarHostState.showSnackbar(msg) }
-                }
+                },
+                voiceParseState = voiceParseState,
+                onParseVoiceTranscript = { transcript ->
+                    viewModel.parseVoiceIntakeWithAi(transcript)
+                },
+                onResetVoiceState = { viewModel.resetVoiceParseState() },
+                onReplaceMedicalCardDrafts = { pages ->
+                    viewModel.replaceEditorMedicalCardDrafts(pages)
+                },
+                onSaveWithRemovals = { updatedRecord, drafts, existingPhotos, existingVideos, removedIds, removedPaths ->
+                    viewModel.saveAnimal(
+                        existingAnimal = existing,
+                        updatedRecord = updatedRecord,
+                        newMediaDrafts = drafts,
+                        existingPhotoCount = existingPhotos,
+                        existingVideoCount = existingVideos,
+                        removedMediaIds = removedIds,
+                        removedLocalPaths = removedPaths
+                    ) { savedId ->
+                        viewModel.resetAiParseState()
+                        viewModel.resetVoiceParseState()
+                        viewModel.openDetail(savedId)
+                    }
+                },
+                userRole = userRole,
+                currentUserId = currentUserId
             )
             return
         }

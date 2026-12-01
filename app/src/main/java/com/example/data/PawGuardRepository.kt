@@ -399,7 +399,10 @@ class PawGuardRepository(
         totalPhotoCount: Int,
         totalVideoCount: Int,
         actorRole: UserRole,
-        isOnline: Boolean
+        isOnline: Boolean,
+        removedMediaIds: List<String> = emptyList(),
+        removedLocalPaths: List<String> = emptyList(),
+        appContext: Context? = null
     ): Result<WriteOutcome> {
         val path = "animals/${animal.id}"
         return try {
@@ -447,6 +450,13 @@ class PawGuardRepository(
             val batch = db.batch()
             batch.update(docRef, updates)
 
+            for (mediaIdToRemove in removedMediaIds.distinct()) {
+                val cleanId = mediaIdToRemove.trim()
+                if (cleanId.isNotEmpty() && cleanId != "cover") {
+                    batch.delete(docRef.collection("media").document(cleanId))
+                }
+            }
+
             for (draft in newMediaDrafts) {
                 val mediaPayload = buildMap<String, Any> {
                     put("animalId", animal.id)
@@ -483,6 +493,13 @@ class PawGuardRepository(
 
             val outcome = executeOfflineAwareWrite(isOnline) {
                 batch.commit()
+            }
+
+            if (appContext != null) {
+                removedLocalPaths.forEach { localPath ->
+                    MediaProcessor.deleteLocalVideoIfManaged(appContext, localPath)
+                    MediaProcessor.deleteLocalMedicalDocIfManaged(appContext, localPath)
+                }
             }
 
             Result.success(outcome)
@@ -610,6 +627,7 @@ class PawGuardRepository(
             if (appContext != null) {
                 localPathsToDelete.forEach { localPath ->
                     MediaProcessor.deleteLocalVideoIfManaged(appContext, localPath)
+                    MediaProcessor.deleteLocalMedicalDocIfManaged(appContext, localPath)
                 }
             }
 

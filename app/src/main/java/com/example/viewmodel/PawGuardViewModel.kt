@@ -22,8 +22,10 @@ import com.example.model.AnimalSpecies
 import com.example.model.AnimalStatus
 import com.example.model.BOOTSTRAPPED_ADMIN_EMAIL
 import com.example.model.InAppNotification
+import com.example.model.MAX_PET_PHOTOS
 import com.example.model.MediaType
 import com.example.model.ParsedMedicalCard
+import com.example.model.ParsedVoiceIntake
 import com.example.model.PendingMediaDraft
 import com.example.model.SyncBadgeState
 import com.example.model.UiState
@@ -72,6 +74,13 @@ sealed interface AiParseState {
     data class Error(val message: String) : AiParseState
 }
 
+sealed interface VoiceParseState {
+    data object Idle : VoiceParseState
+    data object Parsing : VoiceParseState
+    data class Success(val result: ParsedVoiceIntake) : VoiceParseState
+    data class Error(val message: String) : VoiceParseState
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class PawGuardViewModel(
     private val repository: PawGuardRepository,
@@ -110,6 +119,9 @@ class PawGuardViewModel(
 
     private val _aiParseState = MutableStateFlow<AiParseState>(AiParseState.Idle)
     val aiParseState: StateFlow<AiParseState> = _aiParseState.asStateFlow()
+
+    private val _voiceParseState = MutableStateFlow<VoiceParseState>(VoiceParseState.Idle)
+    val voiceParseState: StateFlow<VoiceParseState> = _voiceParseState.asStateFlow()
 
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
@@ -280,8 +292,9 @@ class PawGuardViewModel(
             _lastPinLat.value = lat
             _lastPinLon.value = lon
         }
-        clearEditorDrafts(deleteUnusedLocalVideos = true)
+        clearEditorDrafts(deleteUnusedLocalFiles = true)
         resetAiParseState()
+        resetVoiceParseState()
         _selectedAnimalId.value = animalId
         _subScreen.value = PawGuardSubScreen.Editor(
             animalId = animalId,
@@ -291,8 +304,9 @@ class PawGuardViewModel(
     }
 
     fun closeSubScreen(returnToDetailId: String? = null) {
-        clearEditorDrafts(deleteUnusedLocalVideos = true)
+        clearEditorDrafts(deleteUnusedLocalFiles = true)
         resetAiParseState()
+        resetVoiceParseState()
         if (returnToDetailId != null) {
             _selectedAnimalId.value = returnToDetailId
             _subScreen.value = PawGuardSubScreen.Detail(returnToDetailId)
@@ -302,31 +316,62 @@ class PawGuardViewModel(
         }
     }
 
-    fun addEditorDraft(draft: PendingMediaDraft, existingPhotosCount: Int) {
+    fun addEditorDraft(draft: PendingMediaDraft, existingPhotosCount: Int): Boolean {
         val current = _editorMediaDrafts.value
-        if (draft.mediaType == MediaType.PHOTO) {
+        return if (draft.mediaType == MediaType.PHOTO) {
             val totalPhotos = existingPhotosCount + current.count { it.mediaType == MediaType.PHOTO }
-            if (totalPhotos >= 12) return
-            _editorMediaDrafts.value = current + draft
+            if (totalPhotos >= MAX_PET_PHOTOS) {
+                val strings = stringsFor(language.value)
+                _snackbarMessages.tryEmit(strings.photoLimitReached)
+                false
+            } else {
+                _editorMediaDrafts.value = current + draft
+                true
+            }
         } else if (draft.mediaType == MediaType.MEDICAL_CARD) {
-            _editorMediaDrafts.value = current.filterNot { it.mediaType == MediaType.MEDICAL_CARD } + draft
+            replaceEditorMedicalCardDrafts(listOf(draft))
+            true
         } else {
             _editorMediaDrafts.value = current + draft
+            true
         }
+    }
+
+    fun replaceEditorMedicalCardDrafts(newPages: List<PendingMediaDraft>) {
+        val current = _editorMediaDrafts.value
+        val newLocalPaths = newPages.mapNotNull { it.localUri }.toSet()
+        current
+            .filter { it.mediaType == MediaType.MEDICAL_CARD }
+            .mapNotNull { it.localUri }
+            .distinct()
+            .filterNot { it in newLocalPaths }
+            .forEach { MediaProcessor.deleteLocalMedicalDocIfManaged(appContext, it) }
+        _editorMediaDrafts.value = current.filterNot { it.mediaType == MediaType.MEDICAL_CARD } + newPages
     }
 
     fun removeEditorDraft(draft: PendingMediaDraft) {
-        _editorMediaDrafts.value = _editorMediaDrafts.value.filterNot { it.id == draft.id }
+        val updated = _editorMediaDrafts.value.filterNot { it.id == draft.id }
+        _editorMediaDrafts.value = updated
         if (draft.mediaType == MediaType.VIDEO) {
             MediaProcessor.deleteLocalVideoIfManaged(appContext, draft.localUri)
+        } else if (draft.mediaType == MediaType.MEDICAL_CARD) {
+            val stillReferenced = updated.any { it.localUri == draft.localUri }
+            if (!stillReferenced) {
+                MediaProcessor.deleteLocalMedicalDocIfManaged(appContext, draft.localUri)
+            }
         }
     }
 
-    private fun clearEditorDrafts(deleteUnusedLocalVideos: Boolean) {
-        if (deleteUnusedLocalVideos) {
+    private fun clearEditorDrafts(deleteUnusedLocalFiles: Boolean) {
+        if (deleteUnusedLocalFiles) {
             _editorMediaDrafts.value
                 .filter { it.mediaType == MediaType.VIDEO }
                 .forEach { MediaProcessor.deleteLocalVideoIfManaged(appContext, it.localUri) }
+            _editorMediaDrafts.value
+                .filter { it.mediaType == MediaType.MEDICAL_CARD }
+                .mapNotNull { it.localUri }
+                .distinct()
+                .forEach { MediaProcessor.deleteLocalMedicalDocIfManaged(appContext, it) }
         }
         _editorMediaDrafts.value = emptyList()
     }
@@ -456,6 +501,34 @@ class PawGuardViewModel(
         _aiParseState.value = AiParseState.Idle
     }
 
+    fun resetVoiceParseState() {
+        _voiceParseState.value = VoiceParseState.Idle
+    }
+
+    fun parseVoiceIntakeWithAi(transcript: String) {
+        val cleaned = transcript.trim()
+        if (cleaned.isEmpty()) {
+            _voiceParseState.value = VoiceParseState.Error(
+                stringsFor(language.value).voiceEmptyTranscriptError
+            )
+            return
+        }
+        viewModelScope.launch {
+            _voiceParseState.value = VoiceParseState.Parsing
+            val result = aiService.parseVoiceIntake(cleaned, language.value)
+            result.fold(
+                onSuccess = { parsed ->
+                    _voiceParseState.value = VoiceParseState.Success(parsed)
+                },
+                onFailure = { err ->
+                    _voiceParseState.value = VoiceParseState.Error(
+                        err.localizedMessage ?: "Failed to parse voice input"
+                    )
+                }
+            )
+        }
+    }
+
     fun parseMedicalCardWithAi(uri: Uri, mimeType: String, fileName: String) {
         viewModelScope.launch {
             _aiParseState.value = AiParseState.Parsing
@@ -487,6 +560,8 @@ class PawGuardViewModel(
         newMediaDrafts: List<PendingMediaDraft>,
         existingPhotoCount: Int,
         existingVideoCount: Int,
+        removedMediaIds: List<String> = emptyList(),
+        removedLocalPaths: List<String> = emptyList(),
         onComplete: (String) -> Unit
     ) {
         val strings = stringsFor(language.value)
@@ -501,15 +576,16 @@ class PawGuardViewModel(
                     repository.ensureUserProfile(language.value.code)
                 }
                 if (existingAnimal == null) {
+                    val cappedDrafts = enforcePhotoDraftCap(newMediaDrafts, 0)
                     val res = repository.createAnimal(
                         animal = updatedRecord,
-                        mediaDrafts = newMediaDrafts,
+                        mediaDrafts = cappedDrafts,
                         actorRole = currentUserRole.value,
                         isOnline = isOnline.value
                     )
                     res.fold(
                         onSuccess = { (id, outcome) ->
-                            clearEditorDrafts(deleteUnusedLocalVideos = false)
+                            clearEditorDrafts(deleteUnusedLocalFiles = false)
                             val msg = if (outcome == WriteOutcome.QUEUED_OFFLINE) {
                                 strings.savedOfflineMessage
                             } else {
@@ -523,19 +599,23 @@ class PawGuardViewModel(
                         }
                     )
                 } else {
-                    val addedPhotos = newMediaDrafts.count { it.mediaType.name == "PHOTO" }
-                    val addedVideos = newMediaDrafts.count { it.mediaType.name == "VIDEO" }
+                    val cappedDrafts = enforcePhotoDraftCap(newMediaDrafts, existingPhotoCount)
+                    val addedPhotos = cappedDrafts.count { it.mediaType == MediaType.PHOTO }
+                    val addedVideos = cappedDrafts.count { it.mediaType == MediaType.VIDEO }
                     val res = repository.updateAnimal(
                         animal = updatedRecord.copy(id = existingAnimal.id),
-                        newMediaDrafts = newMediaDrafts,
+                        newMediaDrafts = cappedDrafts,
                         totalPhotoCount = existingPhotoCount + addedPhotos,
                         totalVideoCount = existingVideoCount + addedVideos,
                         actorRole = currentUserRole.value,
-                        isOnline = isOnline.value
+                        isOnline = isOnline.value,
+                        removedMediaIds = removedMediaIds,
+                        removedLocalPaths = removedLocalPaths,
+                        appContext = appContext
                     )
                     res.fold(
                         onSuccess = { outcome ->
-                            clearEditorDrafts(deleteUnusedLocalVideos = false)
+                            clearEditorDrafts(deleteUnusedLocalFiles = false)
                             val msg = if (outcome == WriteOutcome.QUEUED_OFFLINE) {
                                 strings.savedOfflineMessage
                             } else {
@@ -551,6 +631,26 @@ class PawGuardViewModel(
                 }
             } finally {
                 _isSaving.value = false
+            }
+        }
+    }
+
+    private fun enforcePhotoDraftCap(
+        drafts: List<PendingMediaDraft>,
+        remainingExistingPhotos: Int
+    ): List<PendingMediaDraft> {
+        val allowedNewPhotos = (MAX_PET_PHOTOS - remainingExistingPhotos).coerceAtLeast(0)
+        var keptPhotos = 0
+        return drafts.filter { draft ->
+            if (draft.mediaType == MediaType.PHOTO) {
+                if (keptPhotos < allowedNewPhotos) {
+                    keptPhotos += 1
+                    true
+                } else {
+                    false
+                }
+            } else {
+                true
             }
         }
     }

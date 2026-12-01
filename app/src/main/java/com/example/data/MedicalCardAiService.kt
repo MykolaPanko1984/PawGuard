@@ -11,7 +11,10 @@ import android.util.Log
 import com.example.localization.AppLanguage
 import com.example.model.AnimalSex
 import com.example.model.AnimalSpecies
+import com.example.model.AnimalStatus
+import com.example.model.MAX_MEDICAL_CARD_PAGES
 import com.example.model.ParsedMedicalCard
+import com.example.model.ParsedVoiceIntake
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Schema
@@ -26,7 +29,6 @@ import org.json.JSONObject
 
 private const val TAG = "MedicalCardAiService"
 private const val AI_TIMEOUT_MS = 60_000L
-private const val MAX_PDF_PAGES = 3
 private const val MAX_IMAGE_DIM = 1400
 
 class MedicalCardAiService {
@@ -67,6 +69,54 @@ class MedicalCardAiService {
         optionalProperties = listOf("name", "age", "tagNumber", "healthNotes")
     )
 
+    private val voiceIntakeSchema = Schema.obj(
+        properties = mapOf(
+            "name" to Schema.string(
+                description = "Animal's name if spoken by the user, otherwise empty string."
+            ),
+            "species" to Schema.enumeration(
+                values = listOf("DOG", "CAT", "UNKNOWN"),
+                description = "DOG if dog/puppy/пес/собака/цуценя; CAT if cat/kitten/кіт/кішка/кошеня; otherwise UNKNOWN."
+            ),
+            "age" to Schema.string(
+                description = "Estimated age concisely formatted in the target output language (e.g. '5 years', '6 months', '5 років')."
+            ),
+            "sex" to Schema.enumeration(
+                values = listOf("MALE", "FEMALE", "UNKNOWN"),
+                description = "MALE (male/boy/хлопчик/самець/пес/кіт), FEMALE (female/girl/дівчинка/самка/кішка), or UNKNOWN."
+            ),
+            "tagNumber" to Schema.string(
+                description = "Ear tag or microchip ID if mentioned, otherwise empty string."
+            ),
+            "healthNotes" to Schema.string(
+                description = "Concise clinical summary of all described injuries, symptoms, conditions, bleeding, lacerations, limping, sterilization, or behavior."
+            ),
+            "vaccinations" to Schema.array(
+                items = Schema.string(),
+                description = "Any vaccinations explicitly mentioned in the speech."
+            ),
+            "urgentAdoption" to Schema.boolean(
+                description = "True if the description mentions bleeding, open wounds, lacerations, fractures, limping/trauma, severe illness, starvation, or urgent rescue need."
+            ),
+            "urgentReason" to Schema.string(
+                description = "Short 1-sentence urgency reason in the target output language if urgentAdoption is true, otherwise empty string."
+            ),
+            "locationLabel" to Schema.string(
+                description = "Street, park, landmark, or district if mentioned, otherwise empty string."
+            ),
+            "status" to Schema.enumeration(
+                values = listOf("ON_STREET", "IN_SHELTER", "IN_FOSTER", "PLACED", "UNKNOWN"),
+                description = "Placement status if mentioned, otherwise UNKNOWN."
+            ),
+            "shelterName" to Schema.string(
+                description = "Shelter name if mentioned, otherwise empty string."
+            )
+        ),
+        optionalProperties = listOf(
+            "name", "age", "tagNumber", "healthNotes", "urgentReason", "locationLabel", "shelterName"
+        )
+    )
+
     // Lazy initialization so Firebase.ai is only evaluated upon inference after App Check is configured
     private val model by lazy {
         Firebase.ai.generativeModel(
@@ -74,6 +124,16 @@ class MedicalCardAiService {
             generationConfig = generationConfig {
                 responseMimeType = "application/json"
                 responseSchema = medicalCardSchema
+            }
+        )
+    }
+
+    private val voiceModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.8-flash",
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = voiceIntakeSchema
             }
         )
     }
@@ -166,6 +226,57 @@ class MedicalCardAiService {
         }
     }
 
+    suspend fun parseVoiceIntake(
+        transcript: String,
+        outputLanguage: AppLanguage
+    ): Result<ParsedVoiceIntake> = withContext(Dispatchers.IO) {
+        val cleaned = transcript.trim()
+        if (cleaned.isEmpty()) {
+            return@withContext Result.failure(IllegalArgumentException("Transcript is empty."))
+        }
+        try {
+            val langInstruction = if (outputLanguage == AppLanguage.UK) {
+                "Write age, healthNotes, urgentReason, vaccinations, and locationLabel in natural Ukrainian."
+            } else {
+                "Write age, healthNotes, urgentReason, vaccinations, and locationLabel in clear English."
+            }
+
+            val promptText = buildString {
+                append("You are an animal rescue intake assistant for homeless dogs and cats. ")
+                append("A rescuer dictated field notes in English, Ukrainian, or a mix of both languages. ")
+                append("Parse the spoken transcript into structured fields: name (only if explicitly named), ")
+                append("species (DOG/CAT/UNKNOWN), age, sex (MALE/FEMALE/UNKNOWN), tagNumber, ")
+                append("healthNotes (capture every medical detail such as bleeding, lacerations, limping, wounds, skin issues, sterilization, demeanor), ")
+                append("vaccinations, urgentAdoption (set true if bleeding, lacerations, wounds, limping, trauma, or acute emergency is described), ")
+                append("urgentReason (short reason if urgent), locationLabel (street/park/district if mentioned), ")
+                append("status (ON_STREET/IN_SHELTER/IN_FOSTER/PLACED/UNKNOWN), and shelterName. ")
+                append("Do not invent details that were not spoken; leave unmentioned fields empty or UNKNOWN. ")
+                append(langInstruction)
+                append("\n\nSpoken transcript:\n")
+                append(cleaned.take(2500))
+            }
+
+            val response = withTimeout(AI_TIMEOUT_MS) {
+                voiceModel.generateContent(promptText)
+            }
+
+            val jsonText = response.text?.takeIf { it.isNotBlank() }
+                ?: return@withContext Result.failure(
+                    IllegalStateException("AI returned an empty response.")
+                )
+
+            Result.success(parseVoiceIntakeJson(jsonText, cleaned))
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Voice intake parsing timed out", e)
+            Result.failure(Exception("Voice AI parsing timed out. Please try again."))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to parse voice intake", e)
+            Result.failure(e)
+        }
+    }
+
     private fun extractBitmaps(context: Context, uri: Uri, mimeType: String): List<Bitmap> {
         return if (mimeType.contains("pdf", ignoreCase = true)) {
             renderPdfPages(context, uri)
@@ -178,7 +289,7 @@ class MedicalCardAiService {
         val result = mutableListOf<Bitmap>()
         context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
             PdfRenderer(pfd).use { renderer ->
-                val count = minOf(renderer.pageCount, MAX_PDF_PAGES)
+                val count = minOf(renderer.pageCount, MAX_MEDICAL_CARD_PAGES)
                 for (i in 0 until count) {
                     renderer.openPage(i).use { page ->
                         val scale = minOf(
@@ -214,6 +325,47 @@ class MedicalCardAiService {
         val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
         return context.contentResolver.openInputStream(uri)?.use { stream ->
             BitmapFactory.decodeStream(stream, null, decodeOpts)
+        }
+    }
+
+    companion object {
+        internal fun parseVoiceIntakeJson(jsonText: String, rawTranscript: String): ParsedVoiceIntake {
+            val json = JSONObject(jsonText)
+            val parsedSpecies = when (json.optString("species", "UNKNOWN").uppercase()) {
+                "DOG" -> AnimalSpecies.DOG
+                "CAT" -> AnimalSpecies.CAT
+                else -> null
+            }
+            val parsedStatus = when (json.optString("status", "UNKNOWN").uppercase()) {
+                "ON_STREET" -> AnimalStatus.ON_STREET
+                "IN_SHELTER" -> AnimalStatus.IN_SHELTER
+                "IN_FOSTER" -> AnimalStatus.IN_FOSTER
+                "PLACED" -> AnimalStatus.PLACED
+                else -> null
+            }
+            val vacArray = json.optJSONArray("vaccinations")
+            val vaccines = mutableListOf<String>()
+            if (vacArray != null) {
+                for (i in 0 until minOf(vacArray.length(), 25)) {
+                    val v = vacArray.optString(i).trim()
+                    if (v.isNotEmpty()) vaccines.add(v.take(100))
+                }
+            }
+            return ParsedVoiceIntake(
+                name = json.optString("name", "").trim().take(80),
+                species = parsedSpecies,
+                age = json.optString("age", "").trim().take(40),
+                sex = AnimalSex.fromRaw(json.optString("sex", "UNKNOWN")),
+                tagNumber = json.optString("tagNumber", "").trim().take(60),
+                healthNotes = json.optString("healthNotes", "").trim().take(1800),
+                vaccinations = vaccines,
+                urgentAdoption = json.optBoolean("urgentAdoption", false),
+                urgentReason = json.optString("urgentReason", "").trim().take(300),
+                locationLabel = json.optString("locationLabel", "").trim().take(200),
+                status = parsedStatus,
+                shelterName = json.optString("shelterName", "").trim().take(150),
+                rawTranscript = rawTranscript.take(2500)
+            )
         }
     }
 }

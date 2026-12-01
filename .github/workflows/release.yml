@@ -36,7 +36,85 @@ permissions:
   contents: write
 
 jobs:
+  verify:
+    name: Verify Tests Before Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Create google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          elif [ ! -f app/google-services.json ]; then
+            echo "Error: app/google-services.json is missing and GOOGLE_SERVICES_JSON secret is empty." >&2
+            exit 1
+          fi
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Run Unit & Robolectric Tests
+        run: gradle :app:testDebugUnitTest --continue
+
+      - name: Publish Test Summary
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import glob, os, xml.etree.ElementTree as ET
+
+          files = sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml"))
+          print("## Release Gate: Android Unit & Robolectric Tests\n")
+          if not files:
+              print("No JUnit XML test results were generated.")
+          else:
+              total = failed = errors = skipped = 0
+              rows = []
+              for path in files:
+                  root = ET.parse(path).getroot()
+                  suite = root.attrib.get("name", os.path.basename(path)).split(".")[-1]
+                  t = int(root.attrib.get("tests", 0))
+                  f = int(root.attrib.get("failures", 0))
+                  e = int(root.attrib.get("errors", 0))
+                  s = int(root.attrib.get("skipped", 0))
+                  tm = float(root.attrib.get("time", 0.0))
+                  total += t; failed += f; errors += e; skipped += s
+                  passed = t - f - e - s
+                  icon = "✅" if (f + e) == 0 else "❌"
+                  rows.append(f"| {icon} `{suite}` | {passed} | {f + e} | {s} | {tm:.2f}s |")
+              passed_total = total - failed - errors - skipped
+              print(f"**Summary:** {passed_total}/{total} passed, {failed + errors} failed, {skipped} skipped\n")
+              print("| Test Suite | Passed | Failed | Skipped | Time |")
+              print("|---|---:|---:|---:|---:|")
+              print("\n".join(rows))
+          PY
+
+      - name: Upload HTML Test Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-unit-test-report
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 14
+
   release:
+    name: Build & Publish GitHub Release
+    needs: [ verify ]
     runs-on: ubuntu-latest
 
     steps:
@@ -192,9 +270,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
-
-      - name: Run unit & Robolectric tests
-        run: gradle :app:testDebugUnitTest
 
       - name: Build Debug APK (ready to sideload)
         run: >

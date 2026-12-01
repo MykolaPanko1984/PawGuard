@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="exports" path="exports/" />
+    <cache-path name="shared_media" path="shared_media/" />
     <files-path name="videos" path="videos/" />
+    <files-path name="medical_docs" path="medical_docs/" />
 </paths>

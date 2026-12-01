@@ -555,7 +555,7 @@ class PawGuardQaAuditRobolectricTest {
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("${EnStrings.photosTitle} (3 / 3+)")
+        composeTestRule.onNodeWithText("${EnStrings.photosTitle} (3 / 3)")
             .performScrollTo()
             .assertIsDisplayed()
     }

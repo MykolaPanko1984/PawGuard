@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,7 +37,9 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material3.Button
@@ -87,14 +89,20 @@ import com.example.model.AnimalRecord
 import com.example.model.AnimalSex
 import com.example.model.AnimalSpecies
 import com.example.model.AnimalStatus
+import com.example.model.FullScreenMediaPage
+import com.example.model.MAX_PET_PHOTOS
 import com.example.model.MediaType
 import com.example.model.PendingMediaDraft
+import com.example.model.UserRole
 import com.example.ui.components.Base64PhotoBox
+import com.example.ui.components.FullScreenMediaViewer
 import com.example.ui.components.InteractiveRescueMap
 import com.example.ui.components.StatusDropdownPill
+import com.example.ui.components.VoiceIntakeSheet
 import com.example.ui.components.isValidWebUrl
 import com.example.ui.theme.StatusPlacedGreen
 import com.example.viewmodel.AiParseState
+import com.example.viewmodel.VoiceParseState
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
@@ -118,7 +126,14 @@ fun AnimalEditorScreen(
     draftMedia: List<PendingMediaDraft>? = null,
     onAddDraftMedia: ((PendingMediaDraft, Int) -> Unit)? = null,
     onRemoveDraftMedia: ((PendingMediaDraft) -> Unit)? = null,
-    onShowMessage: (String) -> Unit = {}
+    onShowMessage: (String) -> Unit = {},
+    voiceParseState: VoiceParseState = VoiceParseState.Idle,
+    onParseVoiceTranscript: ((String) -> Unit)? = null,
+    onResetVoiceState: (() -> Unit)? = null,
+    onReplaceMedicalCardDrafts: ((List<PendingMediaDraft>) -> Unit)? = null,
+    onSaveWithRemovals: ((AnimalRecord, List<PendingMediaDraft>, Int, Int, List<String>, List<String>) -> Unit)? = null,
+    userRole: UserRole = UserRole.VOLUNTEER,
+    currentUserId: String = ""
 ) {
     BackHandler(onBack = onBack)
 
@@ -162,6 +177,20 @@ fun AnimalEditorScreen(
     var videoLinkError by rememberSaveable { mutableStateOf<String?>(null) }
     var locatingGps by remember { mutableStateOf(false) }
 
+    var showVoiceSheet by remember { mutableStateOf(false) }
+    var voiceAppliedSuccess by rememberSaveable { mutableStateOf(false) }
+    var viewerPages by remember { mutableStateOf<List<FullScreenMediaPage>?>(null) }
+    var viewerInitialIndex by remember { mutableStateOf(0) }
+
+    val removedExistingMediaIds = rememberSaveable(
+        saver = listSaver(
+            save = { it.toList() },
+            restore = { restored -> mutableStateListOf<String>().apply { addAll(restored) } }
+        )
+    ) {
+        mutableStateListOf<String>()
+    }
+
     val species = AnimalSpecies.fromRaw(speciesName)
     val status = AnimalStatus.fromRaw(statusName)
     val sex = AnimalSex.fromRaw(sexName)
@@ -169,11 +198,30 @@ fun AnimalEditorScreen(
 
     val localMediaDrafts = remember { mutableStateListOf<PendingMediaDraft>() }
     val activeMediaDrafts: List<PendingMediaDraft> = draftMedia ?: localMediaDrafts
-    val existingPhotosCount = remember(existingMedia) {
-        existingMedia.count { it.resolvedMediaType() == MediaType.PHOTO }
+
+    val remainingExistingPhotos = remember(existingMedia, removedExistingMediaIds.toList()) {
+        existingMedia.filter {
+            it.resolvedMediaType() == MediaType.PHOTO && it.id !in removedExistingMediaIds
+        }
     }
+    val existingMedicalDocs = remember(existingMedia, removedExistingMediaIds.toList()) {
+        existingMedia
+            .filter { it.resolvedMediaType() == MediaType.MEDICAL_CARD && it.id !in removedExistingMediaIds }
+            .sortedWith(compareBy<AnimalMedia> { it.createdAt?.seconds ?: 0L }.thenBy { it.id })
+    }
+    val existingPhotosCount = remainingExistingPhotos.size
     val existingVideosCount = remember(existingMedia) {
         existingMedia.count { it.resolvedMediaType() == MediaType.VIDEO }
+    }
+
+    fun canDeleteExistingMedia(media: AnimalMedia): Boolean {
+        if (media.id.isBlank() || media.id == "cover") return false
+        return userRole == UserRole.ADMIN ||
+            (userRole.canWrite() && (
+                media.uploadedByUid == currentUserId ||
+                    existingAnimal?.createdByUid == currentUserId ||
+                    currentUserId.isBlank()
+                ))
     }
 
     fun addDraft(draft: PendingMediaDraft) {
@@ -182,8 +230,11 @@ fun AnimalEditorScreen(
         } else {
             when (draft.mediaType) {
                 MediaType.PHOTO -> {
-                    if (localMediaDrafts.count { it.mediaType == MediaType.PHOTO } + existingPhotosCount < 12) {
+                    val count = localMediaDrafts.count { it.mediaType == MediaType.PHOTO } + existingPhotosCount
+                    if (count < MAX_PET_PHOTOS) {
                         localMediaDrafts.add(draft)
+                    } else {
+                        onShowMessage(strings.photoLimitReached)
                     }
                 }
                 MediaType.MEDICAL_CARD -> {
@@ -197,6 +248,23 @@ fun AnimalEditorScreen(
         }
     }
 
+    fun replaceMedicalCardDrafts(pages: List<PendingMediaDraft>) {
+        if (onReplaceMedicalCardDrafts != null) {
+            onReplaceMedicalCardDrafts(pages)
+        } else {
+            localMediaDrafts.removeAll { it.mediaType == MediaType.MEDICAL_CARD }
+            localMediaDrafts.addAll(pages)
+        }
+        // Mark any removable previous medical card documents on this animal for clean replacement
+        existingMedicalDocs
+            .filter { canDeleteExistingMedia(it) }
+            .forEach { oldDoc ->
+                if (oldDoc.id !in removedExistingMediaIds) {
+                    removedExistingMediaIds.add(oldDoc.id)
+                }
+            }
+    }
+
     fun removeDraft(draft: PendingMediaDraft) {
         if (onRemoveDraftMedia != null) {
             onRemoveDraftMedia(draft)
@@ -204,6 +272,8 @@ fun AnimalEditorScreen(
             localMediaDrafts.remove(draft)
             if (draft.mediaType == MediaType.VIDEO) {
                 MediaProcessor.deleteLocalVideoIfManaged(context, draft.localUri)
+            } else if (draft.mediaType == MediaType.MEDICAL_CARD) {
+                MediaProcessor.deleteLocalMedicalDocIfManaged(context, draft.localUri)
             }
         }
     }
@@ -231,12 +301,84 @@ fun AnimalEditorScreen(
         }
     }
 
-    // Zero-permission Photo Picker (multiple photos — supports 3+ photos cleanly!)
+    // Apply AI parsed voice intake result automatically for review before saving
+    LaunchedEffect(voiceParseState) {
+        if (voiceParseState is VoiceParseState.Success) {
+            val parsed = voiceParseState.result
+            if (parsed.name.isNotBlank() && name.isBlank()) name = parsed.name
+            if (parsed.species != null) speciesName = parsed.species.name
+            if (parsed.age.isNotBlank()) age = parsed.age
+            if (parsed.sex != AnimalSex.UNKNOWN) sexName = parsed.sex.name
+            if (parsed.tagNumber.isNotBlank()) tagNumber = parsed.tagNumber
+            if (parsed.healthNotes.isNotBlank()) {
+                healthNotes = if (healthNotes.isBlank()) parsed.healthNotes
+                else "$healthNotes\n${parsed.healthNotes}"
+            }
+            parsed.vaccinations.forEach { vac ->
+                if (!vaccinations.contains(vac) && vaccinations.size < 30) {
+                    vaccinations.add(vac)
+                }
+            }
+            if (parsed.urgentAdoption) {
+                urgentAdoption = true
+                if (parsed.urgentReason.isNotBlank()) {
+                    urgentReason = parsed.urgentReason
+                }
+            }
+            if (parsed.locationLabel.isNotBlank() && locationLabel.isBlank()) {
+                locationLabel = parsed.locationLabel
+            }
+            if (parsed.status != null) {
+                statusName = parsed.status.name
+            }
+            if (parsed.shelterName.isNotBlank()) {
+                shelterName = parsed.shelterName
+            }
+            voiceAppliedSuccess = true
+            showVoiceSheet = false
+            onResetVoiceState?.invoke()
+        }
+    }
+
+    val draftPhotos = activeMediaDrafts.filter { it.mediaType == MediaType.PHOTO }
+    val draftVideos = activeMediaDrafts.filter { it.mediaType == MediaType.VIDEO }
+    val draftMedicalDocs = activeMediaDrafts.filter { it.mediaType == MediaType.MEDICAL_CARD }
+    val totalPhotoCount = existingPhotosCount + draftPhotos.size
+    val remainingPhotoSlots = (MAX_PET_PHOTOS - totalPhotoCount).coerceAtLeast(0)
+
+    // Zero-permission Photo Pickers strictly capped to MAX_PET_PHOTOS (3)
+    val singlePhotoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val slotsNow = (MAX_PET_PHOTOS - (existingPhotosCount + activeMediaDrafts.count { it.mediaType == MediaType.PHOTO })).coerceAtLeast(0)
+            if (slotsNow <= 0) {
+                onShowMessage(strings.photoLimitReached)
+                return@rememberLauncherForActivityResult
+            }
+            scope.launch {
+                MediaProcessor.processPhotoUri(context, uri).onSuccess { draft ->
+                    addDraft(draft)
+                }
+            }
+        }
+    }
+
     val multiPhotoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 6)
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = MAX_PET_PHOTOS)
     ) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        val slotsNow = (MAX_PET_PHOTOS - (existingPhotosCount + activeMediaDrafts.count { it.mediaType == MediaType.PHOTO })).coerceAtLeast(0)
+        if (slotsNow <= 0) {
+            onShowMessage(strings.photoLimitReached)
+            return@rememberLauncherForActivityResult
+        }
+        val acceptedUris = uris.take(slotsNow)
+        if (uris.size > slotsNow) {
+            onShowMessage(strings.photoLimitReached)
+        }
         scope.launch {
-            uris.forEach { uri ->
+            acceptedUris.forEach { uri ->
                 MediaProcessor.processPhotoUri(context, uri).onSuccess { draft ->
                     addDraft(draft)
                 }
@@ -257,7 +399,7 @@ fun AnimalEditorScreen(
         }
     }
 
-    // Zero-permission SAF Document Picker for PDF or Image medical card
+    // Zero-permission SAF Document Picker for PDF or Image medical card (up to 3 full-size pages)
     val medicalDocPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -270,8 +412,8 @@ fun AnimalEditorScreen(
             medicalCardMimeType = mime
             onResetAiState()
             scope.launch {
-                MediaProcessor.processMedicalCardThumbnail(context, uri, mime).onSuccess { draft ->
-                    addDraft(draft)
+                MediaProcessor.processMedicalCardPages(context, uri, mime).onSuccess { pages ->
+                    replaceMedicalCardDrafts(pages)
                 }
             }
         }
@@ -332,9 +474,56 @@ fun AnimalEditorScreen(
         }
     }
 
-    val totalPhotoCount = existingPhotosCount + activeMediaDrafts.count { it.mediaType == MediaType.PHOTO }
-    val draftPhotos = activeMediaDrafts.filter { it.mediaType == MediaType.PHOTO }
-    val draftVideos = activeMediaDrafts.filter { it.mediaType == MediaType.VIDEO }
+    // Combined list of all pet photos currently attached to this animal (existing + new drafts)
+    val allEditorPhotoPages = remember(remainingExistingPhotos, draftPhotos, name) {
+        val title = name.ifBlank { strings.photosTitle }
+        val existingPages = remainingExistingPhotos.map { media ->
+            FullScreenMediaPage(
+                id = media.id,
+                title = title,
+                subtitle = media.fileName,
+                dataBase64 = media.dataBase64,
+                mimeType = media.mimeType.ifBlank { "image/jpeg" }
+            )
+        }
+        val draftPages = draftPhotos.map { draft ->
+            FullScreenMediaPage(
+                id = draft.id,
+                title = title,
+                subtitle = draft.fileName,
+                dataBase64 = draft.dataBase64,
+                mimeType = draft.mimeType
+            )
+        }
+        existingPages + draftPages
+    }
+
+    val activeMedicalCardPages = remember(draftMedicalDocs, existingMedicalDocs, medicalCardName) {
+        val source = if (draftMedicalDocs.isNotEmpty()) {
+            draftMedicalDocs.mapIndexed { idx, doc ->
+                FullScreenMediaPage(
+                    id = doc.id,
+                    title = medicalCardName ?: doc.fileName,
+                    subtitle = if (draftMedicalDocs.size > 1) "${strings.pageLabel} ${idx + 1}/${draftMedicalDocs.size}" else doc.fileName,
+                    dataBase64 = doc.dataBase64,
+                    mimeType = doc.mimeType,
+                    localPdfPath = doc.localUri
+                )
+            }
+        } else {
+            existingMedicalDocs.mapIndexed { idx, doc ->
+                FullScreenMediaPage(
+                    id = doc.id,
+                    title = medicalCardName ?: doc.fileName,
+                    subtitle = if (existingMedicalDocs.size > 1) "${strings.pageLabel} ${idx + 1}/${existingMedicalDocs.size}" else doc.fileName,
+                    dataBase64 = doc.dataBase64,
+                    mimeType = doc.mimeType,
+                    localPdfPath = doc.localUri
+                )
+            }
+        }
+        source
+    }
 
     Scaffold(
         topBar = {
@@ -361,6 +550,81 @@ fun AnimalEditorScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
+            // 0. Bilingual Voice Intake Mode Card (EN / UK)
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(16.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Mic,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                        Text(
+                            text = strings.voiceModeTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Text(
+                        text = strings.voiceModeSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = {
+                            onResetVoiceState?.invoke()
+                            showVoiceSheet = true
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondary,
+                            contentColor = MaterialTheme.colorScheme.onSecondary
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("editor_voice_mode_btn")
+                    ) {
+                        Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.voiceModeButton, fontWeight = FontWeight.SemiBold)
+                    }
+
+                    if (voiceAppliedSuccess) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.testTag("editor_voice_success_banner")
+                        ) {
+                            Icon(
+                                Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = StatusPlacedGreen,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = strings.voiceParsedSuccess,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = StatusPlacedGreen,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
             // 1. AI Medical Card Scanner Card (PDF / Image)
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
@@ -405,7 +669,7 @@ fun AnimalEditorScreen(
                         ) {
                             Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(strings.uploadMedicalCard, maxLines = 1)
+                            Text(strings.uploadMedicalCard, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
 
                         if (pickedMedicalUri != null) {
@@ -430,23 +694,48 @@ fun AnimalEditorScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    Text(strings.parsingMedicalCard, maxLines = 1)
+                                    Text(strings.parsingMedicalCard, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 } else {
                                     Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(strings.parseWithAi, maxLines = 1)
+                                    Text(strings.parseWithAi, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
                     }
 
                     if (!medicalCardName.isNullOrBlank()) {
-                        Text(
-                            text = "📎 $medicalCardName",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "📎 $medicalCardName" + if (activeMedicalCardPages.size > 1) {
+                                    " (${activeMedicalCardPages.size} ${strings.pagesCountSuffix})"
+                                } else "",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (activeMedicalCardPages.isNotEmpty()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        viewerPages = activeMedicalCardPages
+                                        viewerInitialIndex = 0
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.testTag("editor_preview_medcard_btn")
+                                ) {
+                                    Icon(Icons.Default.OpenInFull, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(strings.viewFullSize, maxLines = 1)
+                                }
+                            }
+                        }
                     }
 
                     when (aiParseState) {
@@ -740,7 +1029,7 @@ fun AnimalEditorScreen(
                 }
             }
 
-            // 5. Photos (3+ recommended) & Video Section
+            // 5. Photos (strict max 3) & Video Section
             SectionCard(title = strings.sectionMedia) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -749,22 +1038,32 @@ fun AnimalEditorScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${strings.photosTitle} ($totalPhotoCount / 3+)",
+                            text = "${strings.photosTitle} ($totalPhotoCount / $MAX_PET_PHOTOS)",
                             style = MaterialTheme.typography.titleSmall,
-                            color = if (totalPhotoCount >= 3) StatusPlacedGreen else MaterialTheme.colorScheme.onSurface
+                            color = if (totalPhotoCount >= MAX_PET_PHOTOS) StatusPlacedGreen else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.testTag("editor_photo_counter")
                         )
                         Text(
-                            text = strings.photosRecommendedHint,
+                            text = if (totalPhotoCount >= MAX_PET_PHOTOS) strings.photoLimitReached else strings.photosRecommendedHint,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     OutlinedButton(
                         onClick = {
-                            multiPhotoPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
+                            if (remainingPhotoSlots <= 0) {
+                                onShowMessage(strings.photoLimitReached)
+                            } else if (remainingPhotoSlots == 1) {
+                                singlePhotoPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            } else {
+                                multiPhotoPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }
                         },
+                        enabled = remainingPhotoSlots > 0,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.testTag("editor_add_photos_btn")
                     ) {
@@ -774,22 +1073,75 @@ fun AnimalEditorScreen(
                     }
                 }
 
-                if (draftPhotos.isNotEmpty()) {
+                if (remainingExistingPhotos.isNotEmpty() || draftPhotos.isNotEmpty()) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(draftPhotos, key = { it.id }) { draft ->
-                            Box(modifier = Modifier.size(92.dp)) {
+                        itemsIndexed(remainingExistingPhotos, key = { _, it -> "existing_${it.id}" }) { index, existingPhoto ->
+                            Box(modifier = Modifier.size(96.dp)) {
+                                Base64PhotoBox(
+                                    base64 = existingPhoto.dataBase64,
+                                    contentDescription = existingPhoto.fileName,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .testTag("editor_existing_photo_$index")
+                                        .clickable {
+                                            viewerPages = allEditorPhotoPages
+                                            viewerInitialIndex = index
+                                        }
+                                )
+                                if (canDeleteExistingMedia(existingPhoto)) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("editor_remove_existing_photo_$index")
+                                            .clickable {
+                                                if (existingPhoto.id !in removedExistingMediaIds) {
+                                                    removedExistingMediaIds.add(existingPhoto.id)
+                                                }
+                                            }
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(24.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.72f))
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Close,
+                                                contentDescription = strings.cancel,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        itemsIndexed(draftPhotos, key = { _, it -> "draft_${it.id}" }) { index, draft ->
+                            val viewerIdx = remainingExistingPhotos.size + index
+                            Box(modifier = Modifier.size(96.dp)) {
                                 Base64PhotoBox(
                                     base64 = draft.dataBase64,
                                     contentDescription = draft.fileName,
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .clip(RoundedCornerShape(14.dp))
+                                        .testTag("editor_draft_photo_$index")
+                                        .clickable {
+                                            viewerPages = allEditorPhotoPages
+                                            viewerInitialIndex = viewerIdx
+                                        }
                                 )
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
                                         .minimumInteractiveComponentSize()
+                                        .testTag("editor_remove_draft_photo_$index")
                                         .clickable { removeDraft(draft) }
                                 ) {
                                     Box(
@@ -797,7 +1149,7 @@ fun AnimalEditorScreen(
                                         modifier = Modifier
                                             .size(24.dp)
                                             .clip(CircleShape)
-                                            .background(Color.Black.copy(alpha = 0.7f))
+                                            .background(Color.Black.copy(alpha = 0.72f))
                                     ) {
                                         Icon(
                                             Icons.Default.Close,
@@ -890,8 +1242,9 @@ fun AnimalEditorScreen(
                         videoLinkError = strings.invalidVideoUrlError
                         return@Button
                     }
-                    val coverPhoto = existingAnimal?.coverPhotoBase64
+                    val coverPhoto = remainingExistingPhotos.firstOrNull()?.dataBase64
                         ?: draftPhotos.firstOrNull()?.dataBase64
+                        ?: if (removedExistingMediaIds.isEmpty()) existingAnimal?.coverPhotoBase64 else null
                     val record = AnimalRecord(
                         id = existingAnimal?.id ?: "",
                         name = name.trim(),
@@ -914,7 +1267,22 @@ fun AnimalEditorScreen(
                         coverPhotoBase64 = coverPhoto,
                         videoLink = trimmedVideoLink.takeIf { it.isNotBlank() }
                     )
-                    onSave(record, activeMediaDrafts.toList(), existingPhotosCount, existingVideosCount)
+                    val removedIds = removedExistingMediaIds.toList()
+                    val removedPaths = existingMedia
+                        .filter { it.id in removedIds }
+                        .mapNotNull { it.localUri }
+                    if (onSaveWithRemovals != null) {
+                        onSaveWithRemovals(
+                            record,
+                            activeMediaDrafts.toList(),
+                            existingPhotosCount,
+                            existingVideosCount,
+                            removedIds,
+                            removedPaths
+                        )
+                    } else {
+                        onSave(record, activeMediaDrafts.toList(), existingPhotosCount, existingVideosCount)
+                    }
                 },
                 enabled = !isSaving,
                 shape = RoundedCornerShape(16.dp),
@@ -939,6 +1307,28 @@ fun AnimalEditorScreen(
 
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    if (showVoiceSheet) {
+        VoiceIntakeSheet(
+            voiceParseState = voiceParseState,
+            onParseTranscript = { spoken ->
+                onParseVoiceTranscript?.invoke(spoken)
+            },
+            onDismiss = {
+                showVoiceSheet = false
+                onResetVoiceState?.invoke()
+            }
+        )
+    }
+
+    viewerPages?.let { pages ->
+        FullScreenMediaViewer(
+            pages = pages,
+            initialPage = viewerInitialIndex,
+            onDismiss = { viewerPages = null },
+            onShowMessage = onShowMessage
+        )
     }
 }
 

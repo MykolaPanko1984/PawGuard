@@ -9,6 +9,8 @@ import com.google.firebase.firestore.ServerTimestamp
 
 const val REGISTRY_SCOPE_PUBLIC = "public_rescue"
 const val BOOTSTRAPPED_ADMIN_EMAIL = "punkfranuk@gmail.com"
+const val MAX_PET_PHOTOS = 3
+const val MAX_MEDICAL_CARD_PAGES = 3
 
 enum class AnimalSpecies {
     DOG, CAT;
@@ -201,6 +203,31 @@ data class ParsedMedicalCard(
     val vaccinations: List<String> = emptyList(),
     val urgentCareNeeded: Boolean = false,
     val summary: String = ""
+)
+
+data class ParsedVoiceIntake(
+    val name: String = "",
+    val species: AnimalSpecies? = null,
+    val age: String = "",
+    val sex: AnimalSex = AnimalSex.UNKNOWN,
+    val tagNumber: String = "",
+    val healthNotes: String = "",
+    val vaccinations: List<String> = emptyList(),
+    val urgentAdoption: Boolean = false,
+    val urgentReason: String = "",
+    val locationLabel: String = "",
+    val status: AnimalStatus? = null,
+    val shelterName: String = "",
+    val rawTranscript: String = ""
+)
+
+data class FullScreenMediaPage(
+    val id: String,
+    val title: String,
+    val subtitle: String? = null,
+    val dataBase64: String? = null,
+    val mimeType: String = "image/jpeg",
+    val localPdfPath: String? = null
 )
 
 data class PendingMediaDraft(
