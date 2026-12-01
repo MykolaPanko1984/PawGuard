@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import com.example.data.MediaProcessor
 import com.example.data.MedicalCardAiService
 import com.example.localization.EnStrings
@@ -27,6 +28,7 @@ import com.example.model.AnimalSex
 import com.example.model.AnimalSpecies
 import com.example.model.AnimalStatus
 import com.example.model.MediaType
+import com.example.model.ParsedMedicalCard
 import com.example.model.ParsedVoiceIntake
 import com.example.model.UserRole
 import com.example.ui.screens.AnimalDetailScreen
@@ -58,6 +60,109 @@ class PawGuardMediaAndVoiceRobolectricTest {
         } finally {
             bmp.recycle()
         }
+    }
+
+    @Test
+    fun editorScreen_appliesMedicalCardResultForReviewAndSavesReviewerEdits() {
+        var savedRecord: AnimalRecord? = null
+        val parsedCard = ParsedMedicalCard(
+            name = "Luna",
+            species = AnimalSpecies.CAT,
+            age = "3 years",
+            sex = AnimalSex.FEMALE,
+            tagNumber = "UA-901",
+            healthNotes = "Dental check required",
+            vaccinations = listOf("Rabies 2026"),
+            urgentCareNeeded = true,
+            summary = "Needs a dental examination and vaccination follow-up."
+        )
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides EnStrings) {
+                PawGuardTheme {
+                    AnimalEditorScreen(
+                        existingAnimal = null,
+                        existingMedia = emptyList(),
+                        initialLat = 50.45,
+                        initialLon = 30.52,
+                        aiParseState = AiParseState.Success(parsedCard),
+                        isSaving = false,
+                        onParseMedicalCard = { _, _, _ -> },
+                        onResetAiState = {},
+                        onSave = { record, _, _, _ -> savedRecord = record },
+                        onBack = {}
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(EnStrings.aiParsedSuccess).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("editor_name_input")
+            .performScrollTo()
+            .assertTextContains("Luna")
+            .performTextReplacement("Reviewed Luna")
+        composeTestRule.onNodeWithTag("editor_age_input")
+            .performScrollTo()
+            .assertTextContains("3 years")
+        composeTestRule.onNodeWithTag("editor_tag_input")
+            .performScrollTo()
+            .assertTextContains("UA-901")
+        composeTestRule.onNodeWithTag("editor_health_input")
+            .performScrollTo()
+            .assertTextContains("Dental check required")
+
+        assertEquals("AI results must remain a draft until the user saves", null, savedRecord)
+        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals("Reviewed Luna", savedRecord?.name)
+        assertEquals(AnimalSpecies.CAT.name, savedRecord?.species)
+        assertEquals("3 years", savedRecord?.age)
+        assertEquals(AnimalSex.FEMALE.name, savedRecord?.sex)
+        assertEquals("UA-901", savedRecord?.tagNumber)
+        assertEquals("Dental check required", savedRecord?.healthNotes)
+        assertEquals(listOf("Rabies 2026"), savedRecord?.vaccinations)
+        assertTrue(savedRecord?.urgentAdoption == true)
+        assertEquals(parsedCard.summary, savedRecord?.medicalCardSummary)
+    }
+
+    @Test
+    fun editorScreen_surfacesMedicalCardAiFailureWithoutDiscardingManualEntry() {
+        var savedRecord: AnimalRecord? = null
+        val parserError = "AI service unavailable. Please try again."
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides EnStrings) {
+                PawGuardTheme {
+                    AnimalEditorScreen(
+                        existingAnimal = null,
+                        existingMedia = emptyList(),
+                        initialLat = 50.45,
+                        initialLon = 30.52,
+                        aiParseState = AiParseState.Error(parserError),
+                        isSaving = false,
+                        onParseMedicalCard = { _, _, _ -> },
+                        onResetAiState = {},
+                        onSave = { record, _, _, _ -> savedRecord = record },
+                        onBack = {}
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(
+            "${EnStrings.aiParseErrorPrefix}$parserError",
+            substring = true
+        ).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("editor_name_input")
+            .performScrollTo()
+            .performTextInput("Manual entry")
+        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals("Manual entry", savedRecord?.name)
     }
 
     @Test

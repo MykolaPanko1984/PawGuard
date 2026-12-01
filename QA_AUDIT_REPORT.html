@@ -320,7 +320,8 @@
               <td><span class="status partial">Partial</span><br>
                 Role resolution has unit tests. Compose tests check Viewer restrictions and Admin /
                 Volunteer controls. Rules tests cover unauthenticated access, role changes, PII
-                isolation, and animal permissions.
+                isolation, viewer write denial, volunteer cross-owner delete denial, and Admin
+                delete access.
               </td>
               <td>
                 No deterministic test for Credential Manager sign-in success, cancellation,
@@ -329,8 +330,8 @@
               </td>
               <td>
                 Add an injectable auth/profile boundary. Test success, cancellation, and failure
-                paths plus safe role loading. Extend Rules tests for cross-owner update/delete and
-                Admin / Viewer role-management boundaries.
+                paths plus safe role loading. Extend Rules tests for remaining role-management
+                boundaries and exercise the full sign-in → profile → role experience.
               </td>
             </tr>
             <tr>
@@ -385,13 +386,14 @@
             <tr>
               <td>AI medical-card parser</td>
               <td><span class="status partial">Partial</span><br>
-                The service calls Firebase AI directly. Media processing and voice parsing have
-                coverage, including voice JSON fixtures and UI error/retry behavior.
+                Deterministic Compose tests cover successful medical-card field mapping into the
+                editor, reviewer edits before save, and visible parser errors with manual-entry
+                recovery. Media processing and voice parsing also have coverage.
               </td>
               <td>
-                Medical-card requests are not isolated behind a fake. There is no deterministic
-                success, malformed/empty response, timeout, or model-failure test through the editor.
-                Voice fixtures do not cover the veterinary-card flow.
+                Medical-card inference still calls Firebase AI directly; no fake verifies request
+                language, malformed/empty model responses, timeout, or cancellation. The new UI
+                tests inject already-parsed states and do not test model response parsing.
               </td>
               <td>
                 Add a small injectable AI interface and fake responses. Test EN/UA field mapping,
@@ -463,7 +465,7 @@
           <li>Role loading follows least privilege until profile data is resolved. UI and Rules both deny Viewer writes.</li>
           <li>Volunteer ownership and PLACED restrictions apply; Admin-only overrides are allowed. UI restrictions must not be the only enforcement.</li>
         </ul>
-        <p><strong>Coverage status:</strong> role resolution, some screen controls, and several Rules boundaries exist. Credential Manager journey and the full UI-to-Rules role matrix are recommended additions.</p>
+        <p><strong>Coverage status:</strong> role resolution, some screen controls, and Rules boundaries exist, including viewer write denial and volunteer cross-owner delete denial. Credential Manager journey and the full UI-to-Rules role matrix remain gaps.</p>
       </article>
 
       <article class="test-case">
@@ -547,7 +549,7 @@
           <li>Language and normalization behavior are deterministic. Invalid/empty/error results are surfaced with a retry path.</li>
           <li>No test requires App Check credentials or network access.</li>
         </ul>
-        <p><strong>Coverage status:</strong> voice JSON fixtures exist; medical-card AI isolation and editor mapping are recommended additions.</p>
+        <p><strong>Coverage status:</strong> medical-card editor success mapping, reviewer edits before save, and visible failure/manual-entry recovery now have deterministic UI tests. Fake model responses, raw response parsing, timeout/cancellation, and language-specific inference remain gaps.</p>
       </article>
 
       <article class="test-case">
@@ -605,6 +607,91 @@
           <li>Lifecycle recovery behavior is explicit and repeatable; no arbitrary sleeps are needed.</li>
         </ul>
         <p><strong>Coverage status:</strong> limited accessibility/empty-state coverage exists; system permission and lifecycle journeys need an explicit emulator suite.</p>
+      </article>
+
+      <h3>Supplemental functional test cases for uncovered edge paths</h3>
+      <p>
+        The following cases make remaining high-risk gaps more specific and reproducible. They are
+        test specifications, not claims of automated or completed execution. Run with isolated test
+        accounts and synthetic animal records; do not use production data.
+      </p>
+
+      <article class="test-case">
+        <h3><span class="test-label">P0 · QA-SYNC-RECOVERY</span>Offline write, app restart, and reconnect recovery</h3>
+        <p><strong>Setup:</strong> Use a dedicated test account and emulator with a known online baseline. Record the starting animal count and IDs.</p>
+        <h4>Steps</h4>
+        <ol>
+          <li>Open the animal registry online and wait until the UI indicates synchronization is complete.</li>
+          <li>Enable airplane mode, return to the registry, and confirm the visible offline state before creating or editing data.</li>
+          <li>Create one uniquely named animal, then edit a different existing non-placed animal. Navigate away and back to verify both local changes remain visible.</li>
+          <li>Force-stop and relaunch the app while still offline. Verify the queued create and edit remain visible and are not represented as server-confirmed.</li>
+          <li>Restore connectivity. Wait for the UI to report synchronization completion, then verify the records from a second signed-in online session or the test backend.</li>
+          <li>Repeat after removing a queued local draft before reconnecting; verify the discarded draft does not reappear after sync.</li>
+        </ol>
+        <h4>Expected</h4>
+        <ul>
+          <li>Offline edits remain available locally across process restart and sync once connectivity returns.</li>
+          <li>The sync indicator does not show completion while queued writes remain unacknowledged.</li>
+          <li>Reconnection does not create duplicates, lose updates, or restore a locally discarded draft.</li>
+        </ul>
+      </article>
+
+      <article class="test-case">
+        <h3><span class="test-label">P1 · QA-EXPORT-FILTER</span>Filtered export contents and share cancellation</h3>
+        <p><strong>Setup:</strong> Seed or create four synthetic animals: urgent/non-urgent dogs and cats, with distinct names, locations, and statuses. Include a comma, quote, newline, Ukrainian text, and a formula-like string in safe test fields.</p>
+        <h4>Steps</h4>
+        <ol>
+          <li>Apply the urgent-only and CAT filters and record the expected matching animal IDs.</li>
+          <li>Export CSV and open the resulting file. Verify the header, UTF-8/Ukrainian text, escaping, and that only matching animals are present.</li>
+          <li>Check formula-like text is treated as text and that commas, quotes, and line breaks do not create extra or malformed CSV columns.</li>
+          <li>Export PDF and verify it opens, contains the filtered animals and correct count, and is not an empty or invalid file.</li>
+          <li>Open the share chooser, cancel it, and return to PawGuard. Repeat once by choosing an available target and verify the shared artifact opens with readable contents.</li>
+        </ol>
+        <h4>Expected</h4>
+        <ul>
+          <li>Both exports contain exactly the active filtered result set, not the unfiltered registry or stale results.</li>
+          <li>CSV values remain correctly encoded and escaped; spreadsheet formula-like values do not execute as formulas.</li>
+          <li>Canceling the chooser leaves the app usable and does not report a successful external share.</li>
+        </ul>
+      </article>
+
+      <article class="test-case">
+        <h3><span class="test-label">P1 · QA-LINK-STALE</span>Stale deep link, deleted animal, and sign-out boundary</h3>
+        <p><strong>Setup:</strong> Use one synthetic animal with a saved <code>pawguard://animal/{id}</code> link and two test accounts with different roles.</p>
+        <h4>Steps</h4>
+        <ol>
+          <li>Open the link while signed in and verify the matching animal, not merely the map or list, is selected.</li>
+          <li>Delete the animal, then reopen the same saved link from a fresh app launch.</li>
+          <li>Repeat with an unknown ID, an empty ID, a path with extra segments, an unrelated scheme/host, and a link opened while signed out.</li>
+          <li>After opening the signed-out link, authenticate and observe whether PawGuard resolves the original target or clearly reports that it is unavailable.</li>
+          <li>Sign out from a loaded detail screen and verify protected animal data is no longer accessible from the prior task/activity or recents.</li>
+        </ol>
+        <h4>Expected</h4>
+        <ul>
+          <li>Only a valid, authorized, existing ID opens a detail screen.</li>
+          <li>Deleted, unknown, malformed, and unauthorized links end in a clear recoverable state and never show a different animal.</li>
+          <li>Authentication does not expose protected content before sign-in or retain it after sign-out.</li>
+        </ul>
+      </article>
+
+      <article class="test-case">
+        <h3><span class="test-label">P2 · QA-PERMISSION-RECOVERY</span>Permission revocation and interrupted editor draft</h3>
+        <p><strong>Setup:</strong> Run on supported Android emulator API levels with test app data and a draft animal that has not been saved.</p>
+        <h4>Steps</h4>
+        <ol>
+          <li>Begin with location permission denied. Open the map and editor, request current location, and verify the app explains the limitation while allowing manual pin selection.</li>
+          <li>Grant location permission in system settings, return to the app, and retry. Verify a successful location result updates the displayed coordinates.</li>
+          <li>Revoke permission while the app is backgrounded, resume it, and attempt location again. Verify no crash and no stale location is presented as current.</li>
+          <li>Enter an unsaved animal draft, rotate the device, and verify supported fields remain. Force-stop and relaunch separately; record which draft fields and selected media are intentionally retained or lost.</li>
+          <li>On Android 13+, deny notification permission and trigger an app notification event; verify the app remains usable and does not claim the system notification was delivered.</li>
+        </ol>
+        <h4>Expected</h4>
+        <ul>
+          <li>Location denial/revocation is handled with clear feedback and manual location remains available.</li>
+          <li>Displayed coordinates change only after a successful location result; prior coordinates are not misrepresented.</li>
+          <li>Activity recreation and process death have explicitly verified draft behavior; losing an unsaved draft is not silently described as saved.</li>
+          <li>Notification permission denial does not block rescue-record workflows.</li>
+        </ul>
       </article>
 
       <h3>Existing-suite execution steps</h3>

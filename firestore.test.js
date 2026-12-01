@@ -265,6 +265,37 @@ test("Animals collection: role enforcement, scoped queries, shadow field & termi
   );
 });
 
+test("Animals: viewers cannot write and volunteers cannot delete another user's animal", async () => {
+  await seedRoles();
+  const viewerDb = testEnv.authenticatedContext(VIEWER_UID).firestore();
+  const volunteerDb = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, {
+      email: "punkfranuk@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+  const animalRef = volunteerDb.collection("animals").doc("other_owner_animal");
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("animals").doc("other_owner_animal").set(
+      validAnimalPayload(OTHER_UID)
+    );
+  });
+
+  await assertFails(
+    viewerDb.collection("animals").doc("other_owner_animal").update({
+      status: "IN_FOSTER",
+      updatedByUid: VIEWER_UID,
+      updatedByName: "Viewer Guest",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(viewerDb.collection("animals").doc("other_owner_animal").delete());
+  await assertFails(animalRef.delete());
+  await assertSucceeds(adminDb.collection("animals").doc("other_owner_animal").delete());
+});
+
 test("Animal media subcollection & activity logs rules", async () => {
   await seedRoles();
   const volDb = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
@@ -1100,7 +1131,6 @@ test("Media ownership & user data permissions: third-party volunteer blocked fro
   );
   await assertFails(vol2Db.collection("users").doc(OTHER_UID).delete());
 });
-
 
 
 
