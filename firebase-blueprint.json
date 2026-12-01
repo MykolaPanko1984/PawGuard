@@ -81,6 +81,10 @@
           "type": "string",
           "description": "Microchip or ear tag number."
         },
+        "tags": {
+          "type": "array",
+          "description": "Bounded list of custom descriptive tags (max 15 tags, up to 32 chars each)."
+        },
         "healthNotes": {
           "type": "string",
           "description": "Health condition, treatments, and clinical remarks."
@@ -162,6 +166,10 @@
           "type": "string",
           "format": "date-time",
           "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updateHistory": {
+          "type": "array",
+          "description": "Bounded chronological archive of previous update timestamps and editor metadata (max 50 entries)."
         }
       },
       "required": [

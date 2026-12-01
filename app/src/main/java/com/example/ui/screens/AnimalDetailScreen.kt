@@ -34,12 +34,14 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Vaccines
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -71,6 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.localization.AppStrings
 import com.example.localization.LocalAppStrings
 import com.example.model.AnimalMedia
@@ -78,12 +81,16 @@ import com.example.model.AnimalRecord
 import com.example.model.AnimalStatus
 import com.example.model.FullScreenMediaPage
 import com.example.model.MediaType
+import com.example.model.RecordTimelineKind
+import com.example.model.RecordTimelineNode
 import com.example.model.UserRole
+import com.example.model.buildRecordTimeline
 import com.example.ui.components.Base64PhotoBox
 import com.example.ui.components.FullScreenMediaViewer
 import com.example.ui.components.InteractiveRescueMap
 import com.example.ui.components.ShelterNameDialog
 import com.example.ui.components.StatusDropdownPill
+import com.example.ui.components.formatRecordDateTime
 import com.example.ui.components.isValidWebUrl
 import com.example.ui.components.openInExternalMaps
 import com.example.ui.components.shareUrgentAnimalIntent
@@ -105,7 +112,8 @@ fun AnimalDetailScreen(
     onStatusChange: (AnimalStatus) -> Unit,
     onShowMessage: (String) -> Unit = {},
     onStatusWithShelterChange: ((AnimalStatus, String?) -> Unit)? = null,
-    onShareAnimal: ((AnimalRecord, AppStrings) -> Boolean)? = null
+    onShareAnimal: ((AnimalRecord, AppStrings) -> Boolean)? = null,
+    onTagClick: ((String) -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
 
@@ -375,6 +383,48 @@ fun AnimalDetailScreen(
                                 MetaChip("${maxOf(videos.size, 1)} ${strings.videosCountSuffix}")
                             }
                             MetaChip("${strings.createdByLabel}: ${animal.createdByName}")
+                        }
+
+                        if (animal.tags.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.testTag("detail_tags_section")
+                            ) {
+                                animal.tags.forEach { tag ->
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = RoundedCornerShape(50),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable(enabled = onTagClick != null) {
+                                                onTagClick?.invoke(tag)
+                                            }
+                                            .testTag("detail_tag_chip_${tag.lowercase()}")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Tag,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Text(
+                                                text = tag,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -740,6 +790,20 @@ fun AnimalDetailScreen(
                         )
                     }
                 }
+
+                // Record History Chronological Date Timeline Card
+                val timelineNodes = remember(
+                    animal.createdAt,
+                    animal.updatedAt,
+                    animal.createdByName,
+                    animal.updatedByName,
+                    animal.updateHistory
+                ) {
+                    buildRecordTimeline(animal)
+                }
+                if (timelineNodes.isNotEmpty()) {
+                    RecordHistoryCard(nodes = timelineNodes)
+                }
             }
         }
     }
@@ -810,6 +874,180 @@ fun AnimalDetailScreen(
             onDismiss = { viewerPages = null },
             onShowMessage = onShowMessage
         )
+    }
+}
+
+@Composable
+private fun RecordHistoryCard(nodes: List<RecordTimelineNode>) {
+    val strings = LocalAppStrings.current
+    var showAllPrevious by remember { mutableStateOf(false) }
+
+    val latestNode = nodes.firstOrNull { it.kind == RecordTimelineKind.LATEST_UPDATE }
+    val previousNodes = nodes.filter { it.kind == RecordTimelineKind.PREVIOUS_UPDATE }
+    val createdNode = nodes.firstOrNull { it.kind == RecordTimelineKind.CREATED }
+
+    val visiblePrevious = if (showAllPrevious || previousNodes.size <= 3) {
+        previousNodes
+    } else {
+        previousNodes.take(3)
+    }
+
+    val displayList = buildList {
+        latestNode?.let { add(it) }
+        addAll(visiblePrevious)
+        createdNode?.let { add(it) }
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(20.dp),
+        tonalElevation = 1.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("detail_history_card")
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(16.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.History,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = strings.recordHistoryTitle,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        text = nodes.size.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                displayList.forEachIndexed { index, node ->
+                    val isLast = index == displayList.lastIndex
+                    val title = when (node.kind) {
+                        RecordTimelineKind.LATEST_UPDATE -> strings.historyLatestUpdate
+                        RecordTimelineKind.PREVIOUS_UPDATE -> strings.historyPreviousUpdate
+                        RecordTimelineKind.CREATED -> strings.historyCreated
+                    }
+                    val dotColor = when (node.kind) {
+                        RecordTimelineKind.LATEST_UPDATE -> MaterialTheme.colorScheme.primary
+                        RecordTimelineKind.PREVIOUS_UPDATE -> MaterialTheme.colorScheme.outline
+                        RecordTimelineKind.CREATED -> MaterialTheme.colorScheme.secondary
+                    }
+                    val formattedDate = formatRecordDateTime(
+                        timestamp = node.timestamp,
+                        language = strings.language,
+                        fallback = strings.historyDatePending
+                    )
+                    val rowTag = when (node.kind) {
+                        RecordTimelineKind.LATEST_UPDATE -> "detail_history_latest"
+                        RecordTimelineKind.CREATED -> "detail_history_created"
+                        RecordTimelineKind.PREVIOUS_UPDATE -> "detail_history_entry_$index"
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(rowTag)
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(top = 4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(if (node.kind == RecordTimelineKind.LATEST_UPDATE) 12.dp else 10.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor)
+                            )
+                            if (!isLast) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 4.dp)
+                                        .width(2.dp)
+                                        .height(26.dp)
+                                        .background(MaterialTheme.colorScheme.outlineVariant)
+                                )
+                            }
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (node.kind == RecordTimelineKind.LATEST_UPDATE) {
+                                        FontWeight.Bold
+                                    } else {
+                                        FontWeight.SemiBold
+                                    },
+                                    color = if (node.kind == RecordTimelineKind.LATEST_UPDATE) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                                Text(
+                                    text = formattedDate,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (node.actorName.isNotBlank()) {
+                                Text(
+                                    text = node.actorName,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (previousNodes.size > 3) {
+                TextButton(
+                    onClick = { showAllPrevious = !showAllPrevious },
+                    modifier = Modifier.testTag("detail_history_expand_btn")
+                ) {
+                    Text(
+                        text = if (showAllPrevious) {
+                            strings.historyShowLess
+                        } else {
+                            "${strings.historyShowAllPrefix} ${previousNodes.size} ${strings.historyUpdatesSuffix}"
+                        }
+                    )
+                }
+            }
+        }
     }
 }
 

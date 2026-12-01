@@ -58,42 +58,79 @@ service cloud.firestore {
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidTags(data) {
+      let hasTags = 'tags' in data && data.tags != null;
+      return !hasTags || (
+        data.tags is list &&
+        data.tags.size() <= 15 &&
+        (data.tags.size() == 0 || (
+          data.tags[0] is string && data.tags[0].size() >= 1 && data.tags[0].size() <= 32 &&
+          (data.tags.size() == 1 || (
+            data.tags[data.tags.size() - 1] is string &&
+            data.tags[data.tags.size() - 1].size() >= 1 &&
+            data.tags[data.tags.size() - 1].size() <= 32
+          ))
+        ))
+      );
+    }
+
+    function isValidHistoryEntry(entry) {
+      let e = entry;
+      return e is map &&
+        e.size() == 4 &&
+        e.keys().hasOnly(['timestamp', 'updatedByUid', 'updatedByName', 'action']) &&
+        e.timestamp is timestamp &&
+        e.updatedByUid is string && e.updatedByUid.size() >= 1 && e.updatedByUid.size() <= 128 &&
+        e.updatedByName is string && e.updatedByName.size() >= 1 && e.updatedByName.size() <= 80 &&
+        e.action in ['CREATED', 'UPDATED', 'STATUS_CHANGED'];
+    }
+
+    function isValidUpdateHistory(data) {
+      return !('updateHistory' in data) || data.updateHistory == null || (
+        data.updateHistory is list &&
+        data.updateHistory.size() <= 50 &&
+        (data.updateHistory.size() == 0 || isValidHistoryEntry(data.updateHistory[data.updateHistory.size() - 1]))
+      );
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
     function isValidAnimal(data) {
-      return data.registryScope == 'public_rescue' &&
-        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
-        data.species in ['DOG', 'CAT'] &&
-        data.status in ['PLACED', 'IN_SHELTER', 'IN_FOSTER', 'ON_STREET'] &&
-        (!('shelterName' in data) || data.shelterName == null ||
-          (data.shelterName is string && data.shelterName.size() <= 150)) &&
-        data.age is string && data.age.size() <= 40 &&
-        data.sex in ['MALE', 'FEMALE', 'UNKNOWN'] &&
-        data.tagNumber is string && data.tagNumber.size() <= 60 &&
-        data.healthNotes is string && data.healthNotes.size() <= 2000 &&
-        data.vaccinations is list && data.vaccinations.size() <= 30 &&
-          (data.vaccinations.size() == 0 || data.vaccinations[0] is string) &&
-        data.urgentAdoption is bool &&
-        data.urgentReason is string && data.urgentReason.size() <= 300 &&
-        data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
-        data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
-        data.locationLabel is string && data.locationLabel.size() <= 200 &&
-        (!('medicalCardName' in data) || data.medicalCardName == null ||
-          (data.medicalCardName is string && data.medicalCardName.size() <= 150)) &&
-        (!('medicalCardMimeType' in data) || data.medicalCardMimeType == null ||
-          (data.medicalCardMimeType is string && data.medicalCardMimeType.size() <= 80)) &&
-        (!('medicalCardSummary' in data) || data.medicalCardSummary == null ||
-          (data.medicalCardSummary is string && data.medicalCardSummary.size() <= 3000)) &&
-        (!('coverPhotoBase64' in data) || data.coverPhotoBase64 == null ||
-          (data.coverPhotoBase64 is string && data.coverPhotoBase64.size() <= 180000)) &&
-        data.photoCount is int && data.photoCount >= 0 && data.photoCount <= 20 &&
-        data.videoCount is int && data.videoCount >= 0 && data.videoCount <= 10 &&
-        (!('videoLink' in data) || data.videoLink == null ||
-          (data.videoLink is string && data.videoLink.size() <= 500)) &&
-        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
-        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80 &&
-        data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
-        data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 80 &&
-        data.createdAt is timestamp && data.createdAt <= request.time &&
-        data.updatedAt is timestamp && data.updatedAt <= request.time;
+      let d = data;
+      return d.registryScope == 'public_rescue' &&
+        d.name is string && d.name.size() >= 1 && d.name.size() <= 80 &&
+        d.species in ['DOG', 'CAT'] &&
+        d.status in ['PLACED', 'IN_SHELTER', 'IN_FOSTER', 'ON_STREET'] &&
+        isOptionalString(d, 'shelterName', 150) &&
+        d.age is string && d.age.size() <= 40 &&
+        d.sex in ['MALE', 'FEMALE', 'UNKNOWN'] &&
+        d.tagNumber is string && d.tagNumber.size() <= 60 &&
+        isValidTags(d) &&
+        d.healthNotes is string && d.healthNotes.size() <= 2000 &&
+        d.vaccinations is list && d.vaccinations.size() <= 30 &&
+          (d.vaccinations.size() == 0 || d.vaccinations[0] is string) &&
+        d.urgentAdoption is bool &&
+        d.urgentReason is string && d.urgentReason.size() <= 300 &&
+        d.latitude is number && d.latitude >= -90 && d.latitude <= 90 &&
+        d.longitude is number && d.longitude >= -180 && d.longitude <= 180 &&
+        d.locationLabel is string && d.locationLabel.size() <= 200 &&
+        isOptionalString(d, 'medicalCardName', 150) &&
+        isOptionalString(d, 'medicalCardMimeType', 80) &&
+        isOptionalString(d, 'medicalCardSummary', 3000) &&
+        isOptionalString(d, 'coverPhotoBase64', 180000) &&
+        d.photoCount is int && d.photoCount >= 0 && d.photoCount <= 20 &&
+        d.videoCount is int && d.videoCount >= 0 && d.videoCount <= 10 &&
+        isOptionalString(d, 'videoLink', 500) &&
+        d.createdByUid is string && d.createdByUid.size() >= 1 && d.createdByUid.size() <= 128 &&
+        d.createdByName is string && d.createdByName.size() >= 1 && d.createdByName.size() <= 80 &&
+        d.updatedByUid is string && d.updatedByUid.size() >= 1 && d.updatedByUid.size() <= 128 &&
+        d.updatedByName is string && d.updatedByName.size() >= 1 && d.updatedByName.size() <= 80 &&
+        d.createdAt is timestamp && d.createdAt <= request.time &&
+        d.updatedAt is timestamp && d.updatedAt <= request.time &&
+        isValidUpdateHistory(d);
     }
 
     function isValidMedia(data) {
@@ -164,6 +201,34 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(userId);
     }
 
+    function hasOnlyAnimalKeys(data) {
+      return data.keys().toSet().hasOnly([
+        'registryScope', 'name', 'species', 'status', 'shelterName', 'age', 'sex', 'tagNumber', 'tags',
+        'healthNotes', 'vaccinations', 'urgentAdoption', 'urgentReason',
+        'latitude', 'longitude', 'locationLabel', 'medicalCardName',
+        'medicalCardMimeType', 'medicalCardSummary', 'coverPhotoBase64',
+        'photoCount', 'videoCount', 'videoLink',
+        'createdByUid', 'createdByName', 'updatedByUid', 'updatedByName',
+        'createdAt', 'updatedAt', 'updateHistory'
+      ].toSet());
+    }
+
+    function canUpdateAnimal(animalId) {
+      let inc = request.resource.data;
+      let cur = resource.data;
+      return isSignedIn() &&
+        isValidId(animalId) &&
+        canWriteAnimals() &&
+        (cur.status != 'PLACED' || isAdmin()) &&
+        inc.registryScope == cur.registryScope &&
+        inc.createdByUid == cur.createdByUid &&
+        inc.createdByName == cur.createdByName &&
+        inc.createdAt == cur.createdAt &&
+        inc.updatedByUid == request.auth.uid &&
+        hasOnlyAnimalKeys(inc) &&
+        isValidAnimal(inc);
+    }
+
     // --- COLLECTION: ANIMALS ---
     match /animals/{animalId} {
       allow get: if isSignedIn() && isValidId(animalId) && existing().registryScope == 'public_rescue';
@@ -171,60 +236,20 @@ service cloud.firestore {
 
       allow create: if isSignedIn() &&
         isValidId(animalId) &&
-        isValidAnimal(incoming()) &&
-        incoming().createdByUid == request.auth.uid &&
-        incoming().updatedByUid == request.auth.uid &&
-        incoming().keys().hasAll([
+        canWriteAnimals() &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.updatedByUid == request.auth.uid &&
+        request.resource.data.keys().toSet().hasAll([
           'registryScope', 'name', 'species', 'status', 'age', 'sex', 'tagNumber',
           'healthNotes', 'vaccinations', 'urgentAdoption', 'urgentReason',
           'latitude', 'longitude', 'locationLabel', 'photoCount', 'videoCount',
           'createdByUid', 'createdByName', 'updatedByUid', 'updatedByName',
           'createdAt', 'updatedAt'
-        ]) &&
-        incoming().keys().hasOnly([
-          'registryScope', 'name', 'species', 'status', 'shelterName', 'age', 'sex', 'tagNumber',
-          'healthNotes', 'vaccinations', 'urgentAdoption', 'urgentReason',
-          'latitude', 'longitude', 'locationLabel', 'medicalCardName',
-          'medicalCardMimeType', 'medicalCardSummary', 'coverPhotoBase64',
-          'photoCount', 'videoCount', 'videoLink',
-          'createdByUid', 'createdByName', 'updatedByUid', 'updatedByName',
-          'createdAt', 'updatedAt'
-        ]) &&
-        canWriteAnimals();
+        ].toSet()) &&
+        hasOnlyAnimalKeys(request.resource.data) &&
+        isValidAnimal(request.resource.data);
 
-      allow update: if isSignedIn() &&
-        isValidId(animalId) &&
-        isValidAnimal(incoming()) &&
-        incoming().registryScope == existing().registryScope &&
-        incoming().createdByUid == existing().createdByUid &&
-        incoming().createdByName == existing().createdByName &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedByUid == request.auth.uid &&
-        canWriteAnimals() &&
-        (
-          // Action 1: Admin override (can modify any mutable field including terminal PLACED records)
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'species', 'status', 'shelterName', 'age', 'sex', 'tagNumber',
-            'healthNotes', 'vaccinations', 'urgentAdoption', 'urgentReason',
-            'latitude', 'longitude', 'locationLabel', 'medicalCardName',
-            'medicalCardMimeType', 'medicalCardSummary', 'coverPhotoBase64',
-            'photoCount', 'videoCount', 'videoLink',
-            'updatedByUid', 'updatedByName', 'updatedAt'
-          ])) ||
-          // Action 2: Volunteer full edit on non-PLACED records
-          (existing().status != 'PLACED' && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'species', 'status', 'shelterName', 'age', 'sex', 'tagNumber',
-            'healthNotes', 'vaccinations', 'urgentAdoption', 'urgentReason',
-            'latitude', 'longitude', 'locationLabel', 'medicalCardName',
-            'medicalCardMimeType', 'medicalCardSummary', 'coverPhotoBase64',
-            'photoCount', 'videoCount', 'videoLink',
-            'updatedByUid', 'updatedByName', 'updatedAt'
-          ])) ||
-          // Action 3: Quick status transition on non-PLACED records
-          (existing().status != 'PLACED' && incoming().diff(existing()).affectedKeys().hasOnly([
-            'status', 'shelterName', 'updatedByUid', 'updatedByName', 'updatedAt'
-          ]))
-        );
+      allow update: if canUpdateAnimal(animalId);
 
       allow delete: if isSignedIn() &&
         isValidId(animalId) &&

@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,8 +32,10 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
@@ -39,6 +43,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -73,17 +78,21 @@ import com.example.model.AnimalRecord
 import com.example.model.AnimalSpecies
 import com.example.model.AnimalStatus
 import com.example.model.UserRole
+import com.example.ui.components.AnimalTagBadge
 import com.example.ui.components.Base64PhotoBox
 import com.example.ui.components.ShelterNameDialog
 import com.example.ui.components.StatusDropdownPill
 import com.example.ui.components.accentColor
+import com.example.ui.components.formatRecordShortDate
 import com.example.ui.components.shareUrgentAnimalIntent
 import com.example.ui.theme.StatusShelterYellow
 import com.example.ui.theme.StatusStreetBg
 import com.example.ui.theme.StatusStreetRed
 import com.example.viewmodel.AnimalFilters
+import com.example.viewmodel.SearchScope
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AnimalsListScreen(
     animals: List<AnimalRecord>,
@@ -101,7 +110,11 @@ fun AnimalsListScreen(
     onExportCsv: () -> Unit,
     onExportPdf: () -> Unit,
     onUpdateAnimalStatusWithShelter: ((AnimalRecord, AnimalStatus, String?) -> Unit)? = null,
-    onShareAnimal: ((AnimalRecord, AppStrings) -> Boolean)? = null
+    onShareAnimal: ((AnimalRecord, AppStrings) -> Boolean)? = null,
+    availableTags: List<String> = emptyList(),
+    onSearchScopeChange: (SearchScope) -> Unit = {},
+    onSelectedTagChange: (String?) -> Unit = {},
+    onClearFilters: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -193,6 +206,75 @@ fun AnimalsListScreen(
                 }
             }
 
+            // Search Scope chips (All / Tag / Name / Location)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+            ) {
+                SearchScope.entries.forEach { scopeOption ->
+                    FilterChip(
+                        selected = filters.searchScope == scopeOption,
+                        onClick = { onSearchScopeChange(scopeOption) },
+                        label = {
+                            Text(
+                                text = scopeOption.label(strings),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        modifier = Modifier.testTag("list_search_scope_${scopeOption.name.lowercase()}")
+                    )
+                }
+            }
+
+            // Popular / active custom tag filter chips
+            val displayTags = remember(availableTags, filters.selectedTag) {
+                val active = filters.selectedTag?.trim()?.trimStart('#')?.takeIf { it.isNotEmpty() }
+                if (active != null && availableTags.none { it.equals(active, ignoreCase = true) }) {
+                    listOf(active) + availableTags
+                } else {
+                    availableTags
+                }
+            }
+            if (displayTags.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp)
+                ) {
+                    displayTags.take(12).forEach { tag ->
+                        val isSelected = filters.selectedTag.equals(tag, ignoreCase = true)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { onSelectedTagChange(tag) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Tag,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            },
+                            label = { Text(tag, style = MaterialTheme.typography.labelMedium) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier.testTag("list_filter_tag_${tag.lowercase()}")
+                        )
+                    }
+                }
+            }
+
             // Status filter chips
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -266,6 +348,7 @@ fun AnimalsListScreen(
             }
 
             if (animals.isEmpty()) {
+                val isFilteredEmpty = totalAnimalsCount > 0 && filters.hasActiveFilters()
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -273,31 +356,51 @@ fun AnimalsListScreen(
                         .fillMaxSize()
                         .padding(32.dp)
                 ) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(R.drawable.img_empty_animals_1796036960946)
-                            .crossfade(true)
-                            .build(),
-                        contentDescription = strings.noAnimalsTitle,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(width = 220.dp, height = 165.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                    )
-                    Spacer(Modifier.height(16.dp))
+                    if (!isFilteredEmpty) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(R.drawable.img_empty_animals_1796036960946)
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = strings.noAnimalsTitle,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(width = 220.dp, height = 165.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        )
+                        Spacer(Modifier.height(16.dp))
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
                     Text(
-                        text = strings.noAnimalsTitle,
+                        text = if (isFilteredEmpty) strings.noSearchResultsTitle else strings.noAnimalsTitle,
                         style = MaterialTheme.typography.titleLarge,
                         textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = strings.noAnimalsSubtitle,
+                        text = if (isFilteredEmpty) strings.noSearchResultsSubtitle else strings.noAnimalsSubtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
+                    if (isFilteredEmpty) {
+                        Spacer(Modifier.height(16.dp))
+                        FilledTonalButton(
+                            onClick = onClearFilters,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.testTag("list_clear_filters_btn")
+                        ) {
+                            Text(strings.clearFilters)
+                        }
+                    }
                 }
             } else {
                 LazyColumn(
@@ -360,6 +463,7 @@ fun AnimalsListScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AnimalDirectoryCard(
     animal: AnimalRecord,
@@ -519,6 +623,22 @@ private fun AnimalDirectoryCard(
                 }
             }
 
+            if (animal.tags.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.testTag("animal_card_tags_${animal.id}")
+                ) {
+                    animal.tags.take(3).forEach { tag ->
+                        AnimalTagBadge(tag = tag)
+                    }
+                    if (animal.tags.size > 3) {
+                        AnimalTagBadge(tag = "+${animal.tags.size - 3}", emphasized = true)
+                    }
+                }
+            }
+
             Spacer(Modifier.height(10.dp))
 
             // Bottom row: Status Dropdown + Media/Medical badges
@@ -572,6 +692,35 @@ private fun AnimalDirectoryCard(
                             modifier = Modifier.size(15.dp)
                         )
                     }
+                }
+            }
+
+            // Subtle date footer showing latest update or creation date
+            val isUpdated = animal.updateHistory.isNotEmpty() ||
+                (animal.updatedAt != null && animal.createdAt != null &&
+                    animal.updatedAt.seconds != animal.createdAt.seconds)
+            val dateLabel = formatRecordShortDate(
+                timestamp = if (isUpdated) animal.updatedAt else (animal.createdAt ?: animal.updatedAt),
+                language = strings.language
+            )
+            if (dateLabel != null) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.testTag("animal_card_date_${animal.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Schedule,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = "${if (isUpdated) strings.cardDateUpdatedPrefix else strings.cardDateAddedPrefix}: $dateLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

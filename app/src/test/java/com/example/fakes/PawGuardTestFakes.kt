@@ -23,6 +23,9 @@ import com.example.model.PendingMediaDraft
 import com.example.model.UserProfile
 import com.example.model.UserRole
 import com.example.model.WriteOutcome
+import com.example.model.buildNextUpdateHistory
+import com.example.model.sanitizeAnimalTags
+import com.google.firebase.Timestamp
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +34,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 class FakeConnectivitySource(initialOnline: Boolean = true) : ConnectivitySource {
     private val _isOnline = MutableStateFlow(initialOnline)
@@ -173,6 +177,8 @@ class FakePawGuardRepository(
 ) : PawGuardRepositoryContract {
 
     private val idCounter = AtomicInteger(1)
+    private val logicalClockSeconds = AtomicLong(1_760_000_000L)
+    var nowProvider: () -> Timestamp = { Timestamp(logicalClockSeconds.addAndGet(60L), 0) }
     private val _profiles = MutableStateFlow<Map<String, UserProfile>>(
         initialUsers.associateBy { it.uid }
     )
@@ -293,16 +299,21 @@ class FakePawGuardRepository(
         } else {
             ""
         }
+        val nowTs = nowProvider()
         val stored = animal.copy(
             id = docId,
             name = cleanName,
             shelterName = normalizedShelter,
+            tags = sanitizeAnimalTags(animal.tags),
             photoCount = photoCount.toLong(),
             videoCount = videoCount.toLong(),
             createdByUid = actorUid,
             createdByName = actorName,
             updatedByUid = actorUid,
-            updatedByName = actorName
+            updatedByName = actorName,
+            createdAt = animal.createdAt ?: nowTs,
+            updatedAt = animal.updatedAt ?: nowTs,
+            updateHistory = emptyList()
         )
         val outcome = if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE
         if (!isOnline) queuedMutationIds.add(docId)
@@ -355,15 +366,26 @@ class FakePawGuardRepository(
         } else {
             ""
         }
+        val nowTs = nowProvider()
+        val nextHistory = buildNextUpdateHistory(
+            existing = existing,
+            fallbackActorUid = actorUid,
+            fallbackActorName = actorName,
+            nowFallback = nowTs
+        )
         val stored = animal.copy(
             name = animal.name.trim(),
             shelterName = normalizedShelter,
+            tags = sanitizeAnimalTags(animal.tags),
             photoCount = totalPhotoCount.toLong(),
             videoCount = totalVideoCount.toLong(),
             createdByUid = existing.createdByUid,
             createdByName = existing.createdByName,
             updatedByUid = actorUid,
-            updatedByName = actorName
+            updatedByName = actorName,
+            createdAt = existing.createdAt ?: nowTs,
+            updatedAt = nowTs,
+            updateHistory = nextHistory
         )
         val outcome = if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE
         if (!isOnline) queuedMutationIds.add(animal.id)
@@ -412,13 +434,23 @@ class FakePawGuardRepository(
         }
         val outcome = if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE
         if (!isOnline) queuedMutationIds.add(animal.id)
+        val nowTs = nowProvider()
         val updatedList = currentAnimals().map {
             if (it.id == animal.id) {
+                val nextHistory = buildNextUpdateHistory(
+                    existing = it,
+                    fallbackActorUid = actorUid,
+                    fallbackActorName = actorName,
+                    nowFallback = nowTs
+                )
                 it.copy(
                     status = newStatus.name,
                     shelterName = resolvedShelter,
                     updatedByUid = actorUid,
-                    updatedByName = actorName
+                    updatedByName = actorName,
+                    createdAt = it.createdAt ?: nowTs,
+                    updatedAt = nowTs,
+                    updateHistory = nextHistory
                 )
             } else {
                 it

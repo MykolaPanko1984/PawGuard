@@ -17,7 +17,9 @@ import com.example.data.NotificationHelper
 import com.example.data.PawGuardRepositoryContract
 import com.example.data.ReportExportContract
 import com.example.localization.AppLanguage
+import com.example.localization.AppStrings
 import com.example.localization.stringsFor
+import java.util.Locale
 import com.example.model.ActivityAction
 import com.example.model.ActivityLog
 import com.example.model.AnimalMedia
@@ -63,12 +65,32 @@ sealed interface PawGuardSubScreen {
     data class Editor(val animalId: String?, val lat: Double, val lon: Double) : PawGuardSubScreen
 }
 
+enum class SearchScope {
+    ALL,
+    TAG,
+    NAME,
+    LOCATION;
+
+    fun label(s: AppStrings): String = when (this) {
+        ALL -> s.searchScopeAll
+        TAG -> s.searchScopeTag
+        NAME -> s.searchScopeName
+        LOCATION -> s.searchScopeLocation
+    }
+}
+
 data class AnimalFilters(
     val status: AnimalStatus? = null,
     val species: AnimalSpecies? = null,
     val urgentOnly: Boolean = false,
-    val searchQuery: String = ""
-)
+    val searchQuery: String = "",
+    val searchScope: SearchScope = SearchScope.ALL,
+    val selectedTag: String? = null
+) {
+    fun hasActiveFilters(): Boolean =
+        status != null || species != null || urgentOnly ||
+            searchQuery.isNotBlank() || !selectedTag.isNullOrBlank()
+}
 
 sealed interface AiParseState {
     data object Idle : AiParseState
@@ -224,6 +246,13 @@ class PawGuardViewModel(
         val all = (state as? UiState.Success)?.data ?: emptyList()
         filterAnimals(all, filter)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val availableTags: StateFlow<List<String>> = animalsState
+        .map { state ->
+            val all = (state as? UiState.Success)?.data ?: emptyList()
+            collectPopularTags(all)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
     val selectedAnimalMedia: StateFlow<List<AnimalMedia>> = _selectedAnimalId
         .flatMapLatest { id ->
@@ -484,6 +513,32 @@ class PawGuardViewModel(
         _filters.value = _filters.value.copy(searchQuery = query)
     }
 
+    fun setSearchScope(scope: SearchScope) {
+        _filters.value = _filters.value.copy(searchScope = scope)
+    }
+
+    fun setSelectedTag(tag: String?) {
+        val clean = tag?.trim()?.trimStart('#')?.takeIf { it.isNotEmpty() }
+        val current = _filters.value.selectedTag
+        val next = if (clean != null && clean.equals(current, ignoreCase = true)) null else clean
+        _filters.value = _filters.value.copy(selectedTag = next)
+    }
+
+    fun clearAllFilters() {
+        _filters.value = AnimalFilters()
+    }
+
+    fun openAnimalsFilteredByTag(tag: String) {
+        val clean = tag.trim().trimStart('#').takeIf { it.isNotEmpty() } ?: return
+        _filters.value = _filters.value.copy(
+            searchQuery = "",
+            searchScope = SearchScope.ALL,
+            selectedTag = clean
+        )
+        closeSubScreen()
+        selectTab(PawGuardTab.ANIMALS)
+    }
+
     fun setLanguage(lang: AppLanguage) {
         viewModelScope.launch {
             languagePreferences.setLanguage(lang)
@@ -631,7 +686,16 @@ class PawGuardViewModel(
                     val addedPhotos = cappedDrafts.count { it.mediaType == MediaType.PHOTO }
                     val addedVideos = cappedDrafts.count { it.mediaType == MediaType.VIDEO }
                     val res = repository.updateAnimal(
-                        animal = updatedRecord.copy(id = existingAnimal.id),
+                        animal = updatedRecord.copy(
+                            id = existingAnimal.id,
+                            createdByUid = existingAnimal.createdByUid,
+                            createdByName = existingAnimal.createdByName,
+                            updatedByUid = existingAnimal.updatedByUid,
+                            updatedByName = existingAnimal.updatedByName,
+                            createdAt = existingAnimal.createdAt,
+                            updatedAt = existingAnimal.updatedAt,
+                            updateHistory = existingAnimal.updateHistory
+                        ),
                         newMediaDrafts = cappedDrafts,
                         totalPhotoCount = existingPhotoCount + addedPhotos,
                         totalVideoCount = existingVideoCount + addedVideos,
@@ -855,20 +919,71 @@ class PawGuardViewModel(
     companion object {
         private const val TAG = "PawGuardVM"
 
-        internal fun filterAnimals(allAnimals: List<AnimalRecord>, filter: AnimalFilters): List<AnimalRecord> =
-            allAnimals.filter { animal ->
+        internal fun collectPopularTags(allAnimals: List<AnimalRecord>, limit: Int = 20): List<String> {
+            val counts = linkedMapOf<String, Int>()
+            val displayByKey = linkedMapOf<String, String>()
+            for (animal in allAnimals) {
+                for (raw in animal.tags) {
+                    val clean = raw.trim().trimStart('#')
+                    if (clean.isEmpty()) continue
+                    val key = clean.lowercase()
+                    counts[key] = (counts[key] ?: 0) + 1
+                    displayByKey.putIfAbsent(key, clean)
+                }
+            }
+            return counts.entries
+                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                .take(limit)
+                .mapNotNull { displayByKey[it.key] }
+        }
+
+        internal fun filterAnimals(allAnimals: List<AnimalRecord>, filter: AnimalFilters): List<AnimalRecord> {
+            val selectedTagClean = filter.selectedTag?.trim()?.trimStart('#')?.lowercase().orEmpty()
+            val tokens = filter.searchQuery
+                .trim()
+                .split(Regex("\\s+"))
+                .filter { it.isNotEmpty() }
+
+            return allAnimals.filter { animal ->
                 val matchesStatus = filter.status == null || animal.resolvedStatus() == filter.status
                 val matchesSpecies = filter.species == null || animal.resolvedSpecies() == filter.species
                 val matchesUrgent = !filter.urgentOnly || animal.urgentAdoption
-                val q = filter.searchQuery.trim().lowercase()
-                val matchesQuery = q.isEmpty() ||
-                    animal.name.lowercase().contains(q) ||
-                    animal.tagNumber.lowercase().contains(q) ||
-                    animal.locationLabel.lowercase().contains(q) ||
-                    animal.shelterName.lowercase().contains(q) ||
-                    animal.healthNotes.lowercase().contains(q)
-                matchesStatus && matchesSpecies && matchesUrgent && matchesQuery
+                val matchesSelectedTag = selectedTagClean.isEmpty() ||
+                    animal.tags.any { it.trim().trimStart('#').equals(selectedTagClean, ignoreCase = true) }
+
+                val matchesQuery = tokens.isEmpty() || tokens.all { rawToken ->
+                    val token = rawToken.lowercase()
+                    val tagToken = token.trimStart('#')
+                    val matchesName = animal.name.lowercase().contains(token)
+                    val matchesTag = if (tagToken.isEmpty() && token.startsWith("#")) {
+                        animal.tags.isNotEmpty() || animal.tagNumber.isNotBlank()
+                    } else {
+                        tagToken.isNotEmpty() && (
+                            animal.tags.any { it.lowercase().contains(tagToken) } ||
+                                animal.tagNumber.lowercase().contains(tagToken)
+                            )
+                    }
+                    val formattedCoords = String.format(
+                        Locale.US,
+                        "%.4f, %.4f",
+                        animal.safeLatitude(),
+                        animal.safeLongitude()
+                    )
+                    val matchesLocation = animal.locationLabel.lowercase().contains(token) ||
+                        animal.shelterName.lowercase().contains(token) ||
+                        formattedCoords.contains(token)
+                    val matchesNotes = animal.healthNotes.lowercase().contains(token)
+
+                    when (filter.searchScope) {
+                        SearchScope.NAME -> matchesName
+                        SearchScope.TAG -> matchesTag
+                        SearchScope.LOCATION -> matchesLocation
+                        SearchScope.ALL -> matchesName || matchesTag || matchesLocation || matchesNotes
+                    }
+                }
+                matchesStatus && matchesSpecies && matchesUrgent && matchesSelectedTag && matchesQuery
             }
+        }
 
         internal fun canEditAnimal(role: UserRole, currentUserId: String, animal: AnimalRecord): Boolean =
             role == UserRole.ADMIN || (

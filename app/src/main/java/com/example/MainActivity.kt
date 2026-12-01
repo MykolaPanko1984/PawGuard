@@ -262,6 +262,7 @@ internal fun PawGuardAuthenticatedShell(
 
     val animalsState by viewModel.animalsState.collectAsStateWithLifecycle()
     val filteredAnimals by viewModel.filteredAnimals.collectAsStateWithLifecycle()
+    val availableTags by viewModel.availableTags.collectAsStateWithLifecycle()
     val filters by viewModel.filters.collectAsStateWithLifecycle()
     val selectedMedia by viewModel.selectedAnimalMedia.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
@@ -327,7 +328,8 @@ internal fun PawGuardAuthenticatedShell(
                     onStatusWithShelterChange = { newStatus, shelter ->
                         viewModel.updateStatus(target, newStatus, shelter)
                     },
-                    onShareAnimal = onShareAnimal
+                    onShareAnimal = onShareAnimal,
+                    onTagClick = { tag -> viewModel.openAnimalsFilteredByTag(tag) }
                 )
                 return
             } else if (animalsState is UiState.Success) {
@@ -605,7 +607,13 @@ internal fun PawGuardAuthenticatedShell(
                                         viewModel.updateStatus(animal, st, shelter)
                                     },
                                     onShareAnimal = onShareAnimal,
-                                    locationFetcher = locationFetcher
+                                    locationFetcher = locationFetcher,
+                                    totalAnimalsCount = allAnimals.size,
+                                    availableTags = availableTags,
+                                    onSearchChange = { viewModel.setSearchQuery(it) },
+                                    onSearchScopeChange = { viewModel.setSearchScope(it) },
+                                    onSelectedTagChange = { viewModel.setSelectedTag(it) },
+                                    onClearFilters = { viewModel.clearAllFilters() }
                                 )
                                 PawGuardTab.ANIMALS -> AnimalsListScreen(
                                     animals = filteredAnimals,
@@ -627,7 +635,11 @@ internal fun PawGuardAuthenticatedShell(
                                     onUpdateAnimalStatusWithShelter = { animal, st, shelter ->
                                         viewModel.updateStatus(animal, st, shelter)
                                     },
-                                    onShareAnimal = onShareAnimal
+                                    onShareAnimal = onShareAnimal,
+                                    availableTags = availableTags,
+                                    onSearchScopeChange = { viewModel.setSearchScope(it) },
+                                    onSelectedTagChange = { viewModel.setSelectedTag(it) },
+                                    onClearFilters = { viewModel.clearAllFilters() }
                                 )
                                 PawGuardTab.ADMIN -> AdminDashboardScreen(
                                     animals = allAnimals,

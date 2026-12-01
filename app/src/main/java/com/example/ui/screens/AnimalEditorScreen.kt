@@ -31,6 +31,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddPhotoAlternate
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material3.Button
@@ -79,6 +82,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -90,10 +94,14 @@ import com.example.model.AnimalSex
 import com.example.model.AnimalSpecies
 import com.example.model.AnimalStatus
 import com.example.model.FullScreenMediaPage
+import com.example.model.MAX_ANIMAL_TAGS
 import com.example.model.MAX_PET_PHOTOS
 import com.example.model.MediaType
 import com.example.model.PendingMediaDraft
 import com.example.model.UserRole
+import com.example.model.normalizeSingleTag
+import com.example.model.parseTagInputBatch
+import com.example.model.sanitizeAnimalTags
 import com.example.ui.components.Base64PhotoBox
 import com.example.ui.components.FullScreenMediaViewer
 import com.example.ui.components.InteractiveRescueMap
@@ -151,6 +159,18 @@ fun AnimalEditorScreen(
     var age by rememberSaveable { mutableStateOf(existingAnimal?.age ?: "") }
     var sexName by rememberSaveable { mutableStateOf((existingAnimal?.resolvedSex() ?: AnimalSex.UNKNOWN).name) }
     var tagNumber by rememberSaveable { mutableStateOf(existingAnimal?.tagNumber ?: "") }
+    val customTags = rememberSaveable(
+        saver = listSaver(
+            save = { it.toList() },
+            restore = { restored -> mutableStateListOf<String>().apply { addAll(restored) } }
+        )
+    ) {
+        mutableStateListOf<String>().apply {
+            addAll(sanitizeAnimalTags(existingAnimal?.tags ?: emptyList()))
+        }
+    }
+    var newTagInput by rememberSaveable { mutableStateOf("") }
+    var tagInputError by remember { mutableStateOf<String?>(null) }
     var healthNotes by rememberSaveable { mutableStateOf(existingAnimal?.healthNotes ?: "") }
     val vaccinations = rememberSaveable(
         saver = listSaver(
@@ -858,6 +878,178 @@ fun AnimalEditorScreen(
                     )
                 }
 
+                // Multi-value custom tags section
+                val commitTagInput: (String) -> Unit = { raw ->
+                    val parsed = parseTagInputBatch(raw)
+                    var hadDuplicate = false
+                    var hitLimit = false
+                    var addedAny = false
+                    for (candidate in parsed) {
+                        val exists = customTags.any { it.equals(candidate, ignoreCase = true) }
+                        if (exists) {
+                            hadDuplicate = true
+                        } else if (customTags.size >= MAX_ANIMAL_TAGS) {
+                            hitLimit = true
+                            break
+                        } else {
+                            customTags.add(candidate)
+                            addedAny = true
+                        }
+                    }
+                    tagInputError = when {
+                        hitLimit -> strings.tagLimitError
+                        hadDuplicate && !addedAny -> strings.tagDuplicateError
+                        else -> null
+                    }
+                    if (addedAny || parsed.isEmpty()) {
+                        newTagInput = ""
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Tag,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = strings.fieldCustomTags,
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                        }
+                        Text(
+                            text = "${customTags.size}/$MAX_ANIMAL_TAGS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("editor_tags_counter")
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedTextField(
+                            value = newTagInput,
+                            onValueChange = { updated ->
+                                tagInputError = null
+                                if (updated.contains(",") || updated.contains("\n")) {
+                                    commitTagInput(updated)
+                                } else {
+                                    newTagInput = updated
+                                }
+                            },
+                            placeholder = {
+                                Text(
+                                    text = strings.customTagPlaceholder,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            isError = tagInputError != null,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { commitTagInput(newTagInput) }),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("editor_custom_tag_input")
+                        )
+                        Button(
+                            onClick = { commitTagInput(newTagInput) },
+                            enabled = newTagInput.isNotBlank() && customTags.size < MAX_ANIMAL_TAGS,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("editor_add_tag_btn")
+                        ) {
+                            Text(strings.addBtn)
+                        }
+                    }
+
+                    tagInputError?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("editor_tag_error")
+                        )
+                    }
+
+                    // Quick-add preset suggestion chips
+                    Text(
+                        text = strings.tagSuggestionsLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        strings.presetTags.forEach { preset ->
+                            val cleanPreset = normalizeSingleTag(preset)
+                            val alreadySelected = customTags.any { it.equals(cleanPreset, ignoreCase = true) }
+                            FilterChip(
+                                selected = alreadySelected,
+                                onClick = {
+                                    tagInputError = null
+                                    if (alreadySelected) {
+                                        customTags.removeAll { it.equals(cleanPreset, ignoreCase = true) }
+                                    } else if (customTags.size >= MAX_ANIMAL_TAGS) {
+                                        tagInputError = strings.tagLimitError
+                                    } else {
+                                        customTags.add(cleanPreset)
+                                    }
+                                },
+                                label = {
+                                    Text(
+                                        text = if (alreadySelected) "#$cleanPreset" else "+ #$cleanPreset",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
+                                modifier = Modifier.testTag("editor_preset_tag_${cleanPreset.lowercase()}")
+                            )
+                        }
+                    }
+
+                    if (customTags.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.testTag("editor_selected_tags_list")
+                        ) {
+                            customTags.forEach { tag ->
+                                InputChip(
+                                    selected = true,
+                                    onClick = {
+                                        customTags.remove(tag)
+                                        tagInputError = null
+                                    },
+                                    label = { Text("#$tag") },
+                                    trailingIcon = {
+                                        Icon(
+                                            Icons.Default.Close,
+                                            contentDescription = strings.cancel,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("editor_tag_chip_${tag.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Urgent Adoption toggle
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1245,6 +1437,9 @@ fun AnimalEditorScreen(
                     val coverPhoto = remainingExistingPhotos.firstOrNull()?.dataBase64
                         ?: draftPhotos.firstOrNull()?.dataBase64
                         ?: if (removedExistingMediaIds.isEmpty()) existingAnimal?.coverPhotoBase64 else null
+                    val finalTags = sanitizeAnimalTags(
+                        customTags.toList() + parseTagInputBatch(newTagInput)
+                    )
                     val record = AnimalRecord(
                         id = existingAnimal?.id ?: "",
                         name = name.trim(),
@@ -1254,6 +1449,7 @@ fun AnimalEditorScreen(
                         age = age.trim(),
                         sex = sex.name,
                         tagNumber = tagNumber.trim(),
+                        tags = finalTags,
                         healthNotes = healthNotes.trim(),
                         vaccinations = vaccinations.toList(),
                         urgentAdoption = urgentAdoption,
@@ -1265,7 +1461,14 @@ fun AnimalEditorScreen(
                         medicalCardMimeType = medicalCardMimeType,
                         medicalCardSummary = medicalCardSummary,
                         coverPhotoBase64 = coverPhoto,
-                        videoLink = trimmedVideoLink.takeIf { it.isNotBlank() }
+                        videoLink = trimmedVideoLink.takeIf { it.isNotBlank() },
+                        createdByUid = existingAnimal?.createdByUid ?: "",
+                        createdByName = existingAnimal?.createdByName ?: "",
+                        updatedByUid = existingAnimal?.updatedByUid ?: "",
+                        updatedByName = existingAnimal?.updatedByName ?: "",
+                        createdAt = existingAnimal?.createdAt,
+                        updatedAt = existingAnimal?.updatedAt,
+                        updateHistory = existingAnimal?.updateHistory ?: emptyList()
                     )
                     val removedIds = removedExistingMediaIds.toList()
                     val removedPaths = existingMedia

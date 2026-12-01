@@ -16,6 +16,8 @@ import com.example.model.REGISTRY_SCOPE_PUBLIC
 import com.example.model.UserProfile
 import com.example.model.UserRole
 import com.example.model.WriteOutcome
+import com.example.model.buildNextUpdateHistory
+import com.example.model.sanitizeAnimalTags
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -320,6 +322,7 @@ class PawGuardRepository(
                 put("age", animal.age.trim().take(40))
                 put("sex", animal.resolvedSex().name)
                 put("tagNumber", animal.tagNumber.trim().take(60))
+                put("tags", sanitizeAnimalTags(animal.tags))
                 put("healthNotes", animal.healthNotes.trim().take(2000))
                 put("vaccinations", animal.vaccinations.map { it.trim().take(100) }.filter { it.isNotEmpty() }.take(30))
                 put("urgentAdoption", animal.urgentAdoption)
@@ -340,6 +343,7 @@ class PawGuardRepository(
                 put("updatedByName", actorName)
                 put("createdAt", FieldValue.serverTimestamp())
                 put("updatedAt", FieldValue.serverTimestamp())
+                put("updateHistory", emptyList<Map<String, Any>>())
             }
 
             val docRef = db.collection("animals").document(docId)
@@ -427,6 +431,7 @@ class PawGuardRepository(
                 put("age", animal.age.trim().take(40))
                 put("sex", animal.resolvedSex().name)
                 put("tagNumber", animal.tagNumber.trim().take(60))
+                put("tags", sanitizeAnimalTags(animal.tags))
                 put("healthNotes", animal.healthNotes.trim().take(2000))
                 put("vaccinations", animal.vaccinations.map { it.trim().take(100) }.filter { it.isNotEmpty() }.take(30))
                 put("urgentAdoption", animal.urgentAdoption)
@@ -444,6 +449,14 @@ class PawGuardRepository(
                 put("updatedByUid", uid)
                 put("updatedByName", actorName)
                 put("updatedAt", FieldValue.serverTimestamp())
+                put(
+                    "updateHistory",
+                    buildNextUpdateHistory(
+                        existing = animal,
+                        fallbackActorUid = uid,
+                        fallbackActorName = actorName
+                    ).map { it.toFirestoreMap() }
+                )
             }
 
             val docRef = db.collection("animals").document(animal.id)
@@ -537,7 +550,12 @@ class PawGuardRepository(
                     "shelterName" to resolvedShelter,
                     "updatedByUid" to uid,
                     "updatedByName" to actorName,
-                    "updatedAt" to FieldValue.serverTimestamp()
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                    "updateHistory" to buildNextUpdateHistory(
+                        existing = animal,
+                        fallbackActorUid = uid,
+                        fallbackActorName = actorName
+                    ).map { it.toFirestoreMap() }
                 )
             )
             val shelterSuffix = if (newStatus == AnimalStatus.IN_SHELTER && resolvedShelter.isNotEmpty()) {

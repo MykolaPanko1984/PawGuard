@@ -1132,5 +1132,229 @@ test("Media ownership & user data permissions: third-party volunteer blocked fro
   await assertFails(vol2Db.collection("users").doc(OTHER_UID).delete());
 });
 
+test("Custom tags & updateHistory: valid creates, full edits, quick status transitions, and strict bounds", async () => {
+  await seedRoles();
+  const volDb = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
+  const viewerDb = testEnv.authenticatedContext(VIEWER_UID).firestore();
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, {
+      email: "punkfranuk@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+
+  const tCreated = new Date(Date.now() - 10_000);
+  const tUpdate1 = new Date(Date.now() - 5_000);
+  const tUpdate2 = new Date(Date.now() - 2_000);
+
+  // Create animal with custom tags and empty updateHistory succeeds
+  await assertSucceeds(
+    volDb.collection("animals").doc("tagged_anm_1").set(
+      validAnimalPayload(VOLUNTEER_UID, {
+        tags: ["injured", "friendly", "kharkiv-center"],
+        updateHistory: [],
+        createdAt: tCreated,
+        updatedAt: tCreated,
+      })
+    )
+  );
+
+  // Volunteer full edit updates tags and appends prior date into updateHistory while preserving createdAt
+  await assertSucceeds(
+    volDb.collection("animals").doc("tagged_anm_1").update({
+      tags: ["vaccinated", "friendly"],
+      updateHistory: [
+        {
+          timestamp: tCreated,
+          updatedByUid: VOLUNTEER_UID,
+          updatedByName: "Olena Volunteer",
+          action: "CREATED",
+        },
+      ],
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: tUpdate1,
+    })
+  );
+
+  // Quick status transition (Action 3) updates status + shelterName + updateHistory
+  await assertSucceeds(
+    volDb.collection("animals").doc("tagged_anm_1").update({
+      status: "IN_SHELTER",
+      shelterName: "Sirius Shelter",
+      updateHistory: [
+        {
+          timestamp: tCreated,
+          updatedByUid: VOLUNTEER_UID,
+          updatedByName: "Olena Volunteer",
+          action: "CREATED",
+        },
+        {
+          timestamp: tUpdate1,
+          updatedByUid: VOLUNTEER_UID,
+          updatedByName: "Olena Volunteer",
+          action: "UPDATED",
+        },
+      ],
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: tUpdate2,
+    })
+  );
+
+  // Tampering createdAt while updating history MUST fail
+  await assertFails(
+    volDb.collection("animals").doc("tagged_anm_1").update({
+      createdAt: tUpdate1,
+      updateHistory: [
+        {
+          timestamp: tCreated,
+          updatedByUid: VOLUNTEER_UID,
+          updatedByName: "Olena Volunteer",
+          action: "CREATED",
+        },
+      ],
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: new Date(Date.now() - 1_000),
+    })
+  );
+
+  // Viewer cannot update tags or updateHistory
+  await assertFails(
+    viewerDb.collection("animals").doc("tagged_anm_1").update({
+      tags: ["hacked"],
+      updatedByUid: VIEWER_UID,
+      updatedByName: "Viewer Guest",
+      updatedAt: new Date(Date.now() - 1_000),
+    })
+  );
+
+  // Over-limit tags (>15), empty tag string, and >32-char tag MUST be rejected
+  await assertFails(
+    volDb.collection("animals").doc("tagged_too_many").set(
+      validAnimalPayload(VOLUNTEER_UID, {
+        tags: Array.from({ length: 16 }, (_, i) => `tag_${i}`),
+      })
+    )
+  );
+  await assertFails(
+    volDb.collection("animals").doc("tagged_empty_item").set(
+      validAnimalPayload(VOLUNTEER_UID, {
+        tags: [""],
+      })
+    )
+  );
+  await assertFails(
+    volDb.collection("animals").doc("tagged_too_long").set(
+      validAnimalPayload(VOLUNTEER_UID, {
+        tags: ["t".repeat(33)],
+      })
+    )
+  );
+
+  // Invalid updateHistory entry (unknown action, shadow key, or >50 entries) MUST be rejected
+  await assertFails(
+    volDb.collection("animals").doc("tagged_anm_1").update({
+      updateHistory: [
+        {
+          timestamp: tCreated,
+          updatedByUid: VOLUNTEER_UID,
+          updatedByName: "Olena Volunteer",
+          action: "HACKED_ACTION",
+        },
+      ],
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: new Date(Date.now() - 900),
+    })
+  );
+  await assertFails(
+    volDb.collection("animals").doc("tagged_anm_1").update({
+      updateHistory: [
+        {
+          timestamp: tCreated,
+          updatedByUid: VOLUNTEER_UID,
+          updatedByName: "Olena Volunteer",
+          action: "UPDATED",
+          ghostKey: true,
+        },
+      ],
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: new Date(Date.now() - 900),
+    })
+  );
+  await assertFails(
+    volDb.collection("animals").doc("tagged_anm_1").update({
+      updateHistory: Array.from({ length: 51 }, (_, i) => ({
+        timestamp: new Date(Date.now() - (60_000 - i * 1000)),
+        updatedByUid: VOLUNTEER_UID,
+        updatedByName: "Olena Volunteer",
+        action: "UPDATED",
+      })),
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: new Date(Date.now() - 900),
+    })
+  );
+
+  // Admin can update tags & updateHistory on terminal PLACED record
+  await assertSucceeds(
+    volDb.collection("animals").doc("tagged_anm_1").update({
+      status: "PLACED",
+      shelterName: "",
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("animals").doc("tagged_anm_1").update({
+      tags: ["adopted", "happy-home"],
+      updateHistory: [
+        {
+          timestamp: tCreated,
+          updatedByUid: VOLUNTEER_UID,
+          updatedByName: "Olena Volunteer",
+          action: "CREATED",
+        },
+        {
+          timestamp: tUpdate2,
+          updatedByUid: VOLUNTEER_UID,
+          updatedByName: "Olena Volunteer",
+          action: "STATUS_CHANGED",
+        },
+      ],
+      updatedByUid: ADMIN_UID,
+      updatedByName: "Admin Lead",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Max-bounds valid payload (15 tags + 50 updateHistory entries) MUST succeed within rules expression budget
+  await assertSucceeds(
+    adminDb.collection("animals").doc("tagged_anm_1").update({
+      tags: Array.from({ length: 15 }, (_, i) => `tag_${i}`),
+      updateHistory: Array.from({ length: 50 }, (_, i) => ({
+        timestamp: new Date(Date.now() - (60_000 - i * 1000)),
+        updatedByUid: VOLUNTEER_UID,
+        updatedByName: "Olena Volunteer",
+        action: i === 0 ? "CREATED" : "UPDATED",
+      })),
+      shelterName: "Sirius Shelter",
+      medicalCardName: "card.pdf",
+      medicalCardMimeType: "application/pdf",
+      medicalCardSummary: "Vaccinated and healthy",
+      coverPhotoBase64: "iVBORw0KGgo=",
+      videoLink: "https://example.com/v1",
+      updatedByUid: ADMIN_UID,
+      updatedByName: "Admin Lead",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+});
+
+
 
 

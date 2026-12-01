@@ -10,11 +10,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,7 +34,9 @@ import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,8 +47,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -67,6 +75,7 @@ import com.example.localization.LocalAppStrings
 import com.example.model.AnimalRecord
 import com.example.model.AnimalStatus
 import com.example.model.UserRole
+import com.example.ui.components.AnimalTagBadge
 import com.example.ui.components.Base64PhotoBox
 import com.example.ui.components.InteractiveRescueMap
 import com.example.ui.components.ShelterNameDialog
@@ -77,11 +86,13 @@ import com.example.ui.theme.StatusShelterYellow
 import com.example.ui.theme.StatusStreetBg
 import com.example.ui.theme.StatusStreetRed
 import com.example.viewmodel.AnimalFilters
+import com.example.viewmodel.SearchScope
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @SuppressLint("MissingPermission")
 @Composable
 fun RescueMapScreen(
@@ -96,7 +107,13 @@ fun RescueMapScreen(
     onShowMessage: (String) -> Unit,
     onUpdateAnimalStatusWithShelter: ((AnimalRecord, AnimalStatus, String?) -> Unit)? = null,
     onShareAnimal: ((AnimalRecord, AppStrings) -> Boolean)? = null,
-    locationFetcher: LocationFetcher? = null
+    locationFetcher: LocationFetcher? = null,
+    totalAnimalsCount: Int = animals.size,
+    availableTags: List<String> = emptyList(),
+    onSearchChange: (String) -> Unit = {},
+    onSearchScopeChange: (SearchScope) -> Unit = {},
+    onSelectedTagChange: (String?) -> Unit = {},
+    onClearFilters: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -194,64 +211,205 @@ fun RescueMapScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Top floating status filter bar
-        Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-            shape = RoundedCornerShape(20.dp),
-            shadowElevation = 4.dp,
+        // Top floating unified search + filter overlay
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            Surface(
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 6.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                FilterChip(
-                    selected = filters.status == null,
-                    onClick = { onStatusFilterChange(null) },
-                    label = { Text("${strings.statusAll} (${animals.size})") },
-                    modifier = Modifier.testTag("map_filter_all")
-                )
-                FilterChip(
-                    selected = filters.urgentOnly,
-                    onClick = onToggleUrgentOnly,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = StatusStreetRed,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    label = { Text(strings.urgentOnly) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = StatusStreetBg,
-                        selectedLabelColor = StatusStreetRed
-                    ),
-                    modifier = Modifier.testTag("map_filter_urgent")
-                )
-                AnimalStatus.entries.forEach { st ->
-                    FilterChip(
-                        selected = filters.status == st,
-                        onClick = {
-                            onStatusFilterChange(if (filters.status == st) null else st)
-                        },
-                        leadingIcon = {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(st.accentColor())
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = filters.searchQuery,
+                        onValueChange = onSearchChange,
+                        placeholder = {
+                            Text(
+                                text = strings.mapSearchPlaceholder,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodyMedium
                             )
                         },
-                        label = { Text(st.label(strings)) },
-                        modifier = Modifier.testTag("map_filter_${st.name.lowercase()}")
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        },
+                        trailingIcon = {
+                            if (filters.searchQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { onSearchChange("") },
+                                    modifier = Modifier.testTag("map_search_clear_btn")
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = strings.cancel)
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("map_search_input")
                     )
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                    ) {
+                        FilterChip(
+                            selected = filters.status == null,
+                            onClick = { onStatusFilterChange(null) },
+                            label = { Text("${strings.statusAll} (${animals.size})") },
+                            modifier = Modifier.testTag("map_filter_all")
+                        )
+                        FilterChip(
+                            selected = filters.urgentOnly,
+                            onClick = onToggleUrgentOnly,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = StatusStreetRed,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text(strings.urgentOnly) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = StatusStreetBg,
+                                selectedLabelColor = StatusStreetRed
+                            ),
+                            modifier = Modifier.testTag("map_filter_urgent")
+                        )
+                        AnimalStatus.entries.forEach { st ->
+                            FilterChip(
+                                selected = filters.status == st,
+                                onClick = {
+                                    onStatusFilterChange(if (filters.status == st) null else st)
+                                },
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(9.dp)
+                                            .clip(CircleShape)
+                                            .background(st.accentColor())
+                                    )
+                                },
+                                label = { Text(st.label(strings)) },
+                                modifier = Modifier.testTag("map_filter_${st.name.lowercase()}")
+                            )
+                        }
+                    }
+
+                    // Search Scope + popular tag chips row
+                    val mapDisplayTags = remember(availableTags, filters.selectedTag) {
+                        val active = filters.selectedTag?.trim()?.trimStart('#')?.takeIf { it.isNotEmpty() }
+                        if (active != null && availableTags.none { it.equals(active, ignoreCase = true) }) {
+                            listOf(active) + availableTags
+                        } else {
+                            availableTags
+                        }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                    ) {
+                        SearchScope.entries.forEach { scopeOption ->
+                            FilterChip(
+                                selected = filters.searchScope == scopeOption,
+                                onClick = { onSearchScopeChange(scopeOption) },
+                                label = {
+                                    Text(
+                                        text = scopeOption.label(strings),
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                modifier = Modifier.testTag("map_search_scope_${scopeOption.name.lowercase()}")
+                            )
+                        }
+                        mapDisplayTags.take(10).forEach { tag ->
+                            val selected = filters.selectedTag.equals(tag, ignoreCase = true)
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSelectedTagChange(tag) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Tag,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = tag,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                modifier = Modifier.testTag("map_filter_tag_${tag.lowercase()}")
+                            )
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = animals.isEmpty() && totalAnimalsCount > 0 && filters.hasActiveFilters(),
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("map_empty_filter_banner")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = strings.mapNoMatchesLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = onClearFilters,
+                            modifier = Modifier.testTag("map_clear_filters_btn")
+                        ) {
+                            Text(strings.clearFilters)
+                        }
+                    }
                 }
             }
         }
@@ -407,6 +565,22 @@ fun RescueMapScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                        }
+
+                        if (animal.tags.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.testTag("map_preview_tags")
+                            ) {
+                                animal.tags.take(3).forEach { tag ->
+                                    AnimalTagBadge(tag = tag)
+                                }
+                                if (animal.tags.size > 3) {
+                                    AnimalTagBadge(tag = "+${animal.tags.size - 3}", emphasized = true)
+                                }
                             }
                         }
 

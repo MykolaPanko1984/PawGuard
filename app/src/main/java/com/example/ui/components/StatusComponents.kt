@@ -72,9 +72,11 @@ import com.example.ui.theme.StatusShelterBg
 import com.example.ui.theme.StatusShelterYellow
 import com.example.ui.theme.StatusStreetBg
 import com.example.ui.theme.StatusStreetRed
+import com.google.firebase.Timestamp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.URI
+import java.text.SimpleDateFormat
 import java.util.Locale
 
 private val base64BitmapCache = LruCache<String, Bitmap>(24)
@@ -492,6 +494,51 @@ fun openInExternalMaps(context: Context, lat: Double, lon: Double, label: String
         } catch (_: Exception) {
             false
         }
+    }
+}
+
+fun formatRecordDateTime(timestamp: Timestamp?, language: AppLanguage, fallback: String): String {
+    if (timestamp == null) return fallback
+    val locale = if (language == AppLanguage.UK) Locale("uk", "UA") else Locale.US
+    val pattern = if (language == AppLanguage.UK) "dd MMM yyyy, HH:mm" else "MMM dd, yyyy • HH:mm"
+    return SimpleDateFormat(pattern, locale).format(timestamp.toDate())
+}
+
+fun formatRecordShortDate(timestamp: Timestamp?, language: AppLanguage): String? {
+    if (timestamp == null) return null
+    val locale = if (language == AppLanguage.UK) Locale("uk", "UA") else Locale.US
+    val pattern = if (language == AppLanguage.UK) "dd MMM yyyy" else "MMM dd, yyyy"
+    return SimpleDateFormat(pattern, locale).format(timestamp.toDate())
+}
+
+@Composable
+fun AnimalTagBadge(
+    tag: String,
+    modifier: Modifier = Modifier,
+    emphasized: Boolean = false
+) {
+    val label = if (tag.startsWith("#") || tag.startsWith("+")) tag else "#$tag"
+    Surface(
+        color = if (emphasized) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(50),
+        border = BorderStroke(
+            width = 0.75.dp,
+            color = if (emphasized) MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+            else MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = modifier
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (emphasized) MaterialTheme.colorScheme.onPrimaryContainer
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
     }
 }
 
