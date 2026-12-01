@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PawGuard Test Execution Report — 2026-12-01</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #19332c;
+      --muted: #536861;
+      --green: #245c49;
+      --green-bg: #eaf4ef;
+      --amber: #805516;
+      --amber-bg: #fff5df;
+      --red: #923d3d;
+      --red-bg: #fff0ef;
+      --line: #d7e2dc;
+      --paper: #fff;
+      --canvas: #f3f7f4;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 16px/1.6 "Segoe UI", Arial, sans-serif;
+    }
+
+    main { width: min(1120px, calc(100% - 32px)); margin: 28px auto 50px; }
+
+    header {
+      padding: clamp(24px, 5vw, 48px);
+      border-radius: 22px;
+      background: linear-gradient(130deg, #173f32, #2f7259);
+      color: #fff;
+    }
+
+    header p { color: #e4f1ea; }
+    h1 { margin: 0; font-size: clamp(1.9rem, 5vw, 3rem); line-height: 1.15; }
+    h2 { margin: 0 0 12px; font-size: 1.45rem; }
+    h3 { margin: 20px 0 6px; font-size: 1.1rem; }
+
+    section {
+      margin-top: 20px;
+      padding: clamp(18px, 3vw, 28px);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--paper);
+      box-shadow: 0 5px 16px #19332c08;
+    }
+
+    .metadata { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+    .metadata span { border: 1px solid #ffffff50; border-radius: 999px; padding: 4px 10px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; min-width: 900px; border-collapse: collapse; font-size: .94rem; }
+    th, td { padding: 12px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+    th { background: #eaf2ed; }
+    tbody tr:nth-child(even) { background: #f8faf8; }
+    code { padding: 2px 5px; border-radius: 4px; background: #eef2ef; font-family: Consolas, monospace; }
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: .78rem; font-weight: 700; }
+    .pass { background: var(--green-bg); color: var(--green); }
+    .blocked { background: var(--red-bg); color: var(--red); }
+    .warning { background: var(--amber-bg); color: var(--amber); }
+    .note { padding: 14px 16px; border-left: 5px solid #bb8429; border-radius: 8px; background: #fffaf0; }
+    footer { padding: 18px 4px; color: var(--muted); font-size: .9rem; }
+
+    @media print {
+      body { background: #fff; font-size: 10pt; }
+      main { width: 100%; margin: 0; }
+      header { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      section { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <p>PawGuard · Quality Engineering</p>
+      <h1>Test Execution Report</h1>
+      <p>Latest complete attempt of configured test suites. A blocked suite did not execute and must not be interpreted as a pass.</p>
+      <div class="metadata">
+        <span>2026-12-01 19:32–19:36 (UTC+02:00)</span>
+        <span>Branch: main</span>
+        <span>Commit: 4302a9c</span>
+      </div>
+    </header>
+
+    <section>
+      <h2>Suite summary</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Suite</th><th>Command</th><th>Total</th><th>Passed</th>
+              <th>Failed</th><th>Skipped</th><th>Duration</th><th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Android unit &amp; Robolectric</td>
+              <td><code>gradle :app:testDebugUnitTest --continue</code></td>
+              <td>0 executed</td><td>0</td><td>0</td><td>0</td><td>8s</td>
+              <td><span class="badge blocked">BLOCKED — ENVIRONMENT</span><br>
+                Gradle stopped before compilation: required SDK Platform 36.1 and Build Tools 36.0.0
+                are unavailable or their licenses are not accepted. No Kotlin tests ran.
+              </td>
+            </tr>
+            <tr>
+              <td>Firestore Security Rules</td>
+              <td><code>firebase emulators:exec --project demo-no-project --only firestore "node --test firestore.test.js"</code></td>
+              <td>9</td><td>9</td><td>0</td><td>0</td><td>20.91s test time</td>
+              <td><span class="badge pass">PASS</span><br>
+                The 10-user concurrency test also passed (36 animals, 144 photos, 36 activity logs).
+              </td>
+            </tr>
+            <tr>
+              <td>Android connected/instrumented</td>
+              <td><code>gradle :app:connectedDebugAndroidTest</code></td>
+              <td>0 executed</td><td>0</td><td>0</td><td>0</td><td>8s</td>
+              <td><span class="badge blocked">BLOCKED — ENVIRONMENT</span><br>
+                SDK package resolution failed. ADB device <code>RF8R80VX2FR</code> was unauthorized;
+                no usable emulator/device was available.
+              </td>
+            </tr>
+            <tr>
+              <td>Diff whitespace check</td><td><code>git diff --check</code></td>
+              <td>—</td><td>—</td><td>0</td><td>0</td><td>&lt;1s</td>
+              <td><span class="badge pass">PASS</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Failure and warning breakdown</h2>
+      <h3>Android JVM/Robolectric — Environment Issue</h3>
+      <p>The available SDK has Android platforms 31/33 and Build Tools 32.0.0. The application requires Platform 36.1 and Build Tools 36.0.0. Install and license these packages, then rerun the Gradle test task. The source inventory contains 65 Kotlin test methods; zero ran in this attempt.</p>
+
+      <h3>Connected Android tests — Environment Issue</h3>
+      <p>After installing required SDK packages, connect/authorize a device or boot a compatible emulator and rerun <code>:app:connectedDebugAndroidTest</code>.</p>
+
+      <h3>Firestore snapshot warning — Emulator/client limit</h3>
+      <p class="note">The Firestore emulator/client logged <code>RESOURCE_EXHAUSTED</code> for a response of 4,177,857,266 bytes against a 17,825,792-byte receive limit during the concurrent workload. Despite the warning, the test command reported 9 passed, 0 failed, 0 skipped, and exited successfully. Review test payload size or emulator limits to ensure the warning cannot hide a future issue.</p>
+    </section>
+
+    <section>
+      <h2>Environment and tools</h2>
+      <ul>
+        <li>Firebase CLI 13.35.1; <code>@firebase/rules-unit-testing</code> 6.0.0.</li>
+        <li>Node 24.18.0 and Java 20 used for the local Firestore Rules run. npm warned a transitive package supports Node 18/20/22; the Rules suite still passed. CI uses Node 20.</li>
+        <li>Firestore test output: 9 tests, 9 passed, 0 failed, 0 skipped; test duration 20.91 seconds.</li>
+        <li>Worktree contained pre-existing changes; those changes were preserved.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Overall status</h2>
+      <p><strong>Firestore Rules: PASS.</strong> <strong>Android JVM/Robolectric and connected/instrumented: BLOCKED.</strong> Only the Rules suite executed successfully. Android behavior and UI/ViewModel integration remain unverified in this run.</p>
+    </section>
+
+    <footer>PawGuard QA · Generated 1 December 2026 · Report snapshot: branch main, commit 4302a9c</footer>
+  </main>
+</body>
+</html>

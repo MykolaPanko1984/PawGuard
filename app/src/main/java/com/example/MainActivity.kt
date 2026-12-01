@@ -309,13 +309,14 @@ private fun PawGuardAuthenticatedShell(
         is PawGuardSubScreen.Editor -> {
             val existing = screen.animalId?.let { id -> allAnimals.firstOrNull { it.id == id } }
             LaunchedEffect(screen.animalId) { viewModel.selectAnimal(screen.animalId) }
-            AnimalEditorScreen(
-                existingAnimal = existing,
-                existingMedia = if (existing != null) selectedMedia else emptyList(),
-                initialLat = screen.lat,
-                initialLon = screen.lon,
-                aiParseState = aiParseState,
-                isSaving = isSaving,
+            key(screen.animalId ?: "new-animal") {
+                AnimalEditorScreen(
+                    existingAnimal = existing,
+                    existingMedia = if (existing != null) selectedMedia else emptyList(),
+                    initialLat = screen.lat,
+                    initialLon = screen.lon,
+                    aiParseState = aiParseState,
+                    isSaving = isSaving,
                 onParseMedicalCard = { uri, mime, fileName ->
                     viewModel.parseMedicalCardWithAi(uri, mime, fileName)
                 },
@@ -370,8 +371,9 @@ private fun PawGuardAuthenticatedShell(
                     }
                 },
                 userRole = userRole,
-                currentUserId = currentUserId
-            )
+                    currentUserId = currentUserId
+                )
+            }
             return
         }
         PawGuardSubScreen.None -> Unit

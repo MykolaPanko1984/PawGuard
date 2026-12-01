@@ -39,6 +39,7 @@ import com.example.viewmodel.AiParseState
 import com.example.viewmodel.AnimalFilters
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -326,6 +327,116 @@ class PawGuardRobolectricTest {
         composeTestRule.onNodeWithTag("status_option_placed").performClick()
         composeTestRule.waitForIdle()
         assertEquals(AnimalStatus.PLACED, statusChangedTo)
+    }
+
+    @Test
+    fun `CUJ delete confirmation only deletes after admin confirms`() {
+        var deleteClicked = false
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides EnStrings) {
+                PawGuardTheme {
+                    AnimalDetailScreen(
+                        animal = sampleAnimals.first(),
+                        mediaItems = emptyList(),
+                        userRole = UserRole.ADMIN,
+                        currentUserId = "admin_1",
+                        onBack = {},
+                        onEdit = {},
+                        onDelete = { deleteClicked = true },
+                        onStatusChange = {}
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithTag("detail_delete_btn").performClick()
+        composeTestRule.onNodeWithText(EnStrings.deleteConfirmTitle).assertIsDisplayed()
+        composeTestRule.onNodeWithText(EnStrings.cancel).performClick()
+        composeTestRule.waitForIdle()
+        assertFalse(deleteClicked)
+
+        composeTestRule.onNodeWithTag("detail_delete_btn").performClick()
+        composeTestRule.onNodeWithText(EnStrings.confirm).performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(deleteClicked)
+    }
+
+    @Test
+    fun `CUJ alerts mark read sign out and notification navigation callbacks`() {
+        var markedRead = false
+        var signedOut = false
+        var clickedNotification: InAppNotification? = null
+        val notification = InAppNotification(
+            id = "alert_1",
+            animalId = "anm_1",
+            animalName = "Patron",
+            urgent = true,
+            message = "Urgent rescue needed",
+            timestampMillis = 1700000000000L,
+            read = false
+        )
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides EnStrings) {
+                PawGuardTheme {
+                    AlertsProfileScreen(
+                        userProfile = UserProfile(uid = "u1", displayName = "Olena", email = "olena@example.com", role = "volunteer"),
+                        userRole = UserRole.VOLUNTEER,
+                        currentLanguage = AppLanguage.EN,
+                        syncState = SyncBadgeState.ONLINE_SYNCED,
+                        notifications = listOf(notification),
+                        onLanguageChange = {},
+                        onMarkAllRead = { markedRead = true },
+                        onNotificationClick = { clickedNotification = it },
+                        onSignOut = { signedOut = true }
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithTag("alert_item_alert_1").performScrollTo().performClick()
+        assertEquals("alert_1", clickedNotification?.id)
+        composeTestRule.onNodeWithTag("mark_all_read_btn").performScrollTo().performClick()
+        assertTrue(markedRead)
+        composeTestRule.onNodeWithTag("sign_out_btn").performScrollTo().performClick()
+        assertTrue(signedOut)
+    }
+
+    @Test
+    fun `CUJ team role dropdown updates another users role`() {
+        var updatedUser: UserProfile? = null
+        var updatedRole: UserRole? = null
+        val team = listOf(
+            UserProfile(uid = "admin_1", displayName = "Admin", email = "admin@example.com", role = "admin"),
+            UserProfile(uid = "vol_2", displayName = "Olena", email = "olena@example.com", role = "volunteer")
+        )
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides EnStrings) {
+                PawGuardTheme {
+                    AdminDashboardScreen(
+                        animals = sampleAnimals,
+                        users = team,
+                        activityLogs = emptyList(),
+                        currentUserRole = UserRole.ADMIN,
+                        currentUserId = "admin_1",
+                        isExporting = false,
+                        onUpdateUserRole = { user, role ->
+                            updatedUser = user
+                            updatedRole = role
+                        },
+                        onExportPdf = {},
+                        onExportCsv = {}
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithTag("user_role_dropdown_vol_2").performScrollTo().performClick()
+        composeTestRule.onNodeWithText(EnStrings.roleViewer).performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("vol_2", updatedUser?.uid)
+        assertEquals(UserRole.VIEWER, updatedRole)
     }
 
     @Test

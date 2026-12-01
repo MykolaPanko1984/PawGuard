@@ -324,8 +324,8 @@ class PawGuardRepository(
                 put("vaccinations", animal.vaccinations.map { it.trim().take(100) }.filter { it.isNotEmpty() }.take(30))
                 put("urgentAdoption", animal.urgentAdoption)
                 put("urgentReason", animal.urgentReason.trim().take(300))
-                put("latitude", animal.latitude.coerceIn(-90.0, 90.0))
-                put("longitude", animal.longitude.coerceIn(-180.0, 180.0))
+                put("latitude", animal.safeLatitude())
+                put("longitude", animal.safeLongitude())
                 put("locationLabel", animal.locationLabel.trim().take(200))
                 animal.medicalCardName?.takeIf { it.isNotBlank() }?.let { put("medicalCardName", it.take(150)) }
                 animal.medicalCardMimeType?.takeIf { it.isNotBlank() }?.let { put("medicalCardMimeType", it.take(80)) }
@@ -431,8 +431,8 @@ class PawGuardRepository(
                 put("vaccinations", animal.vaccinations.map { it.trim().take(100) }.filter { it.isNotEmpty() }.take(30))
                 put("urgentAdoption", animal.urgentAdoption)
                 put("urgentReason", animal.urgentReason.trim().take(300))
-                put("latitude", animal.latitude.coerceIn(-90.0, 90.0))
-                put("longitude", animal.longitude.coerceIn(-180.0, 180.0))
+                put("latitude", animal.safeLatitude())
+                put("longitude", animal.safeLongitude())
                 put("locationLabel", animal.locationLabel.trim().take(200))
                 animal.medicalCardName?.takeIf { it.isNotBlank() }?.let { put("medicalCardName", it.take(150)) }
                 animal.medicalCardMimeType?.takeIf { it.isNotBlank() }?.let { put("medicalCardMimeType", it.take(80)) }
