@@ -67,11 +67,18 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      buildConfigField("String", "APPCHECK_DEBUG_TOKEN", "\"\"")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      val appCheckDebugToken = (project.findProperty("appCheckDebugToken") as? String)
+        ?.takeIf { it.isNotBlank() }
+        ?: System.getenv("FIREBASE_APPCHECK_DEBUG_TOKEN")?.takeIf { it.isNotBlank() }
+        ?: ""
+      val escapedDebugToken = appCheckDebugToken.replace("\\", "\\\\").replace("\"", "\\\"")
+      buildConfigField("String", "APPCHECK_DEBUG_TOKEN", "\"$escapedDebugToken\"")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")

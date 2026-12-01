@@ -8,6 +8,9 @@ import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.util.Log
+import com.example.BuildConfig
+import com.example.firebase.formatAppCheckAiError
+import com.example.firebase.readLocalAppCheckDebugSecret
 import com.example.localization.AppLanguage
 import com.example.model.AnimalSex
 import com.example.model.AnimalSpecies
@@ -222,7 +225,12 @@ class MedicalCardAiService {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse medical card", e)
-            Result.failure(e)
+            val detailed = formatAppCheckAiError(
+                rawMessage = e.localizedMessage ?: "AI parsing failed.",
+                isDebugBuild = BuildConfig.DEBUG,
+                localDebugToken = readLocalAppCheckDebugSecret()
+            )
+            Result.failure(Exception(detailed, e))
         }
     }
 
@@ -273,7 +281,12 @@ class MedicalCardAiService {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse voice intake", e)
-            Result.failure(e)
+            val detailed = formatAppCheckAiError(
+                rawMessage = e.localizedMessage ?: "Voice AI parsing failed.",
+                isDebugBuild = BuildConfig.DEBUG,
+                localDebugToken = readLocalAppCheckDebugSecret()
+            )
+            Result.failure(Exception(detailed, e))
         }
     }
 

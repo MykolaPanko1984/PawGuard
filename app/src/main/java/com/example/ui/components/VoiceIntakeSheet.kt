@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -52,6 +54,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,10 +66,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.data.VoiceDictationAction
+import com.example.data.VoiceDictationErrorType
+import com.example.data.VoiceDictationReducer
+import com.example.data.VoiceDictationState
 import com.example.localization.AppLanguage
+import com.example.localization.AppStrings
 import com.example.localization.LocalAppStrings
 import com.example.ui.theme.StatusStreetRed
 import com.example.viewmodel.VoiceParseState
+
+internal fun mapDictationErrorMessage(
+    errorType: VoiceDictationErrorType,
+    strings: AppStrings
+): String? = when (errorType) {
+    VoiceDictationErrorType.NONE -> null
+    VoiceDictationErrorType.NOT_AVAILABLE -> strings.voiceNotAvailable
+    VoiceDictationErrorType.PERMISSION_DENIED -> strings.voicePermissionDenied
+    VoiceDictationErrorType.NO_SPEECH_DETECTED -> strings.voiceNoSpeechDetected
+    VoiceDictationErrorType.NETWORK_ERROR -> strings.voiceNetworkError
+    VoiceDictationErrorType.AUDIO_ERROR -> strings.voiceAudioError
+    VoiceDictationErrorType.SERVICE_BUSY -> strings.voiceServiceBusy
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,10 +101,12 @@ fun VoiceIntakeSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var dictationLanguage by remember(strings.language) { mutableStateOf(strings.language) }
-    var transcript by remember { mutableStateOf("") }
-    var partialSpeech by remember { mutableStateOf("") }
-    var isListening by remember { mutableStateOf(false) }
-    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var dictationState by remember { mutableStateOf(VoiceDictationState()) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    val latestLanguage by rememberUpdatedState(dictationLanguage)
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var pendingRestartRunnable by remember { mutableStateOf<Runnable?>(null) }
 
     val speechAvailable = remember(context) {
         runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
@@ -95,48 +118,114 @@ fun VoiceIntakeSheet(
         } else null
     }
 
+    fun cancelScheduledRestart() {
+        pendingRestartRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingRestartRunnable = null
+    }
+
+    fun buildSpeechIntent(language: AppLanguage): Intent {
+        val localeTag = if (language == AppLanguage.UK) "uk-UA" else "en-US"
+        return Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, localeTag)
+            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            // Request generous silence windows so devices that honor them don't cut off mid-sentence
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 10_000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 8_000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 30_000L)
+        }
+    }
+
+    fun launchRecognizerSession() {
+        val recognizer = speechRecognizer
+        if (recognizer == null) {
+            dictationState = VoiceDictationReducer.onStartFailure(dictationState, speechAvailable = false)
+            return
+        }
+        runCatching {
+            recognizer.startListening(buildSpeechIntent(latestLanguage))
+        }.onFailure {
+            dictationState = VoiceDictationReducer.onStartFailure(dictationState, speechAvailable = speechAvailable)
+        }
+    }
+
+    fun handleAction(nextState: VoiceDictationState) {
+        dictationState = nextState
+        when (nextState.lastAction) {
+            VoiceDictationAction.START_RECOGNIZER -> {
+                cancelScheduledRestart()
+                launchRecognizerSession()
+            }
+            VoiceDictationAction.SCHEDULE_RESTART -> {
+                cancelScheduledRestart()
+                val runnable = Runnable {
+                    pendingRestartRunnable = null
+                    if (dictationState.keepListening) {
+                        launchRecognizerSession()
+                    }
+                }
+                pendingRestartRunnable = runnable
+                mainHandler.postDelayed(runnable, nextState.restartDelayMs)
+            }
+            VoiceDictationAction.CANCEL_AND_SCHEDULE_RESTART -> {
+                cancelScheduledRestart()
+                runCatching { speechRecognizer?.cancel() }
+                val runnable = Runnable {
+                    pendingRestartRunnable = null
+                    if (dictationState.keepListening) {
+                        launchRecognizerSession()
+                    }
+                }
+                pendingRestartRunnable = runnable
+                mainHandler.postDelayed(runnable, nextState.restartDelayMs)
+            }
+            VoiceDictationAction.STOP_RECOGNIZER -> {
+                cancelScheduledRestart()
+                runCatching { speechRecognizer?.stopListening() }
+                runCatching { speechRecognizer?.cancel() }
+            }
+            VoiceDictationAction.NONE -> Unit
+        }
+    }
+
     DisposableEffect(speechRecognizer) {
         if (speechRecognizer != null) {
             speechRecognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
-                    isListening = true
-                    statusMessage = null
+                    dictationState = VoiceDictationReducer.onReadyForSpeech(dictationState)
                 }
 
                 override fun onBeginningOfSpeech() {
-                    isListening = true
+                    dictationState = VoiceDictationReducer.onBeginningOfSpeech(dictationState)
                 }
 
                 override fun onRmsChanged(rmsdB: Float) = Unit
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
 
                 override fun onEndOfSpeech() {
-                    isListening = false
+                    dictationState = VoiceDictationReducer.onEndOfSpeech(dictationState)
                 }
 
                 override fun onError(error: Int) {
-                    isListening = false
-                    partialSpeech = ""
-                    statusMessage = when (error) {
-                        SpeechRecognizer.ERROR_NO_MATCH,
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> strings.voiceNoSpeechDetected
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> strings.voicePermissionDenied
-                        else -> strings.voiceNotAvailable
-                    }
+                    val next = VoiceDictationReducer.onError(
+                        state = dictationState,
+                        errorCode = error,
+                        speechAvailable = speechAvailable
+                    )
+                    handleAction(next)
                 }
 
                 override fun onResults(results: Bundle?) {
-                    isListening = false
                     val spoken = results
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
                         ?.trim()
                         .orEmpty()
-                    partialSpeech = ""
-                    if (spoken.isNotEmpty()) {
-                        transcript = if (transcript.isBlank()) spoken else "${transcript.trim()} $spoken"
-                        statusMessage = null
-                    }
+                    val next = VoiceDictationReducer.onResults(dictationState, spoken)
+                    handleAction(next)
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
@@ -145,13 +234,15 @@ fun VoiceIntakeSheet(
                         ?.firstOrNull()
                         ?.trim()
                         .orEmpty()
-                    partialSpeech = partial
+                    dictationState = VoiceDictationReducer.onPartialResults(dictationState, partial)
                 }
 
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
             })
         }
         onDispose {
+            cancelScheduledRestart()
+            mainHandler.removeCallbacksAndMessages(null)
             runCatching {
                 speechRecognizer?.cancel()
                 speechRecognizer?.destroy()
@@ -160,35 +251,17 @@ fun VoiceIntakeSheet(
     }
 
     fun startSpeechCapture() {
-        val recognizer = speechRecognizer
-        if (recognizer == null) {
-            statusMessage = strings.voiceNotAvailable
-            return
-        }
-        val localeTag = if (dictationLanguage == AppLanguage.UK) "uk-UA" else "en-US"
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, localeTag)
-            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
-        }
-        statusMessage = null
-        partialSpeech = ""
-        isListening = true
-        runCatching {
-            recognizer.startListening(intent)
-        }.onFailure {
-            isListening = false
-            statusMessage = strings.voiceNotAvailable
-        }
+        validationError = null
+        val next = VoiceDictationReducer.onStartRequested(
+            state = dictationState,
+            speechAvailable = speechAvailable && speechRecognizer != null
+        )
+        handleAction(next)
     }
 
     fun stopSpeechCapture() {
-        isListening = false
-        runCatching { speechRecognizer?.stopListening() }
+        val next = VoiceDictationReducer.onStopRequested(dictationState)
+        handleAction(next)
     }
 
     val audioPermissionLauncher = rememberLauncherForActivityResult(
@@ -197,17 +270,22 @@ fun VoiceIntakeSheet(
         if (granted) {
             startSpeechCapture()
         } else {
-            statusMessage = strings.voicePermissionDenied
+            dictationState = dictationState.copy(
+                keepListening = false,
+                isListening = false,
+                errorType = VoiceDictationErrorType.PERMISSION_DENIED,
+                lastAction = VoiceDictationAction.NONE
+            )
         }
     }
 
     fun toggleListening() {
-        if (isListening) {
+        if (dictationState.keepListening || dictationState.isListening) {
             stopSpeechCapture()
             return
         }
         if (!speechAvailable || speechRecognizer == null) {
-            statusMessage = strings.voiceNotAvailable
+            startSpeechCapture()
             return
         }
         val hasPermission = ContextCompat.checkSelfPermission(
@@ -221,14 +299,9 @@ fun VoiceIntakeSheet(
         }
     }
 
-    val combinedTranscript = remember(transcript, partialSpeech) {
-        when {
-            partialSpeech.isBlank() -> transcript
-            transcript.isBlank() -> partialSpeech
-            else -> "${transcript.trim()} $partialSpeech"
-        }
-    }
-
+    val isListening = dictationState.isListening
+    val combinedTranscript = dictationState.combinedTranscript
+    val statusMessage = validationError ?: mapDictationErrorMessage(dictationState.errorType, strings)
     val isParsing = voiceParseState is VoiceParseState.Parsing
 
     ModalBottomSheet(
@@ -287,7 +360,9 @@ fun VoiceIntakeSheet(
                         FilterChip(
                             selected = dictationLanguage == lang,
                             onClick = {
-                                if (isListening) stopSpeechCapture()
+                                if (dictationState.keepListening || dictationState.isListening) {
+                                    stopSpeechCapture()
+                                }
                                 dictationLanguage = lang
                             },
                             label = { Text(lang.nativeLabel) },
@@ -347,12 +422,13 @@ fun VoiceIntakeSheet(
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (isListening) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (isListening) StatusStreetRed else MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("voice_listening_label")
             )
 
             if (!statusMessage.isNullOrBlank()) {
                 Text(
-                    text = statusMessage!!,
+                    text = statusMessage,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     textAlign = TextAlign.Center,
@@ -366,10 +442,8 @@ fun VoiceIntakeSheet(
             OutlinedTextField(
                 value = combinedTranscript,
                 onValueChange = { edited ->
-                    if (isListening) stopSpeechCapture()
-                    partialSpeech = ""
-                    transcript = edited
-                    statusMessage = null
+                    validationError = null
+                    handleAction(VoiceDictationReducer.onManualEdit(dictationState, edited))
                 },
                 label = { Text(strings.voiceTranscriptLabel) },
                 placeholder = { Text(strings.voiceTranscriptPlaceholder) },
@@ -385,7 +459,9 @@ fun VoiceIntakeSheet(
                     text = "${strings.voiceParseErrorPrefix}${voiceParseState.message}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("voice_ai_error_message")
                 )
             }
 
@@ -397,10 +473,8 @@ fun VoiceIntakeSheet(
             ) {
                 TextButton(
                     onClick = {
-                        stopSpeechCapture()
-                        transcript = ""
-                        partialSpeech = ""
-                        statusMessage = null
+                        validationError = null
+                        handleAction(VoiceDictationReducer.onClear(dictationState))
                     },
                     enabled = !isParsing && combinedTranscript.isNotBlank(),
                     modifier = Modifier.testTag("voice_clear_btn")
@@ -411,12 +485,11 @@ fun VoiceIntakeSheet(
                 Button(
                     onClick = {
                         stopSpeechCapture()
-                        val finalText = combinedTranscript.trim()
+                        val finalText = dictationState.combinedTranscript.trim()
                         if (finalText.isEmpty()) {
-                            statusMessage = strings.voiceEmptyTranscriptError
+                            validationError = strings.voiceEmptyTranscriptError
                         } else {
-                            transcript = finalText
-                            partialSpeech = ""
+                            validationError = null
                             onParseTranscript(finalText)
                         }
                     },

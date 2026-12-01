@@ -348,4 +348,39 @@ class PawGuardMediaAndVoiceRobolectricTest {
         assertTrue("Encoded base64 must stay <= 205,000 chars for Firestore rule compliance", encoded.length <= 205_000)
         assertTrue("Encoded base64 must be non-empty", encoded.isNotEmpty())
     }
+
+    @Test
+    fun voiceIntakeSheet_displaysAiErrorWithoutFalseUnavailableNoticeAndAllowsRetry() {
+        var voiceState by mutableStateOf<VoiceParseState>(
+            VoiceParseState.Error("Firebase App Check token is invalid.")
+        )
+        var submittedText = ""
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides UkStrings) {
+                PawGuardTheme {
+                    com.example.ui.components.VoiceIntakeSheet(
+                        voiceParseState = voiceState,
+                        onParseTranscript = { submittedText = it },
+                        onDismiss = {}
+                    )
+                }
+            }
+        }
+
+        // AI error is visible while no false "voiceNotAvailable" status banner is shown
+        composeTestRule.onNodeWithTag("voice_ai_error_message")
+            .assertIsDisplayed()
+            .assertTextContains("Firebase App Check token is invalid.", substring = true)
+        composeTestRule.onNodeWithTag("voice_status_message").assertDoesNotExist()
+
+        // User can type/edit transcript, submit to AI, and clear cleanly
+        composeTestRule.onNodeWithTag("voice_transcript_input")
+            .performTextInput("собака Рея три роки самка хвора задня лапа")
+        composeTestRule.onNodeWithTag("voice_fill_form_btn").performClick()
+        assertEquals("собака Рея три роки самка хвора задня лапа", submittedText)
+
+        composeTestRule.onNodeWithTag("voice_clear_btn").performClick()
+        composeTestRule.onNodeWithTag("voice_clear_btn").assertIsNotEnabled()
+    }
 }

@@ -195,7 +195,10 @@ data class AppStrings(
     val voiceNoSpeechDetected: String,
     val voiceClearTranscript: String,
     val voiceLanguageLabel: String,
-    val voiceEmptyTranscriptError: String
+    val voiceEmptyTranscriptError: String,
+    val voiceNetworkError: String,
+    val voiceAudioError: String,
+    val voiceServiceBusy: String
 ) {
     fun actionLabel(rawAction: String): String = when (rawAction.uppercase()) {
         "ANIMAL_CREATED" -> actionAnimalCreated
@@ -377,7 +380,7 @@ val EnStrings = AppStrings(
     voiceModeTitle = "Voice Intake Mode (EN / UK)",
     voiceModeSubtitle = "Speak details like \"5 years dog, male, bleeding laceration and limping\" — AI fills the form for you to review.",
     voiceModeButton = "Start Voice Mode",
-    voiceListening = "Listening... speak naturally",
+    voiceListening = "Listening... tap Stop when finished",
     voiceTapToSpeak = "Tap microphone to dictate",
     voiceTapToStop = "Tap to stop listening",
     voiceTranscriptLabel = "Spoken description (editable)",
@@ -391,7 +394,10 @@ val EnStrings = AppStrings(
     voiceNoSpeechDetected = "No speech detected. Try speaking closer to the mic or type below.",
     voiceClearTranscript = "Clear",
     voiceLanguageLabel = "Dictation language",
-    voiceEmptyTranscriptError = "Please dictate or enter a description first."
+    voiceEmptyTranscriptError = "Please dictate or enter a description first.",
+    voiceNetworkError = "Speech service had a connection issue. Check your internet or type below.",
+    voiceAudioError = "Could not capture microphone audio. Close other audio apps or type below.",
+    voiceServiceBusy = "Voice dictation paused. Tap the microphone to continue speaking."
 )
 
 val UkStrings = AppStrings(
@@ -561,7 +567,7 @@ val UkStrings = AppStrings(
     voiceModeTitle = "Голосовий ввід (УКР / EN)",
     voiceModeSubtitle = "Продиктуйте опис, напр. «собака, 5 років, самець, кровотеча та кульгає» — ШІ заповнить форму для перевірки.",
     voiceModeButton = "Голосовий режим",
-    voiceListening = "Слухаю... говоріть вільно",
+    voiceListening = "Слухаю... натисніть Стоп, коли завершите",
     voiceTapToSpeak = "Натисніть мікрофон, щоб диктувати",
     voiceTapToStop = "Натисніть, щоб зупинити",
     voiceTranscriptLabel = "Розпізнаний текст (можна редагувати)",
@@ -575,7 +581,10 @@ val UkStrings = AppStrings(
     voiceNoSpeechDetected = "Мовлення не розпізнано. Спробуйте говорити ближче до мікрофона або введіть текст нижче.",
     voiceClearTranscript = "Очистити",
     voiceLanguageLabel = "Мова диктування",
-    voiceEmptyTranscriptError = "Спочатку продиктуйте або введіть опис тварини."
+    voiceEmptyTranscriptError = "Спочатку продиктуйте або введіть опис тварини.",
+    voiceNetworkError = "Помилка з'єднання сервісу розпізнавання мовлення. Перевірте інтернет або введіть текст нижче.",
+    voiceAudioError = "Не вдалося отримати звук із мікрофона. Закрийте інші програми запису або введіть текст нижче.",
+    voiceServiceBusy = "Диктування призупинено. Натисніть мікрофон, щоб продовжити."
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {
