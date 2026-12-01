@@ -17,12 +17,13 @@ internal const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.stor
 internal const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 internal const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
-internal enum class AppCheckProviderMode {
-    DEBUG_INTENT_TOKEN,
-    DEBUG_BUILD_TOKEN,
-    DEBUG_GENERATED_TOKEN,
-    RELEASE_RECAPTCHA,
-    RELEASE_MISSING_SITE_KEY
+internal enum class AppCheckProviderMode(val usesDebugProvider: Boolean) {
+    DEBUG_INTENT_TOKEN(usesDebugProvider = true),
+    DEBUG_BUILD_TOKEN(usesDebugProvider = true),
+    DEBUG_RECAPTCHA_FALLBACK(usesDebugProvider = false),
+    DEBUG_GENERATED_TOKEN(usesDebugProvider = true),
+    RELEASE_RECAPTCHA(usesDebugProvider = false),
+    RELEASE_MISSING_SITE_KEY(usesDebugProvider = false)
 }
 
 internal data class AppCheckResolution(
@@ -30,12 +31,20 @@ internal data class AppCheckResolution(
     val tokenOrSiteKey: String? = null
 )
 
+@Volatile
+internal var activeAppCheckMode: AppCheckProviderMode? = null
+    private set
+
+@Volatile
+private var lastAppliedResolution: AppCheckResolution? = null
+
 internal fun resolveAppCheckMode(
     isDebugBuild: Boolean,
     intentDebugToken: String?,
     buildDebugToken: String?,
     recaptchaSiteKey: String?
 ): AppCheckResolution {
+    val siteKey = recaptchaSiteKey?.trim()?.takeIf { it.isNotEmpty() }
     if (isDebugBuild) {
         val fromIntent = intentDebugToken?.trim()?.takeIf { it.isNotEmpty() }
         if (fromIntent != null) {
@@ -45,9 +54,14 @@ internal fun resolveAppCheckMode(
         if (fromBuild != null) {
             return AppCheckResolution(AppCheckProviderMode.DEBUG_BUILD_TOKEN, fromBuild)
         }
+        // Sideloaded debug APKs installed on physical phones (without AI Studio Intent or CI
+        // debug tokens) should attest with the provisioned Android reCAPTCHA Enterprise key so
+        // every user works automatically without registering per-device debug UUIDs.
+        if (siteKey != null) {
+            return AppCheckResolution(AppCheckProviderMode.DEBUG_RECAPTCHA_FALLBACK, siteKey)
+        }
         return AppCheckResolution(AppCheckProviderMode.DEBUG_GENERATED_TOKEN, null)
     }
-    val siteKey = recaptchaSiteKey?.trim()?.takeIf { it.isNotEmpty() }
     return if (siteKey != null) {
         AppCheckResolution(AppCheckProviderMode.RELEASE_RECAPTCHA, siteKey)
     } else {
@@ -98,10 +112,12 @@ internal fun isAppCheckFailureMessage(message: String?): Boolean {
 internal fun formatAppCheckAiError(
     rawMessage: String,
     isDebugBuild: Boolean,
-    localDebugToken: String?
+    localDebugToken: String?,
+    activeMode: AppCheckProviderMode? = activeAppCheckMode
 ): String {
     if (!isAppCheckFailureMessage(rawMessage)) return rawMessage
     if (!isDebugBuild) return rawMessage
+    if (activeMode != null && !activeMode.usesDebugProvider) return rawMessage
     return if (!localDebugToken.isNullOrBlank()) {
         "$rawMessage (Debug build token: $localDebugToken — register it in Firebase Console → App Check → Manage debug tokens, or set FIREBASE_APPCHECK_DEBUG_TOKEN in GitHub Secrets.)"
     } else {
@@ -130,8 +146,13 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             isDebugBuild = BuildConfig.DEBUG,
             intentDebugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA),
             buildDebugToken = BuildConfig.APPCHECK_DEBUG_TOKEN,
-            recaptchaSiteKey = if (!BuildConfig.DEBUG) lookupRecaptchaSiteKey(appContext) else null
+            recaptchaSiteKey = lookupRecaptchaSiteKey(appContext)
         )
+
+        if (lastAppliedResolution == resolution) {
+            Log.d(TAG, "App Check already configured with ${resolution.mode}; skipping duplicate install.")
+            return
+        }
 
         when (resolution.mode) {
             AppCheckProviderMode.DEBUG_INTENT_TOKEN -> {
@@ -154,8 +175,15 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 Log.d(TAG, "DebugAppCheckProviderFactory installed (build token).")
             }
 
+            AppCheckProviderMode.DEBUG_RECAPTCHA_FALLBACK -> {
+                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                    RecaptchaAppCheckProviderFactory.getInstance(resolution.tokenOrSiteKey!!)
+                )
+                Log.d(TAG, "RecaptchaAppCheckProviderFactory installed for sideloaded debug build (no debug token provided).")
+            }
+
             AppCheckProviderMode.DEBUG_GENERATED_TOKEN -> {
-                Log.w(TAG, "No debug token found in Intent extra or build config; using local DebugAppCheckProviderFactory secret.")
+                Log.w(TAG, "No debug token or recaptcha_site_key found; using local DebugAppCheckProviderFactory secret.")
                 FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                     DebugAppCheckProviderFactory.getInstance()
                 )
@@ -173,6 +201,8 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 Log.e(TAG, "recaptcha_site_key string resource not found or blank in package.")
             }
         }
+        activeAppCheckMode = resolution.mode
+        lastAppliedResolution = resolution
     } catch (e: Exception) {
         Log.e(TAG, "Failed to initialize Firebase App Check", e)
     }

@@ -264,6 +264,7 @@ class VoiceDictationAndAppCheckTest {
         )
         assertEquals(AppCheckProviderMode.DEBUG_INTENT_TOKEN, debugIntent.mode)
         assertEquals("11111111-2222-3333-4444-555555555555", debugIntent.tokenOrSiteKey)
+        assertTrue(debugIntent.mode.usesDebugProvider)
 
         // 2. Debug build from CI/GitHub secret uses build token when intent extra is absent
         val debugBuild = resolveAppCheckMode(
@@ -274,18 +275,31 @@ class VoiceDictationAndAppCheckTest {
         )
         assertEquals(AppCheckProviderMode.DEBUG_BUILD_TOKEN, debugBuild.mode)
         assertEquals("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", debugBuild.tokenOrSiteKey)
+        assertTrue(debugBuild.mode.usesDebugProvider)
 
-        // 3. Sideloaded debug build without tokens uses DebugAppCheckProviderFactory (NOT reCAPTCHA)
+        // 3. Sideloaded debug build on a physical phone without debug tokens uses provisioned reCAPTCHA
+        val debugRecaptchaFallback = resolveAppCheckMode(
+            isDebugBuild = true,
+            intentDebugToken = "",
+            buildDebugToken = "   ",
+            recaptchaSiteKey = "6LdF8DkuAAAAAMAAgXxpzLxHdCzq5YQkQSNsqjnA"
+        )
+        assertEquals(AppCheckProviderMode.DEBUG_RECAPTCHA_FALLBACK, debugRecaptchaFallback.mode)
+        assertEquals("6LdF8DkuAAAAAMAAgXxpzLxHdCzq5YQkQSNsqjnA", debugRecaptchaFallback.tokenOrSiteKey)
+        assertFalse(debugRecaptchaFallback.mode.usesDebugProvider)
+
+        // 4. Debug build without debug tokens AND without reCAPTCHA key falls back to local debug UUID
         val debugLocal = resolveAppCheckMode(
             isDebugBuild = true,
             intentDebugToken = "",
             buildDebugToken = "   ",
-            recaptchaSiteKey = "6LdSiteKey"
+            recaptchaSiteKey = "  "
         )
         assertEquals(AppCheckProviderMode.DEBUG_GENERATED_TOKEN, debugLocal.mode)
         assertNull(debugLocal.tokenOrSiteKey)
+        assertTrue(debugLocal.mode.usesDebugProvider)
 
-        // 4. Release build with provisioned site key selects reCAPTCHA Enterprise
+        // 5. Release build with provisioned site key selects reCAPTCHA Enterprise
         val releaseOk = resolveAppCheckMode(
             isDebugBuild = false,
             intentDebugToken = "ignored-in-release",
@@ -294,8 +308,9 @@ class VoiceDictationAndAppCheckTest {
         )
         assertEquals(AppCheckProviderMode.RELEASE_RECAPTCHA, releaseOk.mode)
         assertEquals("6LdF8DkuAAAAAMAAgXxpzLxHdCzq5YQkQSNsqjnA", releaseOk.tokenOrSiteKey)
+        assertFalse(releaseOk.mode.usesDebugProvider)
 
-        // 5. Release build with missing site key resolves safely without crashing
+        // 6. Release build with missing site key resolves safely without crashing
         val releaseMissing = resolveAppCheckMode(
             isDebugBuild = false,
             intentDebugToken = null,
@@ -321,31 +336,50 @@ class VoiceDictationAndAppCheckTest {
     }
 
     @Test
-    fun appCheck_formatsActionableDebugErrorWithoutLeakingInReleaseOrAlteringOtherErrors() {
+    fun appCheck_formatsActionableDebugErrorWithoutLeakingInReleaseOrRecaptchaFallback() {
         val raw = "Firebase App Check token is invalid."
         assertTrue(isAppCheckFailureMessage(raw))
         assertFalse(isAppCheckFailureMessage("Network timed out"))
 
-        // Debug build includes the exact device debug token so the user can allowlist it without Logcat
+        // Debug provider mode includes the exact device debug token so devs can allowlist it
         val debugFormatted = formatAppCheckAiError(
             rawMessage = raw,
             isDebugBuild = true,
-            localDebugToken = "abc-123-uuid"
+            localDebugToken = "abc-123-uuid",
+            activeMode = AppCheckProviderMode.DEBUG_GENERATED_TOKEN
         )
         assertTrue(debugFormatted.startsWith(raw))
         assertTrue(debugFormatted.contains("abc-123-uuid"))
         assertTrue(debugFormatted.contains("FIREBASE_APPCHECK_DEBUG_TOKEN"))
 
+        // Sideloaded debug APK using reCAPTCHA must NOT display a stale debug UUID from prior installs
+        val recaptchaFallbackFormatted = formatAppCheckAiError(
+            rawMessage = raw,
+            isDebugBuild = true,
+            localDebugToken = "58979556-7e71-4817-b6f9-d10a9d553935",
+            activeMode = AppCheckProviderMode.DEBUG_RECAPTCHA_FALLBACK
+        )
+        assertEquals(raw, recaptchaFallbackFormatted)
+
         // Release build never exposes debug token hints
         val releaseFormatted = formatAppCheckAiError(
             rawMessage = raw,
             isDebugBuild = false,
-            localDebugToken = "abc-123-uuid"
+            localDebugToken = "abc-123-uuid",
+            activeMode = AppCheckProviderMode.RELEASE_RECAPTCHA
         )
         assertEquals(raw, releaseFormatted)
 
         // Non-App-Check errors pass through verbatim
         val otherError = "AI parsing timed out after 60 seconds."
-        assertEquals(otherError, formatAppCheckAiError(otherError, isDebugBuild = true, localDebugToken = "abc-123-uuid"))
+        assertEquals(
+            otherError,
+            formatAppCheckAiError(
+                otherError,
+                isDebugBuild = true,
+                localDebugToken = "abc-123-uuid",
+                activeMode = AppCheckProviderMode.DEBUG_GENERATED_TOKEN
+            )
+        )
     }
 }
