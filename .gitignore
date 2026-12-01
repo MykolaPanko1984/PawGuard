@@ -11,6 +11,8 @@
 .DS_Store
 /build
 /qa-reports/
+/QA_AUDIT_REPORT.html
+/QA_TEST_EXECUTION_REPORT.html
 /captures
 .externalNativeBuild
 .cxx
