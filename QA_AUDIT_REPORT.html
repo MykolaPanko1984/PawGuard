@@ -1,0 +1,816 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="PawGuard repository quality assurance audit: business-flow coverage, UX risks, and prioritized test plan.">
+  <title>PawGuard QA Audit Report</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #19332c;
+      --muted: #536861;
+      --green: #245c49;
+      --green-pale: #eaf4ef;
+      --amber: #805516;
+      --amber-pale: #fff5df;
+      --red: #923d3d;
+      --red-pale: #fff0ef;
+      --line: #d7e2dc;
+      --paper: #ffffff;
+      --canvas: #f3f7f4;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 16px/1.6 Inter, "Segoe UI", Arial, sans-serif;
+    }
+
+    a { color: var(--green); }
+
+    .page {
+      width: min(1180px, calc(100% - 36px));
+      margin: 30px auto 56px;
+    }
+
+    .hero {
+      padding: clamp(26px, 5vw, 54px);
+      border-radius: 24px;
+      background: linear-gradient(130deg, #173f32, #2f7259);
+      color: #fff;
+      box-shadow: 0 16px 38px #19332c1c;
+    }
+
+    .eyebrow {
+      margin: 0 0 8px;
+      color: #ccebdc;
+      font-size: .82rem;
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      max-width: 800px;
+      margin: 0;
+      font-size: clamp(2rem, 5vw, 3.4rem);
+      line-height: 1.12;
+    }
+
+    .hero p { max-width: 800px; color: #e4f1ea; }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 24px;
+    }
+
+    .meta span {
+      padding: 5px 11px;
+      border: 1px solid #ffffff50;
+      border-radius: 999px;
+      color: #f5fbf7;
+      font-size: .88rem;
+    }
+
+    nav, section, .callout {
+      margin-top: 22px;
+      padding: 24px clamp(18px, 3vw, 32px);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--paper);
+      box-shadow: 0 5px 16px #19332c08;
+    }
+
+    nav strong { display: block; margin-bottom: 8px; }
+    nav ul { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; padding-left: 20px; }
+    nav a { text-decoration-thickness: 1px; text-underline-offset: 3px; }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: clamp(1.35rem, 3vw, 1.85rem);
+      line-height: 1.25;
+    }
+
+    h3 { margin: 22px 0 6px; font-size: 1.12rem; }
+    p { margin: 8px 0 12px; }
+    li { margin: 5px 0; }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .metric {
+      padding: 15px 17px;
+      border-radius: 13px;
+      background: var(--green-pale);
+    }
+
+    .metric b { display: block; color: var(--green); font-size: 1.45rem; }
+    .metric span { color: var(--muted); font-size: .91rem; }
+    .table-wrap { overflow-x: auto; margin: 16px 0 4px; }
+
+    table {
+      width: 100%;
+      min-width: 850px;
+      border-collapse: collapse;
+      font-size: .94rem;
+    }
+
+    th, td {
+      padding: 13px 14px;
+      border: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th { background: #eaf2ed; color: #173f32; }
+    tbody tr:nth-child(even) { background: #f8faf8; }
+    td:first-child { min-width: 175px; font-weight: 700; }
+
+    .status {
+      display: inline-block;
+      margin: 0 0 6px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: .78rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .partial { background: var(--amber-pale); color: var(--amber); }
+    .gap { background: var(--red-pale); color: var(--red); }
+    .covered { background: var(--green-pale); color: var(--green); }
+
+    .callout {
+      border-left: 5px solid #bb8429;
+      background: #fffaf0;
+    }
+
+    .callout h2 { margin-bottom: 4px; }
+    .phase {
+      margin: 15px 0;
+      padding: 17px 19px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+    }
+
+    .phase h3 { margin: 0 0 7px; }
+    .phase p { margin-bottom: 0; }
+    .p0 { border-left: 5px solid #b8483c; }
+    .p1 { border-left: 5px solid #bb8429; }
+    .p2 { border-left: 5px solid #477f9b; }
+    .test-case {
+      margin: 16px 0;
+      padding: 18px 20px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: #fbfdfb;
+      break-inside: avoid;
+    }
+
+    .test-case h3 { margin: 0 0 8px; }
+    .test-case h4 { margin: 13px 0 3px; font-size: .96rem; }
+    .test-case p { margin: 4px 0; }
+    .test-case ol, .test-case ul { margin: 5px 0; padding-left: 23px; }
+    .test-label {
+      display: inline-block;
+      margin-right: 7px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--green-pale);
+      color: var(--green);
+      font-size: .76rem;
+      font-weight: 700;
+      vertical-align: 2px;
+    }
+
+    .test-run {
+      padding: 16px 18px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: #f7faf8;
+    }
+
+    pre {
+      overflow-x: auto;
+      margin: 10px 0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: #19332c;
+      color: #f4faf6;
+      font: .9rem/1.5 Consolas, "Courier New", monospace;
+      white-space: pre-wrap;
+    }
+
+    code {
+      padding: 2px 5px;
+      border-radius: 5px;
+      background: #eef2ef;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: .9em;
+    }
+
+    footer {
+      padding: 18px 4px;
+      color: var(--muted);
+      font-size: .9rem;
+    }
+
+    @media (max-width: 600px) {
+      .page { width: min(100% - 20px, 1180px); margin-top: 10px; }
+      .hero { border-radius: 17px; }
+      nav, section, .callout { padding: 19px 16px; }
+    }
+
+    @media print {
+      body { background: #fff; font-size: 10pt; }
+      .page { width: 100%; margin: 0; }
+      .hero, nav, section, .callout { box-shadow: none; }
+      .hero { padding: 25px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      nav { display: none; }
+      section, .callout { break-inside: avoid; }
+      tr { break-inside: avoid; }
+      a { color: inherit; text-decoration: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <p class="eyebrow">PawGuard · Quality Engineering</p>
+      <h1>Repository QA Audit &amp; E2E Test Plan</h1>
+      <p>
+        Coverage assessment of the Android architecture, Jetpack Compose screens, ViewModels,
+        Firestore security rules, CI workflows, and existing tests. The focus is critical rescue
+        workflows, user experience, authorization boundaries, and deterministic continuous integration.
+      </p>
+      <div class="meta">
+        <span>Audit snapshot: 1 December 2026</span>
+        <span>Kotlin · Jetpack Compose · MVVM</span>
+        <span>Firebase Auth · Firestore · AI Logic</span>
+      </div>
+    </header>
+
+    <nav aria-label="Report contents">
+      <strong>In this report</strong>
+      <ul>
+        <li><a href="#overview">Executive summary</a></li>
+        <li><a href="#coverage">Coverage gap matrix</a></li>
+        <li><a href="#test-steps">Detailed test steps</a></li>
+        <li><a href="#risks">UX and mobile risks</a></li>
+        <li><a href="#plan">Prioritized test plan</a></li>
+        <li><a href="#test-results">Test execution record</a></li>
+        <li><a href="#ci">CI reliability</a></li>
+      </ul>
+    </nav>
+
+    <section id="overview">
+      <h2>Executive summary</h2>
+      <p>
+        PawGuard has meaningful tests for individual Compose screens, domain helpers, and Firestore
+        authorization rules. The largest gap is integration coverage: many Android tests invoke
+        callbacks supplied by the test rather than exercising the complete ViewModel → repository →
+        persistence journey.
+      </p>
+      <div class="summary-grid" aria-label="Existing test inventory">
+        <div class="metric"><b>65</b><span>JVM, unit, and Robolectric test methods</span></div>
+        <div class="metric"><b>9</b><span>Firestore security-rules tests</span></div>
+        <div class="metric"><b>1</b><span>Sample instrumented test; not a business-flow test</span></div>
+        <div class="metric"><b>2</b><span>GitHub Actions workflows: CI and release verification</span></div>
+      </div>
+      <p>
+        The test inventory spans authentication role resolution, CRUD-oriented UI, maps, exports,
+        localization, media, voice dictation, security rules, and edge cases. Test volume is not
+        equivalent to end-to-end coverage: integrations with Credential Manager, Firestore persistence,
+        and Firebase AI are not driven through complete user journeys by the current Android tests.
+      </p>
+    </section>
+
+    <section id="coverage">
+      <h2>Coverage Gap Matrix</h2>
+      <p>
+        “Current coverage” describes what the repository tests exercise; it does not imply the
+        production integration is fully validated. Priorities assume the app’s central job is
+        reliable animal rescue coordination.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Business flow</th>
+              <th scope="col">Current coverage</th>
+              <th scope="col">Risk / UX gap</th>
+              <th scope="col">Recommended E2E coverage</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Google Sign-In &amp; RBAC</td>
+              <td><span class="status partial">Partial</span><br>
+                Role resolution has unit tests. Compose tests check Viewer restrictions and Admin /
+                Volunteer controls. Rules tests cover unauthenticated access, role changes, PII
+                isolation, and animal permissions.
+              </td>
+              <td>
+                No deterministic test for Credential Manager sign-in success, cancellation,
+                provider/configuration errors, account switching, or the full sign-in → profile →
+                role experience. UI permission checks alone do not prove backend authorization.
+              </td>
+              <td>
+                Add an injectable auth/profile boundary. Test success, cancellation, and failure
+                paths plus safe role loading. Extend Rules tests for cross-owner update/delete and
+                Admin / Viewer role-management boundaries.
+              </td>
+            </tr>
+            <tr>
+              <td>Interactive map &amp; animal CRUD</td>
+              <td><span class="status partial">Partial</span><br>
+                Compose tests cover map rendering, pin selection/tap-to-pin, list filters, editor
+                validation/submission, detail rendering, status callbacks, shelter names, media
+                limits, and delete confirmation.
+              </td>
+              <td>
+                Most screen tests stop at callbacks. They do not prove create/edit/status/delete
+                persists or that list, map, and detail stay consistent. Urgent sharing is mostly
+                checked as a helper invocation rather than verifying the intent payload and resolution.
+              </td>
+              <td>
+                Drive map/list → create → verify list/detail/map → edit → status/shelter change →
+                share payload → delete and verify removal. Cover successful and failed writes.
+              </td>
+            </tr>
+            <tr>
+              <td>Offline-first sync &amp; indicator</td>
+              <td><span class="status gap">Gap</span><br>
+                Sync chips render all three states; Firestore uses persistent local caching and
+                exposes pending-write/cache metadata.
+              </td>
+              <td>
+                No simulated connectivity test proves offline create/update visibility, queued writes,
+                sync after reconnect, or correct indicator transitions.
+              </td>
+              <td>
+                Use a controllable connectivity source with Firestore Emulator. Assert local
+                visibility, pending state, reconnect completion, and that failures are not shown as success.
+              </td>
+            </tr>
+            <tr>
+              <td>Deep links</td>
+              <td><span class="status partial">Partial</span><br>
+                Tests parse a valid <code>pawguard://animal/{id}</code> URI, notification extras,
+                unrelated URLs, and null input. The ViewModel queues links until animal data is available.
+              </td>
+              <td>
+                No test covers full resolution, malformed IDs, deleted/unknown animals, or
+                unauthenticated launch followed by sign-in. A link to an animal that never appears
+                has no clearly tested user-facing outcome.
+              </td>
+              <td>
+                Test Activity intent handling and ViewModel resolution separately: existing ID,
+                delayed snapshot, unknown/deleted ID, malformed URI, notification extra, and
+                unauthenticated launch → sign-in → target. Define and test a not-found outcome.
+              </td>
+            </tr>
+            <tr>
+              <td>AI medical-card parser</td>
+              <td><span class="status partial">Partial</span><br>
+                The service calls Firebase AI directly. Media processing and voice parsing have
+                coverage, including voice JSON fixtures and UI error/retry behavior.
+              </td>
+              <td>
+                Medical-card requests are not isolated behind a fake. There is no deterministic
+                success, malformed/empty response, timeout, or model-failure test through the editor.
+                Voice fixtures do not cover the veterinary-card flow.
+              </td>
+              <td>
+                Add a small injectable AI interface and fake responses. Test EN/UA field mapping,
+                missing/unknown fields, malformed JSON, empty response, timeout/error, and review/edit
+                before save without network calls.
+              </td>
+            </tr>
+            <tr>
+              <td>CSV/PDF reports</td>
+              <td><span class="status partial">Partial</span><br>
+                CSV tests check UTF-8, localization, shelter fields, escaping, formula neutralization,
+                and row counts. Dashboard/list tests verify export callbacks.
+              </td>
+              <td>
+                CSV content is tested but not the complete filter → export → share flow. The PDF
+                Robolectric test accepts a native <code>IllegalStateException</code>, so CI can pass
+                without verifying a valid PDF artifact.
+              </td>
+              <td>
+                Keep export-format unit tests; make PDF generation independently testable and verify
+                valid <code>%PDF-</code> output in a supported environment. Test filtered records,
+                share MIME/URI, and export error feedback.
+              </td>
+            </tr>
+            <tr>
+              <td>EN / UA switching</td>
+              <td><span class="status partial">Partial</span><br>
+                Unit tests compare language resources. Compose tests switch language and verify
+                translated screens, including narrow-screen/layout checks.
+              </td>
+              <td>
+                Language persistence across app/process restart is not covered. Resource completeness
+                does not guarantee every business screen or validation/error state is translated.
+              </td>
+              <td>
+                Verify DataStore language persistence across recreation. Add representative screen and
+                validation/error checks in both languages, including font scaling and RTL.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="test-steps">
+      <h2>Detailed functional test steps</h2>
+      <p>
+        These are reproducible scenarios for manual QA and for converting the coverage plan into
+        automated tests. The audit found the existing coverage described below; scenarios marked
+        <strong>recommended</strong> are gaps, not claims that those tests already exist. Use isolated
+        emulator data and test accounts; never use production records.
+      </p>
+
+      <article class="test-case">
+        <h3><span class="test-label">P0 · QA-AUTH</span>Google Sign-In and role boundaries</h3>
+        <p><strong>Setup:</strong> Use an Auth/Repository fake for app tests and seeded emulator users for Rules tests: Admin, Volunteer, Viewer, and unauthenticated context.</p>
+        <h4>Steps</h4>
+        <ol>
+          <li>Start signed out and open the app. Verify the sign-in screen and language toggle appear.</li>
+          <li>Test successful sign-in with a fake credential; verify the authenticated shell/profile is shown and the loaded role is applied.</li>
+          <li>Repeat with cancellation, no credential, provider/configuration failure, and account switch.</li>
+          <li>As Viewer, attempt create, edit, status change, and delete. As Volunteer, attempt to edit/delete another user’s record and modify a PLACED record.</li>
+          <li>As Admin, change another user’s role and override a PLACED record.</li>
+          <li>Repeat write attempts directly against Firestore Rules using the matching auth contexts.</li>
+        </ol>
+        <h4>Expected</h4>
+        <ul>
+          <li>Signed-out/cancelled/failed sign-in never opens authenticated features; failures are visible and retryable.</li>
+          <li>Role loading follows least privilege until profile data is resolved. UI and Rules both deny Viewer writes.</li>
+          <li>Volunteer ownership and PLACED restrictions apply; Admin-only overrides are allowed. UI restrictions must not be the only enforcement.</li>
+        </ul>
+        <p><strong>Coverage status:</strong> role resolution, some screen controls, and several Rules boundaries exist. Credential Manager journey and the full UI-to-Rules role matrix are recommended additions.</p>
+      </article>
+
+      <article class="test-case">
+        <h3><span class="test-label">P0 · QA-CRUD</span>Map, animal CRUD, status, and urgent sharing</h3>
+        <p><strong>Setup:</strong> Sign in as a Volunteer with an empty isolated registry. Use fake repository persistence for Compose/ViewModel E2E; use an emulator test when validating Firestore persistence.</p>
+        <h4>Steps</h4>
+        <ol>
+          <li>Open the rescue map, tap a location, and choose Add Animal. Confirm the editor receives the selected coordinates.</li>
+          <li>Save without a name, then enter a valid name, species, age, health notes, location, and urgent-adoption reason. Save again.</li>
+          <li>Open the animal from the list; verify detail fields and coordinates. Return to the map and verify its marker/preview.</li>
+          <li>Edit the name and health notes, save, then verify both list and detail show the changes.</li>
+          <li>Change status to In Shelter, enter a shelter name, and verify it appears in the card/detail. Change status away from shelter and verify stale shelter data is cleared.</li>
+          <li>Open the urgent share action. Capture the outgoing intent and inspect text/action contents without launching an external app.</li>
+          <li>Delete the record, cancel once and verify it remains; confirm deletion and verify it disappears from the list/map and cannot be opened from detail.</li>
+          <li>Inject a repository write failure during save/status/delete and verify no success state is displayed and retry/recovery feedback is available.</li>
+        </ol>
+        <h4>Expected</h4>
+        <ul>
+          <li>Required-name validation blocks the first save; valid form data persists and remains consistent across screens.</li>
+          <li>Map pin and profile coordinates match the selected point. Status changes respect permissions and shelter-name normalization.</li>
+          <li>Urgent share content identifies the animal and includes its rescue context; delete requires confirmation.</li>
+          <li>Write failures remain visible and do not produce success-shaped state.</li>
+        </ul>
+        <p><strong>Coverage status:</strong> several screen-level steps and callbacks are covered. Full cross-screen persistence and failure-flow assertions are recommended additions.</p>
+      </article>
+
+      <article class="test-case">
+        <h3><span class="test-label">P1 · QA-OFFLINE</span>Offline write queue and reconnect sync</h3>
+        <p><strong>Setup:</strong> Use a Firestore Emulator with persistence enabled and a controllable network/connectivity switch. Start online with a clean emulator and authenticated Volunteer.</p>
+        <h4>Steps</h4>
+        <ol>
+          <li>Go offline using the test connectivity control; verify the app’s offline indicator.</li>
+          <li>Create a new animal and update an existing non-PLACED animal while offline.</li>
+          <li>Verify the locally cached list/detail reflect both writes and the sync state indicates pending/offline work.</li>
+          <li>Reconnect to the emulator and wait for an observable pending-write transition—do not use a fixed sleep.</li>
+          <li>Read the records from a separate online/emulator context and verify the create/update reached the server.</li>
+          <li>Repeat with a rejected write or emulator unavailable, then recover connectivity.</li>
+        </ol>
+        <h4>Expected</h4>
+        <ul>
+          <li>Queued changes are visible locally and are not mislabeled as server-confirmed success.</li>
+          <li>Pending/offline state transitions to synced only after acknowledgement; failed writes expose an error or recoverable pending state.</li>
+        </ul>
+        <p><strong>Coverage status:</strong> all three chip labels render, but this end-to-end queue/reconnect behavior is currently a gap.</p>
+      </article>
+
+      <article class="test-case">
+        <h3><span class="test-label">P0 · QA-LINK</span>Deep-link resolution and authentication</h3>
+        <p><strong>Setup:</strong> Seed one animal in fake/emulator data. For unauthenticated tests launch MainActivity with an Intent and a fake Auth state.</p>
+        <h4>Steps</h4>
+        <ol>
+          <li>Launch with <code>pawguard://animal/{existingId}</code> while signed in and animal data is already available.</li>
+          <li>Launch the same valid link before the animal snapshot emits; then emit the matching record.</li>
+          <li>Launch with a nonexistent/deleted ID and wait for the defined not-found outcome.</li>
+          <li>Try malformed paths, empty IDs, unrelated schemes/hosts, and a notification extra containing a valid ID.</li>
+          <li>Launch a valid animal link signed out, complete fake sign-in, and then load the animal snapshot.</li>
+        </ol>
+        <h4>Expected</h4>
+        <ul>
+          <li>Valid links open the intended animal exactly once, including delayed data arrival.</li>
+          <li>Invalid links do not crash or open an unrelated animal; the user sees the agreed not-found/auth-required behavior.</li>
+          <li>Unauthenticated users are not shown protected animal content before authentication.</li>
+        </ul>
+        <p><strong>Coverage status:</strong> intent parsing is tested; delayed/full resolution and invalid/deleted user experience remain gaps.</p>
+      </article>
+
+      <article class="test-case">
+        <h3><span class="test-label">P1 · QA-AI</span>AI veterinary-card parse with deterministic responses</h3>
+        <p><strong>Setup:</strong> Inject a fake parser that returns controlled success, malformed/empty output, failure, and timeout results. Do not call a live Firebase AI model.</p>
+        <h4>Steps</h4>
+        <ol>
+          <li>Select a valid sample medical-card image/PDF and request parsing with output language EN; repeat with UA.</li>
+          <li>Verify name, species, age, sex, tag, health notes, vaccinations, urgency, and summary populate the editor according to the response.</li>
+          <li>Edit at least one parsed value, leave an optional field blank, and save; verify the user-edited value is what persists.</li>
+          <li>Return unknown enum values, missing optional fields, empty response, malformed JSON, parser error, and timeout in separate tests.</li>
+          <li>Cancel the coroutine during parse and verify cancellation is not displayed as a successful parse.</li>
+        </ol>
+        <h4>Expected</h4>
+        <ul>
+          <li>Parsing state is visible only while work is active; success is reviewable and never auto-saves without user confirmation.</li>
+          <li>Language and normalization behavior are deterministic. Invalid/empty/error results are surfaced with a retry path.</li>
+          <li>No test requires App Check credentials or network access.</li>
+        </ul>
+        <p><strong>Coverage status:</strong> voice JSON fixtures exist; medical-card AI isolation and editor mapping are recommended additions.</p>
+      </article>
+
+      <article class="test-case">
+        <h3><span class="test-label">P1 · QA-EXPORT</span>Filtered CSV/PDF generation and sharing</h3>
+        <p><strong>Setup:</strong> Use fixture animals covering each status/species, urgent and non-urgent records, Ukrainian text, shelter names, commas/quotes/newlines, and formula-like input.</p>
+        <h4>Steps</h4>
+        <ol>
+          <li>Apply a list filter (for example urgent-only plus species) and start CSV export.</li>
+          <li>Inspect the generated UTF-8 CSV bytes and rows; verify only filtered records appear and escaping/formula neutralization is correct.</li>
+          <li>Generate PDF in a supported renderer environment and validate a non-empty artifact with a PDF signature and expected content.</li>
+          <li>Capture the share request and verify content URI, MIME type, and chooser-safe flags without requiring a target share app.</li>
+          <li>Inject file-generation and share failures; verify progress ends and localized error feedback is shown.</li>
+        </ol>
+        <h4>Expected</h4>
+        <ul>
+          <li>CSV/PDF data matches the active filter and language. Unfiltered or stale shelter data is not exported incorrectly.</li>
+          <li>PDF success is asserted only when a valid PDF is generated; unsupported native rendering must be an explicit skipped/environment condition, not a pass.</li>
+        </ul>
+        <p><strong>Coverage status:</strong> CSV formatting is well covered; full filter/share integration and reliable PDF artifact validation need strengthening.</p>
+      </article>
+
+      <article class="test-case">
+        <h3><span class="test-label">P1 · QA-LOCALE</span>English/Ukrainian switching and persistence</h3>
+        <p><strong>Setup:</strong> Start with a known stored language preference and a representative rescue record with Ukrainian characters.</p>
+        <h4>Steps</h4>
+        <ol>
+          <li>Switch EN → UA from profile/settings and inspect list, editor, validation, status, alerts, and error messages.</li>
+          <li>Switch UA → EN and verify the same surfaces update without losing unsaved form input.</li>
+          <li>Recreate the Activity, then restart the app process and inspect the stored language.</li>
+          <li>Repeat key screens with a larger font scale and RTL layout to catch clipping and overflow.</li>
+        </ol>
+        <h4>Expected</h4>
+        <ul>
+          <li>All visible app strings follow the selected language; user-entered data remains unchanged.</li>
+          <li>Language selection persists through recreation/restart, and important controls remain reachable at large fonts/RTL.</li>
+        </ul>
+        <p><strong>Coverage status:</strong> immediate Compose switching and resource values are tested; process persistence and broad screen completeness remain gaps.</p>
+      </article>
+
+      <article class="test-case">
+        <h3><span class="test-label">P2 · QA-MOBILE</span>Permissions, lifecycle, and state surfaces</h3>
+        <p><strong>Setup:</strong> Run on supported Android Emulator API levels using isolated app data. Use system permission automation only in instrumented tests.</p>
+        <h4>Steps</h4>
+        <ol>
+          <li>Request coarse location, grant it, and verify a valid location recenters the map/editor. Repeat with denial, revoked permission, unavailable GPS, and location failure.</li>
+          <li>On Android 13+, request notification permission and test both grant and denial; verify the UI accurately reflects permission state.</li>
+          <li>Enter an animal draft, rotate/recreate the Activity, and verify supported fields/media state recover as designed.</li>
+          <li>Exercise loading, empty, Firestore error, retry, and successful recovery states using controlled repository emissions.</li>
+          <li>Simulate process death separately from Activity recreation; verify persisted fields recover and document any intentionally non-persistent media drafts.</li>
+        </ol>
+        <h4>Expected</h4>
+        <ul>
+          <li>Permission denial is not a crash or silent failure; users receive clear next steps and can continue without optional permission where appropriate.</li>
+          <li>Loading/error/empty states are distinguishable. Retry returns to success when the fake/emulator recovers.</li>
+          <li>Lifecycle recovery behavior is explicit and repeatable; no arbitrary sleeps are needed.</li>
+        </ul>
+        <p><strong>Coverage status:</strong> limited accessibility/empty-state coverage exists; system permission and lifecycle journeys need an explicit emulator suite.</p>
+      </article>
+
+      <h3>Existing-suite execution steps</h3>
+      <div class="test-run">
+        <p><strong>Android JVM / Robolectric</strong></p>
+        <ol>
+          <li>Install/configure JDK 21, Android SDK Platform 36.1 and Build Tools 36.0.0, accept Android SDK licenses, and supply Firebase Google Services configuration required by Gradle.</li>
+          <li>From repository root, run:</li>
+        </ol>
+        <pre>gradle :app:testDebugUnitTest --continue</pre>
+        <p>Review JUnit XML and HTML reports under <code>app/build/test-results/testDebugUnitTest/</code> and <code>app/build/reports/tests/testDebugUnitTest/</code>.</p>
+
+        <p><strong>Firestore Security Rules (CI-equivalent)</strong></p>
+        <ol>
+          <li>Use Node.js 20 and JDK 21. Install the Firebase CLI and <code>@firebase/rules-unit-testing</code>. The current CI workflow installs these packages without version pins; pin them before relying on repeatable version-specific results.</li>
+          <li>Start the Firestore Emulator on port 8085 and run the test file inside the emulator execution wrapper:</li>
+        </ol>
+        <pre>firebase emulators:exec --project demo-no-project --only firestore "node --test firestore.test.js"</pre>
+        <p>The Rules tests initialize their own test environment and clear Firestore before each test.</p>
+
+        <p><strong>Instrumented tests (only after the P2 suite is added)</strong></p>
+        <ol>
+          <li>Start a compatible Android Emulator and wait for it to be fully booted.</li>
+          <li>Run the explicit connected test task; these tests are not included in <code>testDebugUnitTest</code>.</li>
+        </ol>
+        <pre>gradle :app:connectedDebugAndroidTest</pre>
+      </div>
+    </section>
+
+    <section id="risks">
+      <h2>Critical UX and mobile risks</h2>
+      <ul>
+        <li>
+          <strong>Permissions:</strong> Location denial and location lookup failure have feedback
+          paths in code, but tests do not cover grant, denial, revoked permission, unavailable GPS,
+          or failure callbacks. Notification permission is runtime-gated on Android 13+ and is
+          untested. Voice reducer tests are useful but do not validate actual microphone permission
+          or speech-service availability on a device.
+        </li>
+        <li>
+          <strong>Lifecycle and draft recovery:</strong> The editor saves many fields with Compose
+          saveable state; media drafts also rely on in-memory ViewModel state. Configuration-change
+          and process-death behavior need separate tests, since process death can lose non-persisted
+          media drafts.
+        </li>
+        <li>
+          <strong>Loading, error, and empty states:</strong> Empty list/dashboard behavior has some
+          coverage. The main animal loading/error/retry path is untested. Some media/team/activity
+          observers convert errors into empty lists, which may make a load failure look like “no data.”
+        </li>
+        <li>
+          <strong>Deep-link UX:</strong> URI parsing is covered, but complete navigation and
+          not-found behavior are not. Invalid/deleted links need a defined outcome rather than
+          remaining unresolved.
+        </li>
+        <li>
+          <strong>Map and network behavior:</strong> Rendering and coordinates are covered, but offline
+          tile failures and GPS behavior during permission/network changes are not. Verify the grid
+          fallback as a clear user-facing offline state.
+        </li>
+        <li>
+          <strong>External integrations:</strong> Credential Manager, Firebase Auth, Firestore
+          persistence, and Firebase AI are production integrations. Current UI tests mostly replace
+          callbacks; reliable business-flow tests need explicit seams/fakes or emulator-backed tests.
+        </li>
+        <li>
+          <strong>Instrumented tests:</strong> The only <code>androidTest</code> is a sample package
+          name check and is not run by <code>:app:testDebugUnitTest</code>. System permission dialogs,
+          real Activity recreation, and device-specific Credential Manager behavior are therefore
+          not covered in CI.
+        </li>
+      </ul>
+    </section>
+
+    <section id="plan">
+      <h2>Prioritized implementation plan</h2>
+      <div class="phase p0">
+        <h3>P0 — Close the main integration gaps</h3>
+        <ol>
+          <li>
+            Introduce injectable boundaries for auth, AI, and repository operations where needed.
+            Add deterministic ViewModel tests for loading/error/retry, create/update/delete, status
+            permissions, and pending deep links.
+          </li>
+          <li>
+            Add a Compose-driven CRUD journey with fake persistence, asserting state and navigation
+            across map/list/detail/editor—not only callback invocation.
+          </li>
+          <li>
+            Expand deep-link tests for delayed resolution, invalid/deleted records, and unauthenticated
+            launch followed by authentication.
+          </li>
+          <li>
+            Maintain Firestore Rules tests as a separate security layer; add missing cross-owner
+            update/delete and role-management cases.
+          </li>
+        </ol>
+      </div>
+      <div class="phase p1">
+        <h3>P1 — Offline sync and external integrations</h3>
+        <ol start="5">
+          <li>
+            Test queued writes and sync-indicator transitions using controllable connectivity and
+            Firestore Emulator. Do not rely on real network availability in tests.
+          </li>
+          <li>
+            Add mocked medical-card AI tests for parsing, failure, timeout, language output, and
+            editor review before save.
+          </li>
+          <li>
+            Verify export artifact content and sharing contract. Do not treat an unsupported PDF
+            renderer as proof that PDF export works.
+          </li>
+        </ol>
+      </div>
+      <div class="phase p2">
+        <h3>P2 — Device-specific mobile behavior</h3>
+        <ol start="8">
+          <li>
+            Add a small Android Emulator/instrumented suite for location and notification permission
+            grant/denial, Activity recreation, and process restoration of important drafts.
+          </li>
+          <li>
+            Keep Robolectric/Compose UI tests fast and focused on deterministic screen behavior;
+            reserve hardware/system integration scenarios for a minimal emulator suite.
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="test-results">
+      <h2>Test execution record</h2>
+      <div class="test-run">
+        <p><strong>Latest run:</strong> 1 December 2026. Commands were run from the repository root; the Android unit/Robolectric and connected-instrumented tasks were requested together, and the Rules suite was run independently in the Firestore Emulator.</p>
+        <table>
+          <thead>
+            <tr><th scope="col">Suite</th><th scope="col">Status</th><th scope="col">Result / blocker</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Android unit &amp; Robolectric<br><code>:app:testDebugUnitTest</code></td>
+              <td><span class="status gap">BLOCKED</span></td>
+              <td>
+                Gradle did not reach compilation or execute tests. The available SDK only has Android
+                platforms 31/33 and Build Tools 32.0.0. Android SDK Platform 36.1 and Build Tools
+                36.0.0 are missing and their licenses are not accepted.
+              </td>
+            </tr>
+            <tr>
+              <td>Firestore Rules<br><code>node --test firestore.test.js</code></td>
+              <td><span class="status covered">PASS</span></td>
+              <td>
+                9 tests passed, 0 failed, 0 skipped. The 10-user concurrency/load test passed
+                (36 animals, 144 photos, 36 logs). Ran using Firebase CLI 13.35.1,
+                <code>@firebase/rules-unit-testing</code> 6.0.0, and Node 24.18.0.
+              </td>
+            </tr>
+            <tr>
+              <td>Android connected/instrumented<br><code>:app:connectedDebugAndroidTest</code></td>
+              <td><span class="status gap">BLOCKED</span></td>
+              <td>
+                Gradle could not resolve the required SDK packages, so the task did not execute.
+                ADB also reported the attached device as unauthorized; no usable emulator/device was
+                available for the instrumented run.
+              </td>
+            </tr>
+            <tr>
+              <td>Diff whitespace check<br><code>git diff --check</code></td>
+              <td><span class="status covered">PASS</span></td>
+              <td>No whitespace errors detected in the worktree diff.</td>
+            </tr>
+          </tbody>
+        </table>
+        <p><strong>Firestore emulator warning:</strong> During the concurrent snapshot test the emulator/client logged <code>RESOURCE_EXHAUSTED</code> for a response larger than its 17,825,792-byte receive limit. The test process nevertheless reported 9/9 passing and exited successfully. Consider reducing large-snapshot test payloads or configuring an appropriate emulator/message-size limit so this warning does not hide future issues.</p>
+        <p><strong>Environment note:</strong> npm warned that a transitive package supports Node 18/20/22 while this machine ran Node 24.18.0. The Rules suite still passed; prefer the repository CI’s Node 20 runtime for the canonical run.</p>
+        <p><strong>Interpretation:</strong> The Rules pass validates Firestore authorization behavior, not Android UI/ViewModel integration. Android unit/Robolectric and instrumented results are blocked, not passes. Existing worktree changes were preserved.</p>
+      </div>
+    </section>
+
+    <section id="ci">
+      <h2>CI reliability recommendations</h2>
+      <ul>
+        <li>
+          Continue running JVM/Robolectric tests and Firestore Rules tests independently, publish
+          both reports, and make any Android instrumented task an explicit separate CI job.
+        </li>
+        <li>
+          Pin Firebase Rules test dependencies. The current workflow installs Firebase CLI and
+          <code>@firebase/rules-unit-testing</code> dynamically, which can introduce CI variability.
+        </li>
+        <li>
+          Use fakes for AI/auth and deterministic fixtures for UI tests; use the Firestore Emulator
+          only for the integration/security flows that need persistence or Rules behavior.
+        </li>
+        <li>
+          Avoid network-dependent assertions, arbitrary sleeps, shared mutable test data, and
+          environment-specific PDF assumptions. Give each test an isolated dataset and explicit
+          cleanup.
+        </li>
+      </ul>
+    </section>
+
+    <footer>
+      PawGuard QA audit · Prepared from repository source and test configuration ·
+      Snapshot date: 1 December 2026
+    </footer>
+  </main>
+</body>
+</html>

@@ -222,19 +222,7 @@ class PawGuardViewModel(
         filters
     ) { state, filter ->
         val all = (state as? UiState.Success)?.data ?: emptyList()
-        all.filter { animal ->
-            val matchesStatus = filter.status == null || animal.resolvedStatus() == filter.status
-            val matchesSpecies = filter.species == null || animal.resolvedSpecies() == filter.species
-            val matchesUrgent = !filter.urgentOnly || animal.urgentAdoption
-            val q = filter.searchQuery.trim().lowercase()
-            val matchesQuery = q.isEmpty() ||
-                animal.name.lowercase().contains(q) ||
-                animal.tagNumber.lowercase().contains(q) ||
-                animal.locationLabel.lowercase().contains(q) ||
-                animal.shelterName.lowercase().contains(q) ||
-                animal.healthNotes.lowercase().contains(q)
-            matchesStatus && matchesSpecies && matchesUrgent && matchesQuery
-        }
+        filterAnimals(all, filter)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
     val selectedAnimalMedia: StateFlow<List<AnimalMedia>> = _selectedAnimalId
@@ -866,6 +854,36 @@ class PawGuardViewModel(
 
     companion object {
         private const val TAG = "PawGuardVM"
+
+        internal fun filterAnimals(allAnimals: List<AnimalRecord>, filter: AnimalFilters): List<AnimalRecord> =
+            allAnimals.filter { animal ->
+                val matchesStatus = filter.status == null || animal.resolvedStatus() == filter.status
+                val matchesSpecies = filter.species == null || animal.resolvedSpecies() == filter.species
+                val matchesUrgent = !filter.urgentOnly || animal.urgentAdoption
+                val q = filter.searchQuery.trim().lowercase()
+                val matchesQuery = q.isEmpty() ||
+                    animal.name.lowercase().contains(q) ||
+                    animal.tagNumber.lowercase().contains(q) ||
+                    animal.locationLabel.lowercase().contains(q) ||
+                    animal.shelterName.lowercase().contains(q) ||
+                    animal.healthNotes.lowercase().contains(q)
+                matchesStatus && matchesSpecies && matchesUrgent && matchesQuery
+            }
+
+        internal fun canEditAnimal(role: UserRole, currentUserId: String, animal: AnimalRecord): Boolean =
+            role == UserRole.ADMIN || (
+                role == UserRole.VOLUNTEER &&
+                    animal.resolvedStatus() != AnimalStatus.PLACED &&
+                    (animal.createdByUid == currentUserId || animal.createdByUid.isBlank())
+                )
+
+        internal fun canDeleteAnimal(role: UserRole, currentUserId: String, animal: AnimalRecord): Boolean =
+            role == UserRole.ADMIN || (
+                role == UserRole.VOLUNTEER && animal.createdByUid == currentUserId
+            )
+
+        internal fun canChangeStatus(role: UserRole, animal: AnimalRecord): Boolean =
+            role.canWrite() && (animal.resolvedStatus() != AnimalStatus.PLACED || role == UserRole.ADMIN)
 
         internal fun resolveSafeUserRole(
             profile: UserProfile?,

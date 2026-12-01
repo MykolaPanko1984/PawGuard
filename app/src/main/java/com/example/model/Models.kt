@@ -155,6 +155,8 @@ data class AnimalRecord(
     fun resolvedSpecies(): AnimalSpecies = AnimalSpecies.fromRaw(species)
     fun resolvedStatus(): AnimalStatus = AnimalStatus.fromRaw(status)
     fun resolvedSex(): AnimalSex = AnimalSex.fromRaw(sex)
+    fun safeLatitude(): Double = latitude.takeUnless { !it.isFinite() }?.coerceIn(-90.0, 90.0) ?: 50.4501
+    fun safeLongitude(): Double = longitude.takeUnless { !it.isFinite() }?.coerceIn(-180.0, 180.0) ?: 30.5234
 }
 
 @Keep

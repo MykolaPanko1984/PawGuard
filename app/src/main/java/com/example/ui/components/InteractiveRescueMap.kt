@@ -154,13 +154,18 @@ fun InteractiveRescueMap(
     val context = LocalContext.current
     val imageLoader = rememberOsmImageLoader()
 
-    var mapLat by rememberSaveable { mutableDoubleStateOf(centerLat) }
-    var mapLon by rememberSaveable { mutableDoubleStateOf(centerLon) }
+    fun safeMapLatitude(value: Double): Double =
+        value.takeUnless { !it.isFinite() }?.coerceIn(-85.0, 85.0) ?: 50.4501
+    fun safeMapLongitude(value: Double): Double =
+        value.takeUnless { !it.isFinite() }?.coerceIn(-180.0, 180.0) ?: 30.5234
+
+    var mapLat by rememberSaveable { mutableDoubleStateOf(safeMapLatitude(centerLat)) }
+    var mapLon by rememberSaveable { mutableDoubleStateOf(safeMapLongitude(centerLon)) }
     var zoom by rememberSaveable { mutableIntStateOf(initialZoom.coerceIn(4, 17)) }
 
     LaunchedEffect(centerLat, centerLon) {
-        mapLat = centerLat
-        mapLon = centerLon
+        mapLat = safeMapLatitude(centerLat)
+        mapLon = safeMapLongitude(centerLon)
     }
 
     val pulseTransition = rememberInfiniteTransition(label = "urgentPulse")
@@ -302,7 +307,7 @@ fun InteractiveRescueMap(
 
             // Animal markers
             animals.forEach { animal ->
-                val (wx, wy) = latLonToWorld(animal.latitude, animal.longitude, zoom)
+                val (wx, wy) = latLonToWorld(animal.safeLatitude(), animal.safeLongitude(), zoom)
                 val sx = (wx - centerWorldX) * tileSizePx + widthPx / 2f
                 val sy = (wy - centerWorldY) * tileSizePx + heightPx / 2f
                 if (sx > -80f && sx < widthPx + 80f && sy > -80f && sy < heightPx + 80f) {
@@ -375,8 +380,10 @@ fun InteractiveRescueMap(
             }
 
             // Picked pin marker (in editor picker mode)
-            if (pickerMode && pickedLat != null && pickedLon != null) {
-                val (wx, wy) = latLonToWorld(pickedLat, pickedLon, zoom)
+            if (pickerMode && pickedLat?.isFinite() == true && pickedLon?.isFinite() == true) {
+                val safePickedLat = pickedLat.coerceIn(-85.0, 85.0)
+                val safePickedLon = pickedLon.coerceIn(-180.0, 180.0)
+                val (wx, wy) = latLonToWorld(safePickedLat, safePickedLon, zoom)
                 val sx = (wx - centerWorldX) * tileSizePx + widthPx / 2f
                 val sy = (wy - centerWorldY) * tileSizePx + heightPx / 2f
                 val pinHalf = with(density) { 20.dp.toPx() }
