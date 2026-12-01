@@ -61,6 +61,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.data.LocationFetcher
+import com.example.localization.AppStrings
 import com.example.localization.LocalAppStrings
 import com.example.model.AnimalRecord
 import com.example.model.AnimalStatus
@@ -92,7 +94,9 @@ fun RescueMapScreen(
     onOpenAnimalDetail: (AnimalRecord) -> Unit,
     onAddAnimalAtLocation: (Double, Double) -> Unit,
     onShowMessage: (String) -> Unit,
-    onUpdateAnimalStatusWithShelter: ((AnimalRecord, AnimalStatus, String?) -> Unit)? = null
+    onUpdateAnimalStatusWithShelter: ((AnimalRecord, AnimalStatus, String?) -> Unit)? = null,
+    onShareAnimal: ((AnimalRecord, AppStrings) -> Boolean)? = null,
+    locationFetcher: LocationFetcher? = null
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -111,6 +115,18 @@ fun RescueMapScreen(
     }
 
     fun fetchFreshLocation() {
+        if (locationFetcher != null) {
+            locationFetcher.fetchCurrentLocation(
+                onSuccess = { lat, lon ->
+                    mapCenterLat = lat
+                    mapCenterLon = lon
+                },
+                onUnavailable = {
+                    onShowMessage(strings.locationUnavailable)
+                }
+            )
+            return
+        }
         fusedLocationClient.lastLocation
             .addOnSuccessListener { loc ->
                 if (loc != null) {
@@ -402,7 +418,9 @@ fun RescueMapScreen(
                         ) {
                             OutlinedButton(
                                 onClick = {
-                                    if (!shareUrgentAnimalIntent(context, animal, strings)) {
+                                    val shared = onShareAnimal?.invoke(animal, strings)
+                                        ?: shareUrgentAnimalIntent(context, animal, strings)
+                                    if (!shared) {
                                         onShowMessage(strings.noAppToOpenError)
                                     }
                                 },

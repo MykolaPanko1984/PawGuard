@@ -47,7 +47,7 @@ data class AnimalsSnapshotResult(
 class PawGuardRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
-) {
+) : PawGuardRepositoryContract {
     constructor(context: Context) : this(createConfiguredFirestore(context))
 
     companion object {
@@ -89,7 +89,7 @@ class PawGuardRepository(
         return user.isEmailVerified && user.email.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
     }
 
-    suspend fun ensureUserProfile(preferredLanguage: String): Result<UserProfile> {
+    override suspend fun ensureUserProfile(preferredLanguage: String): Result<UserProfile> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Unauthenticated"))
         val path = "users/$uid"
@@ -140,7 +140,7 @@ class PawGuardRepository(
         }
     }
 
-    fun observeUserProfile(uid: String): Flow<UserProfile?> = flow {
+    override fun observeUserProfile(uid: String): Flow<UserProfile?> = flow {
         require(uid.isNotBlank()) { "User ID must not be blank" }
         val path = "users/$uid"
         emitAll(
@@ -168,7 +168,7 @@ class PawGuardRepository(
         )
     }
 
-    fun observeAllUsersForAdmin(): Flow<List<UserProfile>> = flow {
+    override fun observeAllUsersForAdmin(): Flow<List<UserProfile>> = flow {
         val uid = requireUserId()
         val path = "users"
         emitAll(
@@ -194,7 +194,7 @@ class PawGuardRepository(
         )
     }
 
-    fun observeAnimals(): Flow<AnimalsSnapshotResult> = flow {
+    override fun observeAnimals(): Flow<AnimalsSnapshotResult> = flow {
         val uid = requireUserId()
         val path = "animals"
         emitAll(
@@ -226,7 +226,7 @@ class PawGuardRepository(
         )
     }
 
-    fun observeAnimalMedia(animalId: String): Flow<List<AnimalMedia>> = flow {
+    override fun observeAnimalMedia(animalId: String): Flow<List<AnimalMedia>> = flow {
         val uid = requireUserId()
         require(animalId.isNotBlank()) { "Animal ID must not be blank" }
         val path = "animals/$animalId/media"
@@ -255,7 +255,7 @@ class PawGuardRepository(
         )
     }
 
-    fun observeActivityLogs(isAdmin: Boolean, currentUid: String): Flow<List<ActivityLog>> = flow {
+    override fun observeActivityLogs(isAdmin: Boolean, currentUid: String): Flow<List<ActivityLog>> = flow {
         val uid = requireUserId()
         val path = "activity_logs"
         val query = if (isAdmin) {
@@ -285,7 +285,7 @@ class PawGuardRepository(
         )
     }
 
-    suspend fun createAnimal(
+    override suspend fun createAnimal(
         animal: AnimalRecord,
         mediaDrafts: List<PendingMediaDraft>,
         actorRole: UserRole,
@@ -393,16 +393,16 @@ class PawGuardRepository(
         }
     }
 
-    suspend fun updateAnimal(
+    override suspend fun updateAnimal(
         animal: AnimalRecord,
         newMediaDrafts: List<PendingMediaDraft>,
         totalPhotoCount: Int,
         totalVideoCount: Int,
         actorRole: UserRole,
         isOnline: Boolean,
-        removedMediaIds: List<String> = emptyList(),
-        removedLocalPaths: List<String> = emptyList(),
-        appContext: Context? = null
+        removedMediaIds: List<String>,
+        removedLocalPaths: List<String>,
+        appContext: Context?
     ): Result<WriteOutcome> {
         val path = "animals/${animal.id}"
         return try {
@@ -511,12 +511,12 @@ class PawGuardRepository(
         }
     }
 
-    suspend fun updateAnimalStatus(
+    override suspend fun updateAnimalStatus(
         animal: AnimalRecord,
         newStatus: AnimalStatus,
         actorRole: UserRole,
         isOnline: Boolean,
-        shelterName: String? = null
+        shelterName: String?
     ): Result<WriteOutcome> {
         val path = "animals/${animal.id}"
         return try {
@@ -570,11 +570,11 @@ class PawGuardRepository(
         }
     }
 
-    suspend fun deleteAnimal(
+    override suspend fun deleteAnimal(
         animal: AnimalRecord,
         actorRole: UserRole,
         isOnline: Boolean,
-        appContext: Context? = null
+        appContext: Context?
     ): Result<WriteOutcome> {
         val path = "animals/${animal.id}"
         return try {
@@ -640,7 +640,7 @@ class PawGuardRepository(
         }
     }
 
-    suspend fun updateUserRole(
+    override suspend fun updateUserRole(
         targetUser: UserProfile,
         newRole: UserRole,
         actorRole: UserRole,
@@ -683,7 +683,7 @@ class PawGuardRepository(
         }
     }
 
-    suspend fun updateOwnPreferredLanguage(langCode: String, isOnline: Boolean): Result<Unit> {
+    override suspend fun updateOwnPreferredLanguage(langCode: String, isOnline: Boolean): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.success(Unit)
         val path = "users/$uid"
         return try {
@@ -705,7 +705,7 @@ class PawGuardRepository(
         }
     }
 
-    suspend fun recordCustomActivity(
+    override suspend fun recordCustomActivity(
         action: ActivityAction,
         targetId: String,
         targetName: String,

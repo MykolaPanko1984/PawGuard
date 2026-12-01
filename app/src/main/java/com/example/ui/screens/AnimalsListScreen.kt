@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
+import com.example.localization.AppStrings
 import com.example.localization.LocalAppStrings
 import com.example.model.AnimalRecord
 import com.example.model.AnimalSpecies
@@ -99,7 +100,8 @@ fun AnimalsListScreen(
     onAddAnimal: () -> Unit,
     onExportCsv: () -> Unit,
     onExportPdf: () -> Unit,
-    onUpdateAnimalStatusWithShelter: ((AnimalRecord, AnimalStatus, String?) -> Unit)? = null
+    onUpdateAnimalStatusWithShelter: ((AnimalRecord, AnimalStatus, String?) -> Unit)? = null,
+    onShareAnimal: ((AnimalRecord, AppStrings) -> Boolean)? = null
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -320,7 +322,10 @@ fun AnimalsListScreen(
                                     onUpdateAnimalStatus(animal, newSt)
                                 }
                             },
-                            onShareClick = { shareUrgentAnimalIntent(context, animal, strings) },
+                            onShareClick = {
+                                onShareAnimal?.invoke(animal, strings)
+                                    ?: shareUrgentAnimalIntent(context, animal, strings)
+                            },
                             onClick = { onOpenAnimalDetail(animal) }
                         )
                     }

@@ -760,5 +760,347 @@ test("Optional shelterName field: create with/without shelterName, quick status 
   );
 });
 
+test("RBAC boundary: volunteer cannot delete another volunteer's animal, tamper ownership, or edit any PLACED record", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 4000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(OTHER_UID).set({
+      uid: OTHER_UID,
+      displayName: "Taras Volunteer",
+      email: "taras@example.com",
+      role: "volunteer",
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("animals").doc("vol1_active").set(
+      validAnimalPayload(VOLUNTEER_UID, { name: "Active Dog", status: "ON_STREET" })
+    );
+    await db.collection("animals").doc("vol1_placed").set(
+      validAnimalPayload(VOLUNTEER_UID, { name: "Adopted Cat", status: "PLACED" })
+    );
+  });
+
+  const vol1Db = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
+  const vol2Db = testEnv.authenticatedContext(OTHER_UID).firestore();
+
+  // Another volunteer CANNOT delete vol1's animal
+  await assertFails(vol2Db.collection("animals").doc("vol1_active").delete());
+  await assertFails(vol2Db.collection("animals").doc("vol1_placed").delete());
+
+  // Another volunteer CANNOT hijack createdByUid / createdByName / createdAt / registryScope
+  await assertFails(
+    vol2Db.collection("animals").doc("vol1_active").update({
+      createdByUid: OTHER_UID,
+      updatedByUid: OTHER_UID,
+      updatedByName: "Taras Volunteer",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    vol2Db.collection("animals").doc("vol1_active").update({
+      registryScope: "private_scope",
+      updatedByUid: OTHER_UID,
+      updatedByName: "Taras Volunteer",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Neither the owner volunteer NOR another volunteer can modify a PLACED animal (status or fields)
+  await assertFails(
+    vol1Db.collection("animals").doc("vol1_placed").update({
+      name: "Changed Placed Name",
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    vol2Db.collection("animals").doc("vol1_placed").update({
+      status: "IN_SHELTER",
+      updatedByUid: OTHER_UID,
+      updatedByName: "Taras Volunteer",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Creator volunteer CAN delete their own animal
+  await assertSucceeds(vol1Db.collection("animals").doc("vol1_active").delete());
+});
+
+test("RBAC boundary: Viewer cannot create, update, delete animals/media, or manage user roles/PII", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 4000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("animals").doc("viewer_target").set(
+      validAnimalPayload(VOLUNTEER_UID, { name: "Protected Dog", status: "ON_STREET" })
+    );
+    await db
+      .collection("animals")
+      .doc("viewer_target")
+      .collection("media")
+      .doc("m_v1")
+      .set({
+        animalId: "viewer_target",
+        registryScope: "public_rescue",
+        mediaType: "PHOTO",
+        fileName: "p.jpg",
+        mimeType: "image/jpeg",
+        dataBase64: "iVBORw0KGgo=",
+        uploadedByUid: VOLUNTEER_UID,
+        createdAt: now,
+      });
+  });
+
+  const viewerDb = testEnv.authenticatedContext(VIEWER_UID).firestore();
+
+  // Viewer CAN read scoped animals, scoped media, and own user profile
+  await assertSucceeds(
+    viewerDb.collection("animals").where("registryScope", "==", "public_rescue").get()
+  );
+  await assertSucceeds(
+    viewerDb
+      .collection("animals")
+      .doc("viewer_target")
+      .collection("media")
+      .where("registryScope", "==", "public_rescue")
+      .get()
+  );
+  await assertSucceeds(viewerDb.collection("users").doc(VIEWER_UID).get());
+
+  // Viewer CANNOT write or delete animals
+  await assertFails(
+    viewerDb.collection("animals").doc("viewer_new").set(validAnimalPayload(VIEWER_UID))
+  );
+  await assertFails(
+    viewerDb.collection("animals").doc("viewer_target").update({
+      status: "IN_FOSTER",
+      updatedByUid: VIEWER_UID,
+      updatedByName: "Viewer Guest",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(viewerDb.collection("animals").doc("viewer_target").delete());
+
+  // Viewer CANNOT create or delete media
+  await assertFails(
+    viewerDb
+      .collection("animals")
+      .doc("viewer_target")
+      .collection("media")
+      .doc("m_viewer")
+      .set({
+        animalId: "viewer_target",
+        registryScope: "public_rescue",
+        mediaType: "PHOTO",
+        fileName: "v.jpg",
+        mimeType: "image/jpeg",
+        dataBase64: "iVBORw0KGgo=",
+        uploadedByUid: VIEWER_UID,
+        createdAt: new Date(Date.now() - 1000),
+      })
+  );
+  await assertFails(
+    viewerDb.collection("animals").doc("viewer_target").collection("media").doc("m_v1").delete()
+  );
+
+  // Viewer CANNOT read other users' PII, list users, self-escalate, or change anyone's role
+  await assertFails(viewerDb.collection("users").doc(VOLUNTEER_UID).get());
+  await assertFails(viewerDb.collection("users").get());
+  await assertFails(
+    viewerDb.collection("users").doc(VIEWER_UID).update({
+      role: "volunteer",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    viewerDb.collection("users").doc(VOLUNTEER_UID).update({
+      role: "viewer",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});
+
+test("RBAC boundary: Admin overrides PLACED records, deletes any animal/media, and manages user roles within schema bounds", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 4000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("animals").doc("admin_override_target").set(
+      validAnimalPayload(VOLUNTEER_UID, { name: "Finalized Luna", status: "PLACED" })
+    );
+    await db
+      .collection("animals")
+      .doc("admin_override_target")
+      .collection("media")
+      .doc("m_owner")
+      .set({
+        animalId: "admin_override_target",
+        registryScope: "public_rescue",
+        mediaType: "PHOTO",
+        fileName: "owner.jpg",
+        mimeType: "image/jpeg",
+        dataBase64: "iVBORw0KGgo=",
+        uploadedByUid: VOLUNTEER_UID,
+        createdAt: now,
+      });
+  });
+
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, {
+      email: "punkfranuk@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+
+  // Admin performs full override on terminal PLACED animal
+  await assertSucceeds(
+    adminDb.collection("animals").doc("admin_override_target").update({
+      name: "Luna Reopened",
+      status: "IN_SHELTER",
+      shelterName: "Sirius Shelter",
+      healthNotes: "Returned for vet check",
+      updatedByUid: ADMIN_UID,
+      updatedByName: "Admin Lead",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Admin can promote viewer -> volunteer -> admin and demote back
+  await assertSucceeds(
+    adminDb.collection("users").doc(VIEWER_UID).update({
+      role: "volunteer",
+      updatedAt: new Date(Date.now() - 900),
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("users").doc(VIEWER_UID).update({
+      role: "admin",
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+
+  // Admin still cannot assign invalid role enum or mutate immutable user uid
+  await assertFails(
+    adminDb.collection("users").doc(VIEWER_UID).update({
+      role: "superadmin",
+      updatedAt: new Date(Date.now() - 700),
+    })
+  );
+  await assertFails(
+    adminDb.collection("users").doc(VIEWER_UID).update({
+      uid: "hijacked_uid",
+      updatedAt: new Date(Date.now() - 700),
+    })
+  );
+
+  // Admin can delete any volunteer's media and animal
+  await assertSucceeds(
+    adminDb
+      .collection("animals")
+      .doc("admin_override_target")
+      .collection("media")
+      .doc("m_owner")
+      .delete()
+  );
+  await assertSucceeds(adminDb.collection("animals").doc("admin_override_target").delete());
+});
+
+test("Media ownership & user data permissions: third-party volunteer blocked from deleting another volunteer's media and media updates forbidden", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 4000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(OTHER_UID).set({
+      uid: OTHER_UID,
+      displayName: "Taras Volunteer",
+      email: "taras@example.com",
+      role: "volunteer",
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("animals").doc("media_owner_anm").set(
+      validAnimalPayload(VOLUNTEER_UID, { name: "Media Dog" })
+    );
+    await db
+      .collection("animals")
+      .doc("media_owner_anm")
+      .collection("media")
+      .doc("m_by_vol1")
+      .set({
+        animalId: "media_owner_anm",
+        registryScope: "public_rescue",
+        mediaType: "PHOTO",
+        fileName: "vol1.jpg",
+        mimeType: "image/jpeg",
+        dataBase64: "iVBORw0KGgo=",
+        uploadedByUid: VOLUNTEER_UID,
+        createdAt: now,
+      });
+    await db
+      .collection("animals")
+      .doc("media_owner_anm")
+      .collection("media")
+      .doc("m_by_vol2")
+      .set({
+        animalId: "media_owner_anm",
+        registryScope: "public_rescue",
+        mediaType: "PHOTO",
+        fileName: "vol2.jpg",
+        mimeType: "image/jpeg",
+        dataBase64: "iVBORw0KGgo=",
+        uploadedByUid: OTHER_UID,
+        createdAt: now,
+      });
+  });
+
+  const vol1Db = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
+  const vol2Db = testEnv.authenticatedContext(OTHER_UID).firestore();
+
+  // Media documents are immutable (update always forbidden even for uploader/owner)
+  await assertFails(
+    vol1Db
+      .collection("animals")
+      .doc("media_owner_anm")
+      .collection("media")
+      .doc("m_by_vol1")
+      .update({ fileName: "renamed.jpg" })
+  );
+
+  // Other volunteer CANNOT delete vol1's media on vol1's animal
+  await assertFails(
+    vol2Db
+      .collection("animals")
+      .doc("media_owner_anm")
+      .collection("media")
+      .doc("m_by_vol1")
+      .delete()
+  );
+
+  // Other volunteer CAN delete media they themselves uploaded
+  await assertSucceeds(
+    vol2Db
+      .collection("animals")
+      .doc("media_owner_anm")
+      .collection("media")
+      .doc("m_by_vol2")
+      .delete()
+  );
+
+  // User data: owner can update displayName/preferredLanguage, cannot delete own user doc
+  await assertSucceeds(
+    vol2Db.collection("users").doc(OTHER_UID).update({
+      displayName: "Taras K.",
+      preferredLanguage: "en",
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+  await assertFails(vol2Db.collection("users").doc(OTHER_UID).delete());
+});
+
+
 
 

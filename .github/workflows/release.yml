@@ -66,6 +66,9 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
+      - name: Run Release Notes Generator Tests
+        run: python3 -m unittest discover -s .github/scripts -p "test_*.py" -v
+
       - name: Run Unit & Robolectric Tests
         run: gradle :app:testDebugUnitTest --continue
 
@@ -112,9 +115,47 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  firestore-rules-tests:
+    name: Release Gate — Firestore Security Rules Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (for Firestore Emulator)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Pinned Firebase CLI & Rules Test SDK
+        run: npm install --no-package-lock --no-audit --no-fund
+
+      - name: Run Firestore Security Rules Suite
+        run: |
+          set -o pipefail
+          npm run test:rules | tee /tmp/firestore-rules-test.log
+
+      - name: Publish Firestore Rules Test Summary
+        if: always()
+        run: |
+          {
+            echo "## Release Gate: Firestore Security Rules Tests"
+            echo ""
+            echo '```text'
+            tail -n 60 /tmp/firestore-rules-test.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   release:
     name: Build & Publish GitHub Release
-    needs: [ verify ]
+    needs: [ verify, firestore-rules-tests ]
     runs-on: ubuntu-latest
 
     steps:
@@ -304,26 +345,27 @@ jobs:
           (cd release-assets && sha256sum * > SHA256SUMS.txt)
           ls -lh release-assets
 
+      - name: Generate automatic release notes
+        env:
+          EXTRA_NOTES: ${{ inputs.release_notes }}
+        run: |
+          python3 .github/scripts/generate_release_notes.py \
+            --tag "${{ steps.ver.outputs.tag }}" \
+            --version "${{ steps.ver.outputs.version_name }}" \
+            --version-code "${{ steps.ver.outputs.version_code }}" \
+            --repo "${{ github.repository }}" \
+            --extra-notes "$EXTRA_NOTES" \
+            --assets-dir "release-assets" \
+            --output "release-notes.md"
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          EXTRA_NOTES: ${{ inputs.release_notes }}
         run: |
           TAG="${{ steps.ver.outputs.tag }}"
-          V="${{ steps.ver.outputs.version_name }}"
-          CODE="${{ steps.ver.outputs.version_code }}"
-
-          HEADER="**Build:** PawGuard v${V} (versionCode ${CODE})"
-          if [ -n "$EXTRA_NOTES" ]; then
-            NOTES="${EXTRA_NOTES}"$'\n\n'"${HEADER}"
-          else
-            NOTES="${HEADER}"
-          fi
-
           FLAGS=(
             --title "PawGuard ${TAG}"
-            --notes "$NOTES"
-            --generate-notes
+            --notes-file release-notes.md
           )
           if [ "${{ steps.ver.outputs.is_prerelease }}" = "true" ]; then
             FLAGS+=(--prerelease)

@@ -74,16 +74,19 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.ConnectivityMonitor
+import com.example.data.DeepLinkParser
 import com.example.data.LanguagePreferences
+import com.example.data.LanguagePreferencesContract
+import com.example.data.LocationFetcher
 import com.example.data.MedicalCardAiService
-import com.example.data.NotificationHelper
 import com.example.data.PawGuardRepository
-import com.example.firebase.authStateFlow
 import com.example.firebase.configureAppCheck
 import com.example.firebase.signOutGoogle
 import com.example.localization.AppLanguage
+import com.example.localization.AppStrings
 import com.example.localization.LocalAppStrings
 import com.example.localization.stringsFor
+import com.example.model.AnimalRecord
 import com.example.model.UiState
 import com.example.ui.components.LanguageTogglePill
 import com.example.ui.components.SyncStatusChip
@@ -136,21 +139,8 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        fun extractDeepLinkAnimalId(intent: Intent?): String? {
-            if (intent == null) return null
-            val fromExtra = intent.getStringExtra(NotificationHelper.EXTRA_ANIMAL_ID)
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
-            if (fromExtra != null) return fromExtra
-
-            val data = intent.data ?: return null
-            if (data.scheme.equals("pawguard", ignoreCase = true) &&
-                data.host.equals("animal", ignoreCase = true)
-            ) {
-                return data.lastPathSegment?.trim()?.takeIf { it.isNotEmpty() }
-            }
-            return null
-        }
+        fun extractDeepLinkAnimalId(intent: Intent?): String? =
+            DeepLinkParser.extractAnimalId(intent)
     }
 }
 
@@ -172,28 +162,61 @@ private fun PawGuardAppRoot(
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
+    PawGuardSessionGate(
+        currentUserId = currentUser?.uid,
+        language = language,
+        languagePreferences = languagePreferences,
+        deepLinkAnimalId = deepLinkAnimalId,
+        onDeepLinkConsumed = onDeepLinkConsumed,
+        onLanguageChange = { lang ->
+            scope.launch { languagePreferences.setLanguage(lang) }
+        },
+        onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+    )
+}
+
+@Composable
+internal fun PawGuardSessionGate(
+    currentUserId: String?,
+    language: AppLanguage,
+    languagePreferences: LanguagePreferencesContract,
+    deepLinkAnimalId: String?,
+    onDeepLinkConsumed: () -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit,
+    onAuthSuccess: () -> Unit,
+    authContentOverride: (@Composable () -> Unit)? = null,
+    viewModelProvider: ((String) -> PawGuardViewModel)? = null,
+    onShareAnimal: ((AnimalRecord, AppStrings) -> Boolean)? = null,
+    locationFetcher: LocationFetcher? = null,
+    onSignOutOverride: (() -> Unit)? = null
+) {
     CompositionLocalProvider(LocalAppStrings provides stringsFor(language)) {
         Surface(
             color = MaterialTheme.colorScheme.background,
             modifier = Modifier.fillMaxSize()
         ) {
-            val user = currentUser
-            if (user == null) {
-                AuthScreen(
-                    currentLanguage = language,
-                    onLanguageChange = { lang ->
-                        scope.launch { languagePreferences.setLanguage(lang) }
-                    },
-                    onAuthSuccess = { currentUser = Firebase.auth.currentUser }
-                )
+            if (currentUserId == null) {
+                if (authContentOverride != null) {
+                    authContentOverride()
+                } else {
+                    AuthScreen(
+                        currentLanguage = language,
+                        onLanguageChange = onLanguageChange,
+                        onAuthSuccess = onAuthSuccess
+                    )
+                }
             } else {
                 // Key composition and ViewModel strictly by authenticated UID so account switches tear down cleanly
-                key(user.uid) {
+                key(currentUserId) {
                     PawGuardAuthenticatedShell(
-                        currentUserId = user.uid,
+                        currentUserId = currentUserId,
                         languagePreferences = languagePreferences,
                         deepLinkAnimalId = deepLinkAnimalId,
-                        onDeepLinkConsumed = onDeepLinkConsumed
+                        onDeepLinkConsumed = onDeepLinkConsumed,
+                        viewModelOverride = viewModelProvider?.invoke(currentUserId),
+                        onShareAnimal = onShareAnimal,
+                        locationFetcher = locationFetcher,
+                        onSignOutOverride = onSignOutOverride
                     )
                 }
             }
@@ -203,18 +226,22 @@ private fun PawGuardAppRoot(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PawGuardAuthenticatedShell(
+internal fun PawGuardAuthenticatedShell(
     currentUserId: String,
-    languagePreferences: LanguagePreferences,
+    languagePreferences: LanguagePreferencesContract,
     deepLinkAnimalId: String?,
-    onDeepLinkConsumed: () -> Unit
+    onDeepLinkConsumed: () -> Unit,
+    viewModelOverride: PawGuardViewModel? = null,
+    onShareAnimal: ((AnimalRecord, AppStrings) -> Boolean)? = null,
+    locationFetcher: LocationFetcher? = null,
+    onSignOutOverride: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val strings = LocalAppStrings.current
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
-    val viewModel: PawGuardViewModel = viewModel(
+    val viewModel: PawGuardViewModel = viewModelOverride ?: viewModel(
         key = currentUserId,
         factory = viewModelFactory {
             initializer {
@@ -299,7 +326,8 @@ private fun PawGuardAuthenticatedShell(
                     },
                     onStatusWithShelterChange = { newStatus, shelter ->
                         viewModel.updateStatus(target, newStatus, shelter)
-                    }
+                    },
+                    onShareAnimal = onShareAnimal
                 )
                 return
             } else if (animalsState is UiState.Success) {
@@ -575,7 +603,9 @@ private fun PawGuardAuthenticatedShell(
                                     },
                                     onUpdateAnimalStatusWithShelter = { animal, st, shelter ->
                                         viewModel.updateStatus(animal, st, shelter)
-                                    }
+                                    },
+                                    onShareAnimal = onShareAnimal,
+                                    locationFetcher = locationFetcher
                                 )
                                 PawGuardTab.ANIMALS -> AnimalsListScreen(
                                     animals = filteredAnimals,
@@ -596,7 +626,8 @@ private fun PawGuardAuthenticatedShell(
                                     onExportPdf = { viewModel.exportPdf(context, filteredAnimals) },
                                     onUpdateAnimalStatusWithShelter = { animal, st, shelter ->
                                         viewModel.updateStatus(animal, st, shelter)
-                                    }
+                                    },
+                                    onShareAnimal = onShareAnimal
                                 )
                                 PawGuardTab.ADMIN -> AdminDashboardScreen(
                                     animals = allAnimals,
@@ -626,11 +657,16 @@ private fun PawGuardAuthenticatedShell(
                                         }
                                     },
                                     onSignOut = {
-                                        signOutGoogle(
-                                            credentialManager = credentialManager,
-                                            scope = scope,
-                                            onBeforeSignOut = { viewModel.closeSubScreen() }
-                                        )
+                                        if (onSignOutOverride != null) {
+                                            viewModel.closeSubScreen()
+                                            onSignOutOverride()
+                                        } else {
+                                            signOutGoogle(
+                                                credentialManager = credentialManager,
+                                                scope = scope,
+                                                onBeforeSignOut = { viewModel.closeSubScreen() }
+                                            )
+                                        }
                                     }
                                 )
                             }

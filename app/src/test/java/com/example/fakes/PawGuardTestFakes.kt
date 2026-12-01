@@ -1,0 +1,513 @@
+package com.example.fakes
+
+import android.content.Context
+import android.net.Uri
+import com.example.data.AnimalsSnapshotResult
+import com.example.data.AuthIdentityProvider
+import com.example.data.AuthUserIdentity
+import com.example.data.ConnectivitySource
+import com.example.data.LanguagePreferencesContract
+import com.example.data.MedicalCardAiContract
+import com.example.data.PawGuardRepositoryContract
+import com.example.data.ReportExportContract
+import com.example.localization.AppLanguage
+import com.example.localization.AppStrings
+import com.example.model.ActivityAction
+import com.example.model.ActivityLog
+import com.example.model.AnimalMedia
+import com.example.model.AnimalRecord
+import com.example.model.AnimalStatus
+import com.example.model.ParsedMedicalCard
+import com.example.model.ParsedVoiceIntake
+import com.example.model.PendingMediaDraft
+import com.example.model.UserProfile
+import com.example.model.UserRole
+import com.example.model.WriteOutcome
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+
+class FakeConnectivitySource(initialOnline: Boolean = true) : ConnectivitySource {
+    private val _isOnline = MutableStateFlow(initialOnline)
+    override val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
+
+    var unregistered: Boolean = false
+        private set
+
+    fun setOnline(online: Boolean) {
+        _isOnline.value = online
+    }
+
+    override fun unregister() {
+        unregistered = true
+    }
+}
+
+class FakeLanguagePreferences(initial: AppLanguage = AppLanguage.EN) : LanguagePreferencesContract {
+    private val _languageFlow = MutableStateFlow(initial)
+    override val languageFlow: Flow<AppLanguage> = _languageFlow.asStateFlow()
+
+    var currentLanguage: AppLanguage
+        get() = _languageFlow.value
+        set(value) {
+            _languageFlow.value = value
+        }
+
+    override suspend fun setLanguage(language: AppLanguage) {
+        _languageFlow.value = language
+    }
+}
+
+class FakeAuthIdentityProvider(
+    var identity: AuthUserIdentity? = null
+) : AuthIdentityProvider {
+    override fun currentUser(): AuthUserIdentity? = identity
+}
+
+class FakeMedicalCardAiService : MedicalCardAiContract {
+    data class MedicalCardCall(val uri: Uri, val mimeType: String, val language: AppLanguage)
+    data class VoiceCall(val transcript: String, val language: AppLanguage)
+
+    val medicalCardCalls = mutableListOf<MedicalCardCall>()
+    val voiceCalls = mutableListOf<VoiceCall>()
+
+    var onParseMedicalCard: suspend (Uri, String, AppLanguage) -> Result<ParsedMedicalCard> = { _, _, _ ->
+        Result.failure(IllegalStateException("No fake medical-card AI response configured"))
+    }
+
+    var onParseVoiceIntake: suspend (String, AppLanguage) -> Result<ParsedVoiceIntake> = { _, _ ->
+        Result.failure(IllegalStateException("No fake voice AI response configured"))
+    }
+
+    override suspend fun parseMedicalCard(
+        context: Context,
+        uri: Uri,
+        mimeType: String,
+        outputLanguage: AppLanguage
+    ): Result<ParsedMedicalCard> {
+        medicalCardCalls.add(MedicalCardCall(uri, mimeType, outputLanguage))
+        return onParseMedicalCard(uri, mimeType, outputLanguage)
+    }
+
+    override suspend fun parseVoiceIntake(
+        transcript: String,
+        outputLanguage: AppLanguage
+    ): Result<ParsedVoiceIntake> {
+        voiceCalls.add(VoiceCall(transcript, outputLanguage))
+        return onParseVoiceIntake(transcript, outputLanguage)
+    }
+}
+
+class FakeReportExportContract : ReportExportContract {
+    data class ShareCall(val file: File, val mimeType: String, val title: String)
+
+    val exportedCsvCounts = mutableListOf<Int>()
+    val exportedPdfCounts = mutableListOf<Int>()
+    val shareCalls = mutableListOf<ShareCall>()
+
+    var csvResultProvider: (Context, List<AnimalRecord>, AppStrings) -> Result<File> = { ctx, _, _ ->
+        val file = File(ctx.cacheDir, "fake_report.csv").apply { writeText("Name\n") }
+        Result.success(file)
+    }
+
+    var pdfResultProvider: (Context, List<AnimalRecord>, AppStrings) -> Result<File> = { ctx, _, _ ->
+        val file = File(ctx.cacheDir, "fake_report.pdf").apply { writeText("%PDF-1.4\n%%EOF\n") }
+        Result.success(file)
+    }
+
+    var shareReturnValue: Boolean = true
+
+    override suspend fun exportCsvFile(
+        context: Context,
+        animals: List<AnimalRecord>,
+        strings: AppStrings
+    ): Result<File> {
+        exportedCsvCounts.add(animals.size)
+        return csvResultProvider(context, animals, strings)
+    }
+
+    override suspend fun exportPdfFile(
+        context: Context,
+        animals: List<AnimalRecord>,
+        strings: AppStrings
+    ): Result<File> {
+        exportedPdfCounts.add(animals.size)
+        return pdfResultProvider(context, animals, strings)
+    }
+
+    override fun shareExportedFile(
+        context: Context,
+        file: File,
+        mimeType: String,
+        title: String
+    ): Boolean {
+        shareCalls.add(ShareCall(file, mimeType, title))
+        return shareReturnValue
+    }
+}
+
+/**
+ * Deterministic in-memory repository fake supporting:
+ * - controlled initial loading, errors, and retries;
+ * - offline-queued mutations with pending-write metadata transitions;
+ * - server reconnect flushing and explicit write/sync error injection.
+ */
+class FakePawGuardRepository(
+    private val actorUid: String = "vol_1",
+    private val actorName: String = "Olena Volunteer",
+    initialProfile: UserProfile? = UserProfile(
+        id = actorUid,
+        uid = actorUid,
+        displayName = actorName,
+        email = "olena@example.com",
+        role = UserRole.VOLUNTEER.wireValue,
+        preferredLanguage = "en"
+    ),
+    initialAnimals: List<AnimalRecord>? = emptyList(),
+    initialUsers: List<UserProfile> = listOfNotNull(initialProfile)
+) : PawGuardRepositoryContract {
+
+    private val idCounter = AtomicInteger(1)
+    private val _profiles = MutableStateFlow<Map<String, UserProfile>>(
+        initialUsers.associateBy { it.uid }
+    )
+    private val _animalsSnapshot = MutableStateFlow<AnimalsSnapshotResult?>(
+        initialAnimals?.let {
+            AnimalsSnapshotResult(animals = it, isFromCache = false, hasPendingWrites = false)
+        }
+    )
+    private val _mediaByAnimal = MutableStateFlow<Map<String, List<AnimalMedia>>>(emptyMap())
+    private val _activityLogs = MutableStateFlow<List<ActivityLog>>(emptyList())
+
+    var animalsLoadError: Throwable? = null
+    var nextCreateFailure: Throwable? = null
+    var nextUpdateFailure: Throwable? = null
+    var nextStatusFailure: Throwable? = null
+    var nextDeleteFailure: Throwable? = null
+    var nextRoleFailure: Throwable? = null
+
+    var ensureUserProfileCalls: Int = 0
+        private set
+    val recordedActions = mutableListOf<ActivityAction>()
+
+    private val queuedMutationIds = mutableSetOf<String>()
+
+    fun currentAnimals(): List<AnimalRecord> = _animalsSnapshot.value?.animals ?: emptyList()
+    fun pendingMutationCount(): Int = queuedMutationIds.size
+
+    fun emitAnimals(
+        animals: List<AnimalRecord>,
+        isFromCache: Boolean = false,
+        hasPendingWrites: Boolean = queuedMutationIds.isNotEmpty()
+    ) {
+        _animalsSnapshot.value = AnimalsSnapshotResult(
+            animals = animals,
+            isFromCache = isFromCache,
+            hasPendingWrites = hasPendingWrites
+        )
+    }
+
+    fun setUserProfile(profile: UserProfile) {
+        _profiles.value = _profiles.value + (profile.uid to profile)
+    }
+
+    fun setMedia(animalId: String, media: List<AnimalMedia>) {
+        _mediaByAnimal.value = _mediaByAnimal.value + (animalId to media)
+    }
+
+    /**
+     * Simulates Firestore background sync completing after connectivity returns.
+     */
+    fun flushPendingOfflineWrites() {
+        queuedMutationIds.clear()
+        val current = _animalsSnapshot.value ?: return
+        _animalsSnapshot.value = current.copy(isFromCache = false, hasPendingWrites = false)
+    }
+
+    override suspend fun ensureUserProfile(preferredLanguage: String): Result<UserProfile> {
+        ensureUserProfileCalls++
+        val existing = _profiles.value[actorUid]
+        if (existing != null) return Result.success(existing)
+        val created = UserProfile(
+            id = actorUid,
+            uid = actorUid,
+            displayName = actorName,
+            email = "$actorUid@example.com",
+            role = UserRole.VOLUNTEER.wireValue,
+            preferredLanguage = preferredLanguage
+        )
+        _profiles.value = _profiles.value + (actorUid to created)
+        return Result.success(created)
+    }
+
+    override fun observeUserProfile(uid: String): Flow<UserProfile?> =
+        _profiles.map { it[uid] }
+
+    override fun observeAllUsersForAdmin(): Flow<List<UserProfile>> =
+        _profiles.map { it.values.toList() }
+
+    override fun observeAnimals(): Flow<AnimalsSnapshotResult> = flow {
+        val error = animalsLoadError
+        if (error != null) {
+            throw error
+        }
+        _animalsSnapshot.collect { snap ->
+            if (snap != null) {
+                emit(snap)
+            }
+        }
+    }
+
+    override fun observeAnimalMedia(animalId: String): Flow<List<AnimalMedia>> =
+        _mediaByAnimal.map { it[animalId].orEmpty() }
+
+    override fun observeActivityLogs(isAdmin: Boolean, currentUid: String): Flow<List<ActivityLog>> =
+        _activityLogs.map { logs ->
+            if (isAdmin) logs else logs.filter { it.actorUid == currentUid }
+        }
+
+    override suspend fun createAnimal(
+        animal: AnimalRecord,
+        mediaDrafts: List<PendingMediaDraft>,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<Pair<String, WriteOutcome>> {
+        nextCreateFailure?.let { failure ->
+            nextCreateFailure = null
+            return Result.failure(failure)
+        }
+        val cleanName = animal.name.trim()
+        if (cleanName.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Animal name is required"))
+        }
+        val docId = animal.id.takeIf { it.isNotBlank() } ?: "anm_fake_${idCounter.getAndIncrement()}"
+        val photoCount = mediaDrafts.count { it.mediaType.name == "PHOTO" }
+        val videoCount = mediaDrafts.count { it.mediaType.name == "VIDEO" }
+        val normalizedShelter = if (animal.resolvedStatus() == AnimalStatus.IN_SHELTER) {
+            animal.shelterName.trim().take(150)
+        } else {
+            ""
+        }
+        val stored = animal.copy(
+            id = docId,
+            name = cleanName,
+            shelterName = normalizedShelter,
+            photoCount = photoCount.toLong(),
+            videoCount = videoCount.toLong(),
+            createdByUid = actorUid,
+            createdByName = actorName,
+            updatedByUid = actorUid,
+            updatedByName = actorName
+        )
+        val outcome = if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE
+        if (!isOnline) queuedMutationIds.add(docId)
+        val updatedList = listOf(stored) + currentAnimals().filterNot { it.id == docId }
+        _animalsSnapshot.value = AnimalsSnapshotResult(
+            animals = updatedList,
+            isFromCache = !isOnline,
+            hasPendingWrites = queuedMutationIds.isNotEmpty()
+        )
+        if (mediaDrafts.isNotEmpty()) {
+            val savedMedia = mediaDrafts.map { draft ->
+                AnimalMedia(
+                    id = draft.id,
+                    animalId = docId,
+                    mediaType = draft.mediaType.name,
+                    fileName = draft.fileName,
+                    mimeType = draft.mimeType,
+                    dataBase64 = draft.dataBase64,
+                    externalUrl = draft.externalUrl,
+                    localUri = draft.localUri,
+                    durationSec = draft.durationSec,
+                    uploadedByUid = actorUid
+                )
+            }
+            _mediaByAnimal.value = _mediaByAnimal.value + (docId to savedMedia)
+        }
+        appendLog(ActivityAction.ANIMAL_CREATED, docId, cleanName, stored.status, actorRole)
+        return Result.success(docId to outcome)
+    }
+
+    override suspend fun updateAnimal(
+        animal: AnimalRecord,
+        newMediaDrafts: List<PendingMediaDraft>,
+        totalPhotoCount: Int,
+        totalVideoCount: Int,
+        actorRole: UserRole,
+        isOnline: Boolean,
+        removedMediaIds: List<String>,
+        removedLocalPaths: List<String>,
+        appContext: Context?
+    ): Result<WriteOutcome> {
+        nextUpdateFailure?.let { failure ->
+            nextUpdateFailure = null
+            return Result.failure(failure)
+        }
+        val existing = currentAnimals().firstOrNull { it.id == animal.id }
+            ?: return Result.failure(IllegalArgumentException("Animal ${animal.id} not found"))
+        val normalizedShelter = if (animal.resolvedStatus() == AnimalStatus.IN_SHELTER) {
+            animal.shelterName.trim().take(150)
+        } else {
+            ""
+        }
+        val stored = animal.copy(
+            name = animal.name.trim(),
+            shelterName = normalizedShelter,
+            photoCount = totalPhotoCount.toLong(),
+            videoCount = totalVideoCount.toLong(),
+            createdByUid = existing.createdByUid,
+            createdByName = existing.createdByName,
+            updatedByUid = actorUid,
+            updatedByName = actorName
+        )
+        val outcome = if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE
+        if (!isOnline) queuedMutationIds.add(animal.id)
+        val updatedList = currentAnimals().map { if (it.id == animal.id) stored else it }
+        _animalsSnapshot.value = AnimalsSnapshotResult(
+            animals = updatedList,
+            isFromCache = !isOnline,
+            hasPendingWrites = queuedMutationIds.isNotEmpty()
+        )
+        val remainingMedia = _mediaByAnimal.value[animal.id].orEmpty()
+            .filterNot { it.id in removedMediaIds }
+        val addedMedia = newMediaDrafts.map { draft ->
+            AnimalMedia(
+                id = draft.id,
+                animalId = animal.id,
+                mediaType = draft.mediaType.name,
+                fileName = draft.fileName,
+                mimeType = draft.mimeType,
+                dataBase64 = draft.dataBase64,
+                externalUrl = draft.externalUrl,
+                localUri = draft.localUri,
+                durationSec = draft.durationSec,
+                uploadedByUid = actorUid
+            )
+        }
+        _mediaByAnimal.value = _mediaByAnimal.value + (animal.id to (remainingMedia + addedMedia))
+        appendLog(ActivityAction.ANIMAL_UPDATED, animal.id, stored.name, stored.status, actorRole)
+        return Result.success(outcome)
+    }
+
+    override suspend fun updateAnimalStatus(
+        animal: AnimalRecord,
+        newStatus: AnimalStatus,
+        actorRole: UserRole,
+        isOnline: Boolean,
+        shelterName: String?
+    ): Result<WriteOutcome> {
+        nextStatusFailure?.let { failure ->
+            nextStatusFailure = null
+            return Result.failure(failure)
+        }
+        val resolvedShelter = if (newStatus == AnimalStatus.IN_SHELTER) {
+            (shelterName ?: animal.shelterName).trim().take(150)
+        } else {
+            ""
+        }
+        val outcome = if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE
+        if (!isOnline) queuedMutationIds.add(animal.id)
+        val updatedList = currentAnimals().map {
+            if (it.id == animal.id) {
+                it.copy(
+                    status = newStatus.name,
+                    shelterName = resolvedShelter,
+                    updatedByUid = actorUid,
+                    updatedByName = actorName
+                )
+            } else {
+                it
+            }
+        }
+        _animalsSnapshot.value = AnimalsSnapshotResult(
+            animals = updatedList,
+            isFromCache = !isOnline,
+            hasPendingWrites = queuedMutationIds.isNotEmpty()
+        )
+        appendLog(ActivityAction.STATUS_CHANGED, animal.id, animal.name, "${animal.status} -> ${newStatus.name}", actorRole)
+        return Result.success(outcome)
+    }
+
+    override suspend fun deleteAnimal(
+        animal: AnimalRecord,
+        actorRole: UserRole,
+        isOnline: Boolean,
+        appContext: Context?
+    ): Result<WriteOutcome> {
+        nextDeleteFailure?.let { failure ->
+            nextDeleteFailure = null
+            return Result.failure(failure)
+        }
+        val outcome = if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE
+        if (!isOnline) queuedMutationIds.add(animal.id)
+        val updatedList = currentAnimals().filterNot { it.id == animal.id }
+        _animalsSnapshot.value = AnimalsSnapshotResult(
+            animals = updatedList,
+            isFromCache = !isOnline,
+            hasPendingWrites = queuedMutationIds.isNotEmpty()
+        )
+        _mediaByAnimal.value = _mediaByAnimal.value - animal.id
+        appendLog(ActivityAction.ANIMAL_DELETED, animal.id, animal.name, "Deleted", actorRole)
+        return Result.success(outcome)
+    }
+
+    override suspend fun updateUserRole(
+        targetUser: UserProfile,
+        newRole: UserRole,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> {
+        nextRoleFailure?.let { failure ->
+            nextRoleFailure = null
+            return Result.failure(failure)
+        }
+        val updated = targetUser.copy(role = newRole.wireValue)
+        _profiles.value = _profiles.value + (targetUser.uid to updated)
+        appendLog(ActivityAction.ROLE_UPDATED, targetUser.uid, targetUser.displayName, newRole.wireValue, actorRole)
+        return Result.success(if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE)
+    }
+
+    override suspend fun updateOwnPreferredLanguage(langCode: String, isOnline: Boolean): Result<Unit> {
+        _profiles.value[actorUid]?.let { existing ->
+            _profiles.value = _profiles.value + (actorUid to existing.copy(preferredLanguage = langCode))
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun recordCustomActivity(
+        action: ActivityAction,
+        targetId: String,
+        targetName: String,
+        details: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ) {
+        appendLog(action, targetId, targetName, details, actorRole)
+    }
+
+    private fun appendLog(
+        action: ActivityAction,
+        targetId: String,
+        targetName: String,
+        details: String,
+        actorRole: UserRole
+    ) {
+        recordedActions.add(action)
+        val entry = ActivityLog(
+            id = "log_${idCounter.getAndIncrement()}",
+            actorUid = actorUid,
+            actorName = actorName,
+            actorRole = actorRole.wireValue,
+            action = action.name,
+            targetId = targetId,
+            targetName = targetName,
+            details = details
+        )
+        _activityLogs.value = listOf(entry) + _activityLogs.value
+    }
+}
