@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -16,8 +17,29 @@ android {
     applicationId = "com.aistudio.pawguard.kxtrzm"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+
+    val versionProps = Properties().apply {
+      val propsFile = rootProject.file("version.properties")
+      if (propsFile.exists()) {
+        propsFile.inputStream().use { load(it) }
+      }
+    }
+    val defaultVersionName = listOf(
+      versionProps.getProperty("VERSION_MAJOR", "1"),
+      versionProps.getProperty("VERSION_MINOR", "0"),
+      versionProps.getProperty("VERSION_PATCH", "0")
+    ).joinToString(".")
+    val defaultVersionCode = versionProps.getProperty("VERSION_CODE", "1").toIntOrNull() ?: 1
+
+    val resolvedVersionCode = (project.findProperty("versionCode") as? String)?.toIntOrNull()
+      ?: System.getenv("APP_VERSION_CODE")?.toIntOrNull()
+      ?: defaultVersionCode
+    val resolvedVersionName = (project.findProperty("versionName") as? String)?.takeIf { it.isNotBlank() }
+      ?: System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() }
+      ?: defaultVersionName
+
+    versionCode = resolvedVersionCode
+    versionName = resolvedVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

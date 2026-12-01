@@ -1,9 +1,17 @@
-name: Build Android APK
+name: Build Android APK (CI)
 
 on:
   push:
     branches: [ "main" ]
+    paths-ignore:
+      - '**.md'
+  pull_request:
+    branches: [ "main" ]
   workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -18,6 +26,16 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
+
+      - name: Read app version
+        id: ver
+        run: |
+          source version.properties
+          BASE_VERSION="${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH}"
+          DEV_VERSION="${BASE_VERSION}-dev.${GITHUB_RUN_NUMBER}"
+          echo "version_name=${DEV_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Building PawGuard v${DEV_VERSION} (versionCode=${VERSION_CODE})"
 
       - name: Create google-services.json
         env:
@@ -49,11 +67,23 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug
+      - name: Run unit & Robolectric tests
+        run: gradle :app:testDebugUnitTest
 
-      - name: Upload APK
+      - name: Build Debug APK
+        run: >
+          gradle assembleDebug
+          -PversionName=${{ steps.ver.outputs.version_name }}
+          -PversionCode=${{ steps.ver.outputs.version_code }}
+
+      - name: Prepare versioned APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/pawguard-v${{ steps.ver.outputs.version_name }}-debug.apk"
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pawguard-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: pawguard-v${{ steps.ver.outputs.version_name }}-debug-apk
+          path: dist/pawguard-v${{ steps.ver.outputs.version_name }}-debug.apk
+          retention-days: 14

@@ -251,6 +251,15 @@ fun AlertsProfileScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(strings.signOut, fontWeight = FontWeight.SemiBold)
                     }
+
+                    Text(
+                        text = "${strings.appName} v${com.example.BuildConfig.VERSION_NAME} (${com.example.BuildConfig.VERSION_CODE})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .testTag("profile_app_version")
+                    )
                 }
             }
         }
