@@ -115,9 +115,47 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  firestore-rules-tests:
+    name: Release Gate — Firestore Security Rules Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (for Firestore Emulator)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Pinned Firebase CLI & Rules Test SDK
+        run: npm install --no-package-lock --no-audit --no-fund
+
+      - name: Run Firestore Security Rules Suite
+        run: |
+          set -o pipefail
+          npm run test:rules | tee /tmp/firestore-rules-test.log
+
+      - name: Publish Firestore Rules Test Summary
+        if: always()
+        run: |
+          {
+            echo "## Release Gate: Firestore Security Rules Tests"
+            echo ""
+            echo '```text'
+            tail -n 60 /tmp/firestore-rules-test.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   release:
     name: Build & Publish GitHub Release
-    needs: [ verify ]
+    needs: [ verify, firestore-rules-tests ]
     runs-on: ubuntu-latest
 
     steps:

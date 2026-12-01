@@ -1119,7 +1119,8 @@ class PawGuardQaAuditRobolectricTest {
         composeTestRule.onNodeWithTag("map_my_location").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         // No unhandled exception; snackbarFeedback may be null if ActivityResultLauncher handled permission
-        assertTrue(snackbarFeedback == null || snackbarFeedback!!.isNotBlank())
+        val feedback = snackbarFeedback
+        assertTrue(feedback == null || feedback.isNotBlank())
     }
 }
 

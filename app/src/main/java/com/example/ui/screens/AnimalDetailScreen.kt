@@ -71,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import com.example.localization.AppStrings
 import com.example.localization.LocalAppStrings
 import com.example.model.AnimalMedia
 import com.example.model.AnimalRecord
@@ -103,7 +104,8 @@ fun AnimalDetailScreen(
     onDelete: () -> Unit,
     onStatusChange: (AnimalStatus) -> Unit,
     onShowMessage: (String) -> Unit = {},
-    onStatusWithShelterChange: ((AnimalStatus, String?) -> Unit)? = null
+    onStatusWithShelterChange: ((AnimalStatus, String?) -> Unit)? = null,
+    onShareAnimal: ((AnimalRecord, AppStrings) -> Boolean)? = null
 ) {
     BackHandler(onBack = onBack)
 
@@ -156,7 +158,9 @@ fun AnimalDetailScreen(
                 actions = {
                     IconButton(
                         onClick = {
-                            if (!shareUrgentAnimalIntent(context, animal, strings)) {
+                            val shared = onShareAnimal?.invoke(animal, strings)
+                                ?: shareUrgentAnimalIntent(context, animal, strings)
+                            if (!shared) {
                                 onShowMessage(strings.noAppToOpenError)
                             }
                         },
@@ -291,13 +295,16 @@ fun AnimalDetailScreen(
                             }
                             Button(
                                 onClick = {
-                                    if (!shareUrgentAnimalIntent(context, animal, strings)) {
+                                    val shared = onShareAnimal?.invoke(animal, strings)
+                                        ?: shareUrgentAnimalIntent(context, animal, strings)
+                                    if (!shared) {
                                         onShowMessage(strings.noAppToOpenError)
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = StatusStreetRed),
                                 shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.testTag("detail_urgent_share_btn")
                             ) {
                                 Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                             }

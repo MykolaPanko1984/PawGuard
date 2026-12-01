@@ -198,7 +198,8 @@ data class AppStrings(
     val voiceEmptyTranscriptError: String,
     val voiceNetworkError: String,
     val voiceAudioError: String,
-    val voiceServiceBusy: String
+    val voiceServiceBusy: String,
+    val deepLinkAnimalNotFound: String
 ) {
     fun actionLabel(rawAction: String): String = when (rawAction.uppercase()) {
         "ANIMAL_CREATED" -> actionAnimalCreated
@@ -397,7 +398,8 @@ val EnStrings = AppStrings(
     voiceEmptyTranscriptError = "Please dictate or enter a description first.",
     voiceNetworkError = "Speech service had a connection issue. Check your internet or type below.",
     voiceAudioError = "Could not capture microphone audio. Close other audio apps or type below.",
-    voiceServiceBusy = "Voice dictation paused. Tap the microphone to continue speaking."
+    voiceServiceBusy = "Voice dictation paused. Tap the microphone to continue speaking.",
+    deepLinkAnimalNotFound = "Animal record not found or was deleted."
 )
 
 val UkStrings = AppStrings(
@@ -584,7 +586,8 @@ val UkStrings = AppStrings(
     voiceEmptyTranscriptError = "Спочатку продиктуйте або введіть опис тварини.",
     voiceNetworkError = "Помилка з'єднання сервісу розпізнавання мовлення. Перевірте інтернет або введіть текст нижче.",
     voiceAudioError = "Не вдалося отримати звук із мікрофона. Закрийте інші програми запису або введіть текст нижче.",
-    voiceServiceBusy = "Диктування призупинено. Натисніть мікрофон, щоб продовжити."
+    voiceServiceBusy = "Диктування призупинено. Натисніть мікрофон, щоб продовжити.",
+    deepLinkAnimalNotFound = "Запис тварини не знайдено або його видалено."
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

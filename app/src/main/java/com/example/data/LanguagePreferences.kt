@@ -15,10 +15,10 @@ private val Context.pawGuardDataStore: DataStore<Preferences> by preferencesData
     name = "pawguard_preferences"
 )
 
-class LanguagePreferences(private val context: Context) {
+class LanguagePreferences(private val context: Context) : LanguagePreferencesContract {
     private val langKey = stringPreferencesKey("preferred_language")
 
-    val languageFlow: Flow<AppLanguage> = context.pawGuardDataStore.data.map { prefs ->
+    override val languageFlow: Flow<AppLanguage> = context.pawGuardDataStore.data.map { prefs ->
         val saved = prefs[langKey]
         if (saved != null) {
             AppLanguage.fromCode(saved)
@@ -28,7 +28,7 @@ class LanguagePreferences(private val context: Context) {
         }
     }
 
-    suspend fun setLanguage(language: AppLanguage) {
+    override suspend fun setLanguage(language: AppLanguage) {
         context.pawGuardDataStore.edit { prefs ->
             prefs[langKey] = language.code
         }

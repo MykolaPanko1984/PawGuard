@@ -40,16 +40,23 @@
 ### 🚀 Versioning & CI/CD (GitHub Actions)
 
 - **`version.properties`**: Single source of truth for Semantic Versioning (`MAJOR.MINOR.PATCH`) and Android `versionCode`.
-- **CI (`Build Android APK (CI)`)**: Runs unit & Robolectric tests on pushes/PRs to `main` and uploads a versioned dev APK artifact.
+- **CI (`Build & Test Android App (CI)`)**: Runs independent `unit-tests` (Android JVM/Robolectric) and `firestore-rules-tests` (pinned Firebase Emulator rules suite) jobs on pushes/PRs to `main`, then uploads a versioned dev APK artifact.
 - **Releases (`Release PawGuard`)**:
   - Run manually from **Actions → Release PawGuard → Run workflow** (`patch` / `minor` / `major` or a custom version) or push a tag `vX.Y.Z`.
-  - Automatically bumps `version.properties`, tags the commit, runs tests, builds the APK (plus signed Release APK & Play Store AAB when optional release keystore secrets are configured), generates `SHA256SUMS.txt`, and publishes a GitHub Release with an auto-generated changelog.
+  - Runs independent Android unit/Robolectric tests, release-notes script tests, and Firestore Security Rules tests before bumping `version.properties`, tagging the commit, building the APK (plus signed Release APK & Play Store AAB when optional release keystore secrets are configured), generating `SHA256SUMS.txt`, and publishing a GitHub Release with an auto-generated changelog.
 
 ### 🧪 Running Tests Locally
 
 ```bash
-# Android unit & Robolectric UI tests
+# Android unit, ViewModel, Compose CRUD, offline sync, AI parsing & Robolectric tests
 gradle :app:testDebugUnitTest
+
+# Firestore Security Rules tests (uses pinned versions in package.json)
+npm install --no-package-lock
+npm run test:rules
+
+# Release notes generator unit tests
+python3 -m unittest discover -s .github/scripts -p "test_*.py" -v
 
 # Build debug APK
 gradle assembleDebug
@@ -93,16 +100,23 @@ gradle assembleDebug
 ### 🚀 Версіонування та релізи (GitHub Actions)
 
 - **`version.properties`**: Єдине джерело версії у форматі Semantic Versioning (`MAJOR.MINOR.PATCH`) та Android `versionCode`.
-- **CI (`Build Android APK (CI)`)**: При кожному push/PR у гілку `main` запускає автотести та збирає тестовий APK в Artifacts.
+- **CI (`Build & Test Android App (CI)`)**: При кожному push/PR у гілку `main` запускає окремі задачі `unit-tests` (Android JVM/Robolectric) та `firestore-rules-tests` (тести правил безпеки Firestore із зафіксованими версіями), після чого збирає тестовий APK в Artifacts.
 - **Релізи (`Release PawGuard`)**:
   - Запускається вручну через **Actions → Release PawGuard → Run workflow** (`patch` / `minor` / `major` або власна версія) або автоматично при створенні тегу `vX.Y.Z`.
-  - Автоматично оновлює `version.properties`, створює git-тег, запускає тести, збирає APK (а також підписаний Release APK та Play Store AAB за наявності секретів релізного keystore), формує `SHA256SUMS.txt` і публікує **GitHub Release** зі списком змін.
+  - Запускає окремі перевірки Android unit/Robolectric тестів, скрипта генерації release notes і правил безпеки Firestore, автоматично оновлює `version.properties`, створює git-тег, збирає APK (а також підписаний Release APK та Play Store AAB за наявності секретів релізного keystore), формує `SHA256SUMS.txt` і публікує **GitHub Release** зі списком змін.
 
 ### 🧪 Локальний запуск тестів і збірки
 
 ```bash
-# Юніт- та Robolectric UI-тести
+# Юніт-, ViewModel-, Compose CRUD-, офлайн-, ШІ- та Robolectric-тести
 gradle :app:testDebugUnitTest
+
+# Тести правил безпеки Firestore (зафіксовані версії у package.json)
+npm install --no-package-lock
+npm run test:rules
+
+# Тести скрипта автоматичних release notes
+python3 -m unittest discover -s .github/scripts -p "test_*.py" -v
 
 # Збірка debug APK
 gradle assembleDebug

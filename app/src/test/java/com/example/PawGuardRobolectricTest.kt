@@ -355,16 +355,11 @@ class PawGuardRobolectricTest {
         assertTrue(ukSummary.contains("На вулиці: 1"))
         assertTrue(ukSummary.contains("У притулку: 1"))
 
-        // Under Robolectric JVM without native Skia PDF JNI, exportPdfFile catches
-        // PdfDocument's IllegalStateException cleanly instead of crashing the app.
-        val pdfResult = ReportExporter.exportPdfFile(context, sampleAnimals, UkStrings)
-        if (pdfResult.isSuccess) {
-            val pdfFile = pdfResult.getOrThrow()
-            assertTrue(pdfFile.exists() && pdfFile.length() > 100)
-            val header = pdfFile.readBytes().take(5).toByteArray().toString(Charsets.US_ASCII)
-            assertEquals("%PDF-", header)
-        } else {
-            assertTrue(pdfResult.exceptionOrNull() is IllegalStateException)
-        }
+        val pdfModel = ReportExporter.buildPdfReportModel(sampleAnimals, UkStrings, dateText = "2026-12-01 10:00")
+        assertEquals(1, pdfModel.pages.size)
+        assertEquals(2, pdfModel.pages.single().cards.size)
+        assertTrue(pdfModel.summaryLine.contains("На вулиці: 1"))
+        assertTrue(pdfModel.pages.single().cards[0].headerText.contains("Patron"))
+        assertEquals(UkStrings.statusInShelter, pdfModel.pages.single().cards[1].statusLabel)
     }
 }

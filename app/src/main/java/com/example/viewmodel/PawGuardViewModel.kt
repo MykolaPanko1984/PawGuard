@@ -5,13 +5,17 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.ConnectivityMonitor
-import com.example.data.LanguagePreferences
+import com.example.data.AuthIdentityProvider
+import com.example.data.ConnectivitySource
+import com.example.data.DeepLinkParser
+import com.example.data.DefaultReportExportContract
+import com.example.data.FirebaseAuthIdentityProvider
+import com.example.data.LanguagePreferencesContract
 import com.example.data.MediaProcessor
-import com.example.data.MedicalCardAiService
+import com.example.data.MedicalCardAiContract
 import com.example.data.NotificationHelper
-import com.example.data.PawGuardRepository
-import com.example.data.ReportExporter
+import com.example.data.PawGuardRepositoryContract
+import com.example.data.ReportExportContract
 import com.example.localization.AppLanguage
 import com.example.localization.stringsFor
 import com.example.model.ActivityAction
@@ -32,11 +36,10 @@ import com.example.model.UiState
 import com.example.model.UserProfile
 import com.example.model.UserRole
 import com.example.model.WriteOutcome
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -83,12 +86,14 @@ sealed interface VoiceParseState {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PawGuardViewModel(
-    private val repository: PawGuardRepository,
-    private val aiService: MedicalCardAiService,
-    private val connectivityMonitor: ConnectivityMonitor,
-    private val languagePreferences: LanguagePreferences,
+    private val repository: PawGuardRepositoryContract,
+    private val aiService: MedicalCardAiContract,
+    private val connectivityMonitor: ConnectivitySource,
+    private val languagePreferences: LanguagePreferencesContract,
     private val currentUserId: String,
-    private val appContext: Context
+    private val appContext: Context,
+    private val authIdentityProvider: AuthIdentityProvider = FirebaseAuthIdentityProvider(),
+    private val reportExporter: ReportExportContract = DefaultReportExportContract
 ) : ViewModel() {
 
     // Navigation & editor draft state survive configuration changes / screen rotation
@@ -108,6 +113,7 @@ class PawGuardViewModel(
     val editorMediaDrafts: StateFlow<List<PendingMediaDraft>> = _editorMediaDrafts.asStateFlow()
 
     private val _pendingDeepLinkAnimalId = MutableStateFlow<String?>(null)
+    internal val pendingDeepLinkAnimalId: StateFlow<String?> = _pendingDeepLinkAnimalId.asStateFlow()
 
     private val _retryTrigger = MutableStateFlow(0)
 
@@ -155,20 +161,24 @@ class PawGuardViewModel(
     // Least-privilege default: VIEWER until profile loads (unless verified bootstrapped admin)
     val currentUserRole: StateFlow<UserRole> = userProfile
         .map { profile ->
+            val authUser = authIdentityProvider.currentUser()
             resolveSafeUserRole(
                 profile = profile,
-                authEmail = Firebase.auth.currentUser?.email,
-                isEmailVerified = Firebase.auth.currentUser?.isEmailVerified == true
+                authEmail = authUser?.email,
+                isEmailVerified = authUser?.isEmailVerified == true
             )
         }
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000L),
-            resolveSafeUserRole(
-                profile = null,
-                authEmail = Firebase.auth.currentUser?.email,
-                isEmailVerified = Firebase.auth.currentUser?.isEmailVerified == true
-            )
+            run {
+                val authUser = authIdentityProvider.currentUser()
+                resolveSafeUserRole(
+                    profile = null,
+                    authEmail = authUser?.email,
+                    isEmailVerified = authUser?.isEmailVerified == true
+                )
+            }
         )
 
     private val _hasPendingWrites = MutableStateFlow(false)
@@ -377,11 +387,15 @@ class PawGuardViewModel(
     }
 
     fun handleDeepLinkAnimalId(animalId: String?) {
-        val cleanId = animalId?.trim()?.takeIf { it.isNotEmpty() } ?: return
-        val currentAnimals = (animalsState.value as? UiState.Success)?.data
-        if (currentAnimals != null && currentAnimals.any { it.id == cleanId }) {
-            openDetail(cleanId)
+        val cleanId = animalId?.trim()?.takeIf { DeepLinkParser.isValidAnimalId(it) } ?: return
+        val currentState = animalsState.value
+        if (currentState is UiState.Success) {
             _pendingDeepLinkAnimalId.value = null
+            if (currentState.data.any { it.id == cleanId }) {
+                openDetail(cleanId)
+            } else {
+                _snackbarMessages.tryEmit(stringsFor(language.value).deepLinkAnimalNotFound)
+            }
         } else {
             _pendingDeepLinkAnimalId.value = cleanId
         }
@@ -389,9 +403,11 @@ class PawGuardViewModel(
 
     private fun resolvePendingDeepLink(animals: List<AnimalRecord>) {
         val pending = _pendingDeepLinkAnimalId.value ?: return
+        _pendingDeepLinkAnimalId.value = null
         if (animals.any { it.id == pending }) {
-            _pendingDeepLinkAnimalId.value = null
             openDetail(pending)
+        } else {
+            _snackbarMessages.tryEmit(stringsFor(language.value).deepLinkAnimalNotFound)
         }
     }
 
@@ -515,42 +531,58 @@ class PawGuardViewModel(
         }
         viewModelScope.launch {
             _voiceParseState.value = VoiceParseState.Parsing
-            val result = aiService.parseVoiceIntake(cleaned, language.value)
-            result.fold(
-                onSuccess = { parsed ->
-                    _voiceParseState.value = VoiceParseState.Success(parsed)
-                },
-                onFailure = { err ->
-                    _voiceParseState.value = VoiceParseState.Error(
-                        err.localizedMessage ?: "Failed to parse voice input"
-                    )
-                }
-            )
+            try {
+                val result = aiService.parseVoiceIntake(cleaned, language.value)
+                result.fold(
+                    onSuccess = { parsed ->
+                        _voiceParseState.value = VoiceParseState.Success(parsed)
+                    },
+                    onFailure = { err ->
+                        _voiceParseState.value = VoiceParseState.Error(
+                            err.localizedMessage ?: "Failed to parse voice input"
+                        )
+                    }
+                )
+            } catch (e: TimeoutCancellationException) {
+                _voiceParseState.value = VoiceParseState.Error(
+                    e.localizedMessage ?: "Voice AI parsing timed out. Please try again."
+                )
+            } catch (e: CancellationException) {
+                throw e
+            }
         }
     }
 
     fun parseMedicalCardWithAi(uri: Uri, mimeType: String, fileName: String) {
         viewModelScope.launch {
             _aiParseState.value = AiParseState.Parsing
-            val result = aiService.parseMedicalCard(appContext, uri, mimeType, language.value)
-            result.fold(
-                onSuccess = { parsed ->
-                    _aiParseState.value = AiParseState.Success(parsed)
-                    repository.recordCustomActivity(
-                        action = ActivityAction.MEDICAL_PARSED,
-                        targetId = fileName.take(80),
-                        targetName = parsed.name.ifBlank { fileName },
-                        details = "AI parsed medical card ($mimeType)",
-                        actorRole = currentUserRole.value,
-                        isOnline = isOnline.value
-                    )
-                },
-                onFailure = { err ->
-                    _aiParseState.value = AiParseState.Error(
-                        err.localizedMessage ?: "Failed to parse medical card"
-                    )
-                }
-            )
+            try {
+                val result = aiService.parseMedicalCard(appContext, uri, mimeType, language.value)
+                result.fold(
+                    onSuccess = { parsed ->
+                        _aiParseState.value = AiParseState.Success(parsed)
+                        repository.recordCustomActivity(
+                            action = ActivityAction.MEDICAL_PARSED,
+                            targetId = fileName.take(80),
+                            targetName = parsed.name.ifBlank { fileName },
+                            details = "AI parsed medical card ($mimeType)",
+                            actorRole = currentUserRole.value,
+                            isOnline = isOnline.value
+                        )
+                    },
+                    onFailure = { err ->
+                        _aiParseState.value = AiParseState.Error(
+                            err.localizedMessage ?: "Failed to parse medical card"
+                        )
+                    }
+                )
+            } catch (e: TimeoutCancellationException) {
+                _aiParseState.value = AiParseState.Error(
+                    e.localizedMessage ?: "AI parsing timed out. Please try again."
+                )
+            } catch (e: CancellationException) {
+                throw e
+            }
         }
     }
 
@@ -565,8 +597,16 @@ class PawGuardViewModel(
         onComplete: (String) -> Unit
     ) {
         val strings = stringsFor(language.value)
-        if (!currentUserRole.value.canWrite()) {
+        val role = currentUserRole.value
+        if (!role.canWrite()) {
             _snackbarMessages.tryEmit(strings.viewerReadOnlyNotice)
+            return
+        }
+        if (existingAnimal != null &&
+            existingAnimal.resolvedStatus() == AnimalStatus.PLACED &&
+            role != UserRole.ADMIN
+        ) {
+            _snackbarMessages.tryEmit(strings.placedLockNotice)
             return
         }
         viewModelScope.launch {
@@ -751,10 +791,10 @@ class PawGuardViewModel(
         viewModelScope.launch {
             _isExporting.value = true
             try {
-                val res = ReportExporter.exportCsvFile(appContext, animals, strings)
+                val res = reportExporter.exportCsvFile(appContext, animals, strings)
                 res.fold(
                     onSuccess = { file ->
-                        val launched = ReportExporter.shareExportedFile(
+                        val launched = reportExporter.shareExportedFile(
                             activityContext,
                             file,
                             "text/csv",
@@ -785,10 +825,10 @@ class PawGuardViewModel(
         viewModelScope.launch {
             _isExporting.value = true
             try {
-                val res = ReportExporter.exportPdfFile(appContext, animals, strings)
+                val res = reportExporter.exportPdfFile(appContext, animals, strings)
                 res.fold(
                     onSuccess = { file ->
-                        val launched = ReportExporter.shareExportedFile(
+                        val launched = reportExporter.shareExportedFile(
                             activityContext,
                             file,
                             "application/pdf",

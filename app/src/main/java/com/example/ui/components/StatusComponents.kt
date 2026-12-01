@@ -419,7 +419,7 @@ fun Base64PhotoBox(
     }
 }
 
-fun shareUrgentAnimalIntent(context: Context, animal: AnimalRecord, strings: AppStrings): Boolean {
+fun buildUrgentAnimalShareIntent(animal: AnimalRecord, strings: AppStrings): Intent {
     val mapsUrl = String.format(
         Locale.US,
         "https://maps.google.com/?q=%.5f,%.5f",
@@ -450,11 +450,15 @@ fun shareUrgentAnimalIntent(context: Context, animal: AnimalRecord, strings: App
         append(strings.shareTemplateFooter)
     }
 
-    val intent = Intent(Intent.ACTION_SEND).apply {
+    return Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_SUBJECT, "${strings.appName}: ${animal.name}")
         putExtra(Intent.EXTRA_TEXT, text)
     }
+}
+
+fun shareUrgentAnimalIntent(context: Context, animal: AnimalRecord, strings: AppStrings): Boolean {
+    val intent = buildUrgentAnimalShareIntent(animal, strings)
     val chooser = Intent.createChooser(intent, strings.shareUrgent).apply {
         if (context !is Activity) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

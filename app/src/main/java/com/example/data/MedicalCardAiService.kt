@@ -34,7 +34,7 @@ private const val TAG = "MedicalCardAiService"
 private const val AI_TIMEOUT_MS = 60_000L
 private const val MAX_IMAGE_DIM = 1400
 
-class MedicalCardAiService {
+class MedicalCardAiService : MedicalCardAiContract {
 
     private val medicalCardSchema = Schema.obj(
         properties = mapOf(
@@ -141,7 +141,7 @@ class MedicalCardAiService {
         )
     }
 
-    suspend fun parseMedicalCard(
+    override suspend fun parseMedicalCard(
         context: Context,
         uri: Uri,
         mimeType: String,
@@ -188,36 +188,7 @@ class MedicalCardAiService {
                     IllegalStateException("AI returned an empty response.")
                 )
 
-            val json = JSONObject(jsonText)
-            val speciesRaw = json.optString("species", "UNKNOWN")
-            val parsedSpecies = when (speciesRaw.uppercase()) {
-                "DOG" -> AnimalSpecies.DOG
-                "CAT" -> AnimalSpecies.CAT
-                else -> null
-            }
-
-            val vacArray = json.optJSONArray("vaccinations")
-            val vaccines = mutableListOf<String>()
-            if (vacArray != null) {
-                for (i in 0 until minOf(vacArray.length(), 25)) {
-                    val v = vacArray.optString(i).trim()
-                    if (v.isNotEmpty()) vaccines.add(v.take(100))
-                }
-            }
-
-            Result.success(
-                ParsedMedicalCard(
-                    name = json.optString("name", "").trim().take(80),
-                    species = parsedSpecies,
-                    age = json.optString("age", "").trim().take(40),
-                    sex = AnimalSex.fromRaw(json.optString("sex", "UNKNOWN")),
-                    tagNumber = json.optString("tagNumber", "").trim().take(60),
-                    healthNotes = json.optString("healthNotes", "").trim().take(1800),
-                    vaccinations = vaccines,
-                    urgentCareNeeded = json.optBoolean("urgentCareNeeded", false),
-                    summary = json.optString("summary", "").trim().take(2800)
-                )
-            )
+            Result.success(parseMedicalCardJson(jsonText))
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "Medical card parsing timed out", e)
             Result.failure(Exception("AI parsing timed out after 60 seconds. Please try again."))
@@ -234,7 +205,7 @@ class MedicalCardAiService {
         }
     }
 
-    suspend fun parseVoiceIntake(
+    override suspend fun parseVoiceIntake(
         transcript: String,
         outputLanguage: AppLanguage
     ): Result<ParsedVoiceIntake> = withContext(Dispatchers.IO) {
@@ -342,6 +313,41 @@ class MedicalCardAiService {
     }
 
     companion object {
+        internal fun parseMedicalCardJson(jsonText: String): ParsedMedicalCard {
+            val cleaned = jsonText.trim()
+            if (cleaned.isEmpty()) {
+                throw IllegalStateException("AI returned an empty response.")
+            }
+            val json = JSONObject(cleaned)
+            val speciesRaw = json.optString("species", "UNKNOWN")
+            val parsedSpecies = when (speciesRaw.uppercase()) {
+                "DOG" -> AnimalSpecies.DOG
+                "CAT" -> AnimalSpecies.CAT
+                else -> null
+            }
+
+            val vacArray = json.optJSONArray("vaccinations")
+            val vaccines = mutableListOf<String>()
+            if (vacArray != null) {
+                for (i in 0 until minOf(vacArray.length(), 25)) {
+                    val v = vacArray.optString(i).trim()
+                    if (v.isNotEmpty()) vaccines.add(v.take(100))
+                }
+            }
+
+            return ParsedMedicalCard(
+                name = json.optString("name", "").trim().take(80),
+                species = parsedSpecies,
+                age = json.optString("age", "").trim().take(40),
+                sex = AnimalSex.fromRaw(json.optString("sex", "UNKNOWN")),
+                tagNumber = json.optString("tagNumber", "").trim().take(60),
+                healthNotes = json.optString("healthNotes", "").trim().take(1800),
+                vaccinations = vaccines,
+                urgentCareNeeded = json.optBoolean("urgentCareNeeded", false),
+                summary = json.optString("summary", "").trim().take(2800)
+            )
+        }
+
         internal fun parseVoiceIntakeJson(jsonText: String, rawTranscript: String): ParsedVoiceIntake {
             val json = JSONObject(jsonText)
             val parsedSpecies = when (json.optString("species", "UNKNOWN").uppercase()) {

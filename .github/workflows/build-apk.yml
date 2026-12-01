@@ -113,24 +113,18 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Set up Node.js 20
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
-      - name: Install Firebase CLI & Rules Test SDK
-        run: |
-          mkdir -p /tmp/rules-test-deps
-          npm --prefix /tmp/rules-test-deps install --no-save firebase-tools @firebase/rules-unit-testing
+      - name: Install Pinned Firebase CLI & Rules Test SDK
+        run: npm install --no-package-lock --no-audit --no-fund
 
       - name: Run Firestore Security Rules Suite
         run: |
           set -o pipefail
-          NODE_PATH=/tmp/rules-test-deps/node_modules \
-            /tmp/rules-test-deps/node_modules/.bin/firebase emulators:exec \
-            --project demo-no-project \
-            --only firestore \
-            "node --test firestore.test.js" | tee /tmp/firestore-rules-test.log
+          npm run test:rules | tee /tmp/firestore-rules-test.log
 
       - name: Publish Firestore Rules Test Summary
         if: always()
@@ -139,7 +133,7 @@ jobs:
             echo "## Firestore Security Rules Test Results"
             echo ""
             echo '```text'
-            tail -n 40 /tmp/firestore-rules-test.log || true
+            tail -n 60 /tmp/firestore-rules-test.log || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
