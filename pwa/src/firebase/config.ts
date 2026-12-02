@@ -66,11 +66,7 @@ export interface FirebaseBundle {
 let cachedBundle: FirebaseBundle | null = null;
 let appCheckInitialized = false;
 
-export function getFirebaseBundle(): FirebaseBundle | null {
-  if (cachedBundle) return cachedBundle;
-  const env = readFirebaseWebEnv();
-  if (!isFirebaseConfigured(env)) return null;
-
+function initializeFirebaseFromEnv(env: FirebaseWebEnv): FirebaseBundle {
   const app =
     getApps().length > 0
       ? getApps()[0]
@@ -121,6 +117,52 @@ export function getFirebaseBundle(): FirebaseBundle | null {
 
   cachedBundle = { app, auth, db, env };
   return cachedBundle;
+}
+
+export function getFirebaseBundle(): FirebaseBundle | null {
+  if (cachedBundle) return cachedBundle;
+  const env = readFirebaseWebEnv();
+  if (!isFirebaseConfigured(env)) return null;
+  return initializeFirebaseFromEnv(env);
+}
+
+/**
+ * Resolves Firebase config synchronously from VITE_FIREBASE_* env vars first,
+ * and falls back to Firebase Hosting's reserved `/__/firebase/init.json` endpoint
+ * so deploys on `*.web.app` work automatically even without build-time secrets.
+ */
+export async function resolveFirebaseBundleAsync(): Promise<FirebaseBundle | null> {
+  const syncBundle = getFirebaseBundle();
+  if (syncBundle) return syncBundle;
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return null;
+
+  try {
+    const res = await fetch('/__/firebase/init.json', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const raw = (await res.json()) as Partial<FirebaseWebEnv>;
+    const baseEnv = readFirebaseWebEnv();
+    const isFirebaseHost =
+      window.location.hostname.endsWith('.web.app') ||
+      window.location.hostname.endsWith('.firebaseapp.com');
+
+    const merged: FirebaseWebEnv = {
+      apiKey: (raw.apiKey ?? baseEnv.apiKey ?? '').trim(),
+      authDomain: isFirebaseHost
+        ? window.location.host
+        : (raw.authDomain ?? baseEnv.authDomain).trim(),
+      projectId: (raw.projectId ?? baseEnv.projectId).trim(),
+      storageBucket: (raw.storageBucket ?? baseEnv.storageBucket).trim(),
+      messagingSenderId: (raw.messagingSenderId ?? baseEnv.messagingSenderId ?? '').trim(),
+      appId: (raw.appId ?? baseEnv.appId ?? '').trim(),
+      firestoreDatabaseId: baseEnv.firestoreDatabaseId || DEFAULT_FIRESTORE_DATABASE_ID,
+      appCheckSiteKey: baseEnv.appCheckSiteKey
+    };
+
+    if (!isFirebaseConfigured(merged)) return null;
+    return initializeFirebaseFromEnv(merged);
+  } catch {
+    return null;
+  }
 }
 
 export async function consumePendingRedirectResult(auth: Auth): Promise<void> {

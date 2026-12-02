@@ -10,10 +10,8 @@ Installable mobile-first Progressive Web App for PawGuard synced in real time wi
 2. **Verify Authorized Domain:**
    - In Firebase Console → **Authentication → Settings → Authorized domains**, verify `gen-lang-client-0542576536.web.app` is listed.
 3. **Add GitHub Repository Secrets (Settings → Secrets and variables → Actions):**
-   - `VITE_FIREBASE_API_KEY`
-   - `VITE_FIREBASE_MESSAGING_SENDER_ID`
-   - `VITE_FIREBASE_APP_ID`
-   - `FIREBASE_SERVICE_ACCOUNT_GEN_LANG_CLIENT_0542576536` *(Firebase Console → Project settings → Service accounts → Generate new private key)*
+   - `FIREBASE_SERVICE_ACCOUNT_GEN_LANG_CLIENT_0542576536` *(required for automated deploy: Firebase Console → Project settings → Service accounts → Generate new private key)*
+   - `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID` *(can be placed in either Secrets or Variables; when hosted on Firebase Hosting `*.web.app`, the app also automatically falls back to `/__/firebase/init.json`)*
    - *(Optional Phase 2 Web AI)* `VITE_FIREBASE_APP_CHECK_SITE_KEY` *(reCAPTCHA Enterprise site key)*
 4. **Push to `main`:**
    - `.github/workflows/deploy-pwa.yml` automatically typechecks, tests, builds, verifies that `sw.js` excludes `/__/auth/*`, and deploys to `https://gen-lang-client-0542576536.web.app`.

@@ -14,6 +14,7 @@ import {
   FirebaseBundle,
   consumePendingRedirectResult,
   getFirebaseBundle,
+  resolveFirebaseBundleAsync,
   signInWithGoogleSmart,
   signOutUser
 } from '../firebase/config';
@@ -87,8 +88,9 @@ function readAnimalQueryParam(): string | null {
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const firebase = useMemo(() => getFirebaseBundle(), []);
-  const [authReady, setAuthReady] = useState(!firebase);
+  const [firebase, setFirebase] = useState<FirebaseBundle | null>(() => getFirebaseBundle());
+  const [configResolved, setConfigResolved] = useState<boolean>(() => getFirebaseBundle() !== null);
+  const [authReady, setAuthReady] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -138,8 +140,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
+  // Resolve Firebase config via /__/firebase/init.json if not injected at build time
+  useEffect(() => {
+    if (firebase) {
+      setConfigResolved(true);
+      return;
+    }
+    let active = true;
+    resolveFirebaseBundleAsync()
+      .then((bundle) => {
+        if (!active) return;
+        setFirebase(bundle);
+        setConfigResolved(true);
+        if (!bundle) setAuthReady(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setConfigResolved(true);
+        setAuthReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [firebase]);
+
   // Auth listener + same-origin redirect result consumption
   useEffect(() => {
+    if (!configResolved) return;
     if (!firebase) {
       setAuthReady(true);
       return;
@@ -157,7 +184,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     });
     return unsub;
-  }, [firebase]);
+  }, [firebase, configResolved]);
 
   // Bootstrap & observe user profile
   useEffect(() => {
