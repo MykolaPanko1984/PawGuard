@@ -159,10 +159,11 @@ export const AnimalDetailView: React.FC<{
   return (
     <div
       data-testid="animal_detail_view"
-      className="fixed inset-0 z-50 flex flex-col bg-bg app-shell-dvh"
+      className="fixed inset-0 z-[1000] flex flex-col bg-bg app-shell-dvh"
     >
       {/* Top sticky bar */}
-      <header className="safe-top flex items-center justify-between gap-2 border-b border-border bg-surface/95 px-3 py-2.5 backdrop-blur">
+      <header className="safe-top border-b border-border bg-surface/95 px-3 py-2.5 backdrop-blur">
+        <div className="mx-auto flex w-full max-w-xl items-center justify-between gap-2">
         <button
           type="button"
           onClick={onClose}
@@ -208,6 +209,7 @@ export const AnimalDetailView: React.FC<{
               <Trash2 className="h-5 w-5" />
             </button>
           )}
+        </div>
         </div>
       </header>
 
@@ -529,7 +531,7 @@ export const AnimalDetailView: React.FC<{
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 p-4"
+          className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/90 p-4"
           onClick={() => setLightboxImage(null)}
         >
           <button

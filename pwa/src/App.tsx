@@ -206,8 +206,8 @@ const PawGuardShell: React.FC = () => {
 
         {activeTab !== 'map' && activeTab !== 'alerts' && <IosInstallBanner strings={strings} />}
 
-        {/* Active screen */}
-        <main className="relative min-h-0 flex-1 overflow-hidden">
+        {/* Active screen (isolated stacking context so Leaflet z-400 panes never overlap modals) */}
+        <main className="relative isolate min-h-0 flex-1 overflow-hidden">
           {activeTab === 'map' && (
             <RescueMapView
               onCreateAtLocation={(lat, lng) =>
@@ -299,7 +299,7 @@ const PawGuardShell: React.FC = () => {
       {toastMessage && (
         <div
           role="status"
-          className="fixed bottom-24 left-1/2 z-[70] -translate-x-1/2 rounded-full bg-fg px-4 py-2.5 text-xs font-semibold text-bg shadow-xl md:bottom-6"
+          className="fixed bottom-24 left-1/2 z-[1200] -translate-x-1/2 rounded-full bg-fg px-4 py-2.5 text-xs font-semibold text-bg shadow-xl md:bottom-6"
         >
           {toastMessage}
         </div>

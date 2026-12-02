@@ -299,20 +299,20 @@ export const RescueMapView: React.FC<{
   };
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden">
-      {/* Floating unified search bar */}
+    <div className="relative isolate flex h-full w-full flex-col overflow-hidden">
+      {/* Floating unified search bar + tap-to-pin pill stacked cleanly without overlap */}
       <div className="pointer-events-none absolute inset-x-3 top-3 z-[420]">
-        <div className="pointer-events-auto mx-auto max-w-xl">
-          <SearchFilterBar compact />
+        <div className="mx-auto flex max-w-xl flex-col items-center gap-2">
+          <div className="pointer-events-auto w-full">
+            <SearchFilterBar compact />
+          </div>
+          {pinMode && (
+            <div className="pointer-events-auto rounded-full bg-primary px-4 py-2 text-xs font-semibold text-on-primary shadow-lg">
+              {strings.tapMapToPin}
+            </div>
+          )}
         </div>
       </div>
-
-      {/* Tap-to-pin instruction pill */}
-      {pinMode && (
-        <div className="absolute left-1/2 top-44 z-[430] -translate-x-1/2 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-on-primary shadow-lg">
-          {strings.tapMapToPin}
-        </div>
-      )}
 
       {/* Map canvas */}
       <div ref={mapContainerRef} className="h-full w-full flex-1" data-testid="rescue_map_canvas" />

@@ -349,31 +349,33 @@ export const AnimalEditorModal: React.FC<{
   return (
     <div
       data-testid="animal_editor_modal"
-      className="fixed inset-0 z-50 flex flex-col bg-bg app-shell-dvh"
+      className="fixed inset-0 z-[1000] flex flex-col bg-bg app-shell-dvh"
     >
-      <header className="safe-top flex items-center justify-between border-b border-border bg-surface px-4 py-3">
-        <button
-          type="button"
-          onClick={() => {
-            clearEditorDraft(draftKey);
-            onClose();
-          }}
-          className="min-h-[44px] rounded-xl px-2 text-sm font-semibold text-muted-fg hover:text-fg"
-        >
-          {strings.cancel}
-        </button>
-        <h1 className="font-display text-base font-bold text-fg">
-          {existingAnimal ? strings.editAnimal : strings.addAnimal}
-        </h1>
-        <button
-          type="submit"
-          form="pawguard-animal-form"
-          disabled={saving || compressing}
-          data-testid="editor_save_button"
-          className="min-h-[44px] rounded-xl bg-primary px-4 text-sm font-semibold text-on-primary disabled:opacity-60"
-        >
-          {saving ? strings.saving : strings.save}
-        </button>
+      <header className="safe-top border-b border-border bg-surface px-4 py-3">
+        <div className="mx-auto flex w-full max-w-xl items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              clearEditorDraft(draftKey);
+              onClose();
+            }}
+            className="min-h-[44px] rounded-xl px-2 text-sm font-semibold text-muted-fg hover:text-fg"
+          >
+            {strings.cancel}
+          </button>
+          <h1 className="font-display text-base font-bold text-fg">
+            {existingAnimal ? strings.editAnimal : strings.addAnimal}
+          </h1>
+          <button
+            type="submit"
+            form="pawguard-animal-form"
+            disabled={saving || compressing}
+            data-testid="editor_save_button"
+            className="min-h-[44px] rounded-xl bg-primary px-4 text-sm font-semibold text-on-primary disabled:opacity-60"
+          >
+            {saving ? strings.saving : strings.save}
+          </button>
+        </div>
       </header>
 
       <form
