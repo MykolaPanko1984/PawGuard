@@ -616,8 +616,12 @@ class PawGuardTagsSearchHistoryTest {
 
         composeTestRule.onNodeWithTag("animal_card_${createdPatron.id}").assertIsDisplayed()
         composeTestRule.onNodeWithTag("animal_card_${existingCat.id}").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("animal_card_tags_${createdPatron.id}").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("animal_card_date_${createdPatron.id}").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("animal_card_tags_${createdPatron.id}")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag("animal_card_date_${createdPatron.id}")
+            .performScrollTo()
+            .assertIsDisplayed()
 
         // 5. Switch to Rescue Map -> same filter is active (Patron visible, Murchyk filtered out)
         composeTestRule.onNodeWithTag("nav_tab_map").performClick()
