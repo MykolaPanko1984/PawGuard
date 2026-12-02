@@ -50,8 +50,14 @@ import com.example.viewmodel.PawGuardTab
 import com.example.viewmodel.PawGuardViewModel
 import com.example.viewmodel.SearchScope
 import com.google.firebase.Timestamp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -59,6 +65,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.Timeout
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -70,7 +77,25 @@ class PawGuardTagsSearchHistoryTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
+    @get:Rule
+    val perTestTimeout: Timeout = Timeout.seconds(120)
+
     private val storesToClear = mutableListOf<ViewModelStore>()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun runViewModelTest(testBody: suspend TestScope.() -> Unit) {
+        val dispatcher = StandardTestDispatcher()
+        Dispatchers.setMain(dispatcher)
+        try {
+            runTest(dispatcher) {
+                testBody()
+            }
+        } finally {
+            storesToClear.forEach { it.clear() }
+            storesToClear.clear()
+            Dispatchers.resetMain()
+        }
+    }
 
     @After
     fun tearDown() {
@@ -286,7 +311,7 @@ class PawGuardTagsSearchHistoryTest {
     // =========================================================================
 
     @Test
-    fun `unified search filters by tag, microchip id, name, location, multi-token, and selectedTag`() = runBlocking {
+    fun `unified search filters by tag, microchip id, name, location, multi-token, and selectedTag`() = runViewModelTest {
         val patron = AnimalRecord(
             id = "anm_1",
             name = "Patron",
@@ -398,7 +423,7 @@ class PawGuardTagsSearchHistoryTest {
     }
 
     @Test
-    fun `create, edit, and quick status change preserve createdAt and archive every previous update date`() = runBlocking {
+    fun `create, edit, and quick status change preserve createdAt and archive every previous update date`() = runViewModelTest {
         var tickSeconds = 1_770_000_000L
         val repo = FakePawGuardRepository(
             actorUid = "vol_tsh",
