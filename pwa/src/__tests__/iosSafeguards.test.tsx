@@ -121,5 +121,8 @@ describe('iOS Safari PWA safeguards', () => {
     );
     expect(editorSrc).toContain('accept="image/*"');
     expect(editorSrc).not.toMatch(/capture=/);
+
+    const firebaseCfgSrc = readFileSync(resolve(__dirname, '../firebase/config.ts'), 'utf8');
+    expect(firebaseCfgSrc).toContain('popupRedirectResolver: browserPopupRedirectResolver');
   });
 });

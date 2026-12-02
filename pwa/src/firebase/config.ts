@@ -3,6 +3,7 @@ import {
   Auth,
   GoogleAuthProvider,
   browserLocalPersistence,
+  browserPopupRedirectResolver,
   getAuth,
   getRedirectResult,
   indexedDBLocalPersistence,
@@ -82,7 +83,8 @@ function initializeFirebaseFromEnv(env: FirebaseWebEnv): FirebaseBundle {
   let auth: Auth;
   try {
     auth = initializeAuth(app, {
-      persistence: [indexedDBLocalPersistence, browserLocalPersistence]
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+      popupRedirectResolver: browserPopupRedirectResolver
     });
   } catch {
     auth = getAuth(app);
@@ -167,7 +169,7 @@ export async function resolveFirebaseBundleAsync(): Promise<FirebaseBundle | nul
 
 export async function consumePendingRedirectResult(auth: Auth): Promise<void> {
   try {
-    await getRedirectResult(auth);
+    await getRedirectResult(auth, browserPopupRedirectResolver);
   } catch (err) {
     console.warn('Google sign-in redirect check warning:', err);
   }
@@ -183,12 +185,12 @@ export async function signInWithGoogleSmart(auth: Auth): Promise<void> {
 
   const preferRedirect = isIosUserAgent() && isStandaloneDisplayMode();
   if (preferRedirect) {
-    await signInWithRedirect(auth, provider);
+    await signInWithRedirect(auth, provider, browserPopupRedirectResolver);
     return;
   }
 
   try {
-    await signInWithPopup(auth, provider);
+    await signInWithPopup(auth, provider, browserPopupRedirectResolver);
   } catch (err: unknown) {
     const code = (err as { code?: string })?.code ?? '';
     if (
@@ -196,7 +198,7 @@ export async function signInWithGoogleSmart(auth: Auth): Promise<void> {
       code === 'auth/operation-not-supported-in-this-environment' ||
       code === 'auth/cancelled-popup-request'
     ) {
-      await signInWithRedirect(auth, provider);
+      await signInWithRedirect(auth, provider, browserPopupRedirectResolver);
       return;
     }
     throw err;
