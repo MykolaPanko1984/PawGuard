@@ -14,12 +14,12 @@ Installable mobile-first Progressive Web App for PawGuard synced in real time wi
    - `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID` *(can be placed in either Secrets or Variables; when hosted on Firebase Hosting `*.web.app`, the app also automatically falls back to `/__/firebase/init.json`)*
    - *(Optional Phase 2 Web AI)* `VITE_FIREBASE_APP_CHECK_SITE_KEY` *(reCAPTCHA Enterprise site key)*
 4. **Push to `main`:**
-   - `.github/workflows/deploy-pwa.yml` automatically typechecks, tests, builds, verifies that `sw.js` excludes `/__/auth/*`, and deploys to `https://gen-lang-client-0542576536.web.app`.
+   - `.github/workflows/deploy-pwa.yml` automatically typechecks, tests, builds, verifies that `sw.js` excludes `/__/auth/*`, and deploys to `https://gen-lang-client-0542576536.firebaseapp.com` (and `.web.app`).
    - Pull requests automatically deploy temporary preview URLs for iPhone testing before merging.
 
 ## Installing on iPhone
 
-1. Open `https://gen-lang-client-0542576536.web.app` in **Safari** on iPhone.
+1. Open `https://gen-lang-client-0542576536.firebaseapp.com` in **Safari** on iPhone *(same-origin with Google OAuth's pre-authorized `/__/auth/handler`)*
 2. Tap the **Share** button → **Add to Home Screen**.
 3. Open **PawGuard** from the Home Screen icon and sign in with Google.
 

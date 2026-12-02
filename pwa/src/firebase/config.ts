@@ -38,7 +38,7 @@ export function readFirebaseWebEnv(): FirebaseWebEnv {
   return {
     apiKey: (import.meta.env.VITE_FIREBASE_API_KEY ?? '').trim(),
     authDomain: (
-      import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ?? 'gen-lang-client-0542576536.web.app'
+      import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ?? 'gen-lang-client-0542576536.firebaseapp.com'
     ).trim(),
     projectId: (import.meta.env.VITE_FIREBASE_PROJECT_ID ?? 'gen-lang-client-0542576536').trim(),
     storageBucket: (
@@ -143,15 +143,10 @@ export async function resolveFirebaseBundleAsync(): Promise<FirebaseBundle | nul
     if (!res.ok) return null;
     const raw = (await res.json()) as Partial<FirebaseWebEnv>;
     const baseEnv = readFirebaseWebEnv();
-    const isFirebaseHost =
-      window.location.hostname.endsWith('.web.app') ||
-      window.location.hostname.endsWith('.firebaseapp.com');
 
     const merged: FirebaseWebEnv = {
       apiKey: (raw.apiKey ?? baseEnv.apiKey ?? '').trim(),
-      authDomain: isFirebaseHost
-        ? window.location.host
-        : (raw.authDomain ?? baseEnv.authDomain).trim(),
+      authDomain: (raw.authDomain ?? baseEnv.authDomain).trim(),
       projectId: (raw.projectId ?? baseEnv.projectId).trim(),
       storageBucket: (raw.storageBucket ?? baseEnv.storageBucket).trim(),
       messagingSenderId: (raw.messagingSenderId ?? baseEnv.messagingSenderId ?? '').trim(),
