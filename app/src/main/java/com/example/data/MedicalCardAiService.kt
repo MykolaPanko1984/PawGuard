@@ -33,12 +33,16 @@ import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
 private const val TAG = "MedicalCardAiService"
 private const val AI_TIMEOUT_MS = 60_000L
+private const val TRANSIENT_RETRY_DELAY_MS = 1_200L
+private const val PRIMARY_MODEL_NAME = "gemini-3.8-flash"
+private const val FALLBACK_MODEL_NAME = "gemini-3.5-flash-lite"
 private const val MAX_IMAGE_DIM = 1400
 
 class MedicalCardAiService : MedicalCardAiContract {
@@ -127,24 +131,46 @@ class MedicalCardAiService : MedicalCardAiContract {
         )
     )
 
+    private val medicalCardGenerationConfig by lazy {
+        generationConfig {
+            responseMimeType = "application/json"
+            responseSchema = medicalCardSchema
+        }
+    }
+
+    private val voiceIntakeGenerationConfig by lazy {
+        generationConfig {
+            responseMimeType = "application/json"
+            responseSchema = voiceIntakeSchema
+        }
+    }
+
     // Lazy initialization so Firebase.ai is only evaluated upon inference after App Check is configured
     private val model by lazy {
         Firebase.ai.generativeModel(
-            modelName = "gemini-3.8-flash",
-            generationConfig = generationConfig {
-                responseMimeType = "application/json"
-                responseSchema = medicalCardSchema
-            }
+            modelName = PRIMARY_MODEL_NAME,
+            generationConfig = medicalCardGenerationConfig
+        )
+    }
+
+    private val fallbackModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = FALLBACK_MODEL_NAME,
+            generationConfig = medicalCardGenerationConfig
         )
     }
 
     private val voiceModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = "gemini-3.8-flash",
-            generationConfig = generationConfig {
-                responseMimeType = "application/json"
-                responseSchema = voiceIntakeSchema
-            }
+            modelName = PRIMARY_MODEL_NAME,
+            generationConfig = voiceIntakeGenerationConfig
+        )
+    }
+
+    private val fallbackVoiceModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = FALLBACK_MODEL_NAME,
+            generationConfig = voiceIntakeGenerationConfig
         )
     }
 
@@ -184,7 +210,10 @@ class MedicalCardAiService : MedicalCardAiContract {
             val response = try {
                 executeWithAppCheckRecovery {
                     withTimeout(AI_TIMEOUT_MS) {
-                        model.generateContent(requestContent)
+                        executeWithTransientFallback(
+                            primaryCall = { model.generateContent(requestContent) },
+                            fallbackCall = { fallbackModel.generateContent(requestContent) }
+                        )
                     }
                 }
             } finally {
@@ -254,7 +283,10 @@ class MedicalCardAiService : MedicalCardAiContract {
 
             val response = executeWithAppCheckRecovery {
                 withTimeout(AI_TIMEOUT_MS) {
-                    voiceModel.generateContent(promptText)
+                    executeWithTransientFallback(
+                        primaryCall = { voiceModel.generateContent(promptText) },
+                        fallbackCall = { fallbackVoiceModel.generateContent(promptText) }
+                    )
                 }
             }
 
@@ -385,6 +417,63 @@ class MedicalCardAiService : MedicalCardAiContract {
     }
 
     companion object {
+        internal fun isTransientAiOverloadMessage(message: String?): Boolean {
+            if (message.isNullOrBlank()) return false
+            if (isAppCheckFailureMessage(message)) return false
+            val lower = message.lowercase()
+            return lower.contains("high demand") ||
+                lower.contains("overloaded") ||
+                lower.contains("503") ||
+                lower.contains("service unavailable") ||
+                lower.contains("temporarily unavailable") ||
+                lower.contains("resource_exhausted") ||
+                lower.contains("resource exhausted") ||
+                lower.contains("429") ||
+                lower.contains("too many requests") ||
+                lower.contains("try again later") ||
+                lower.contains("rate limit")
+        }
+
+        internal fun isTransientAiOverloadError(error: Throwable): Boolean {
+            var current: Throwable? = error
+            var depth = 0
+            while (current != null && depth < 4) {
+                if (isTransientAiOverloadMessage(current.localizedMessage) ||
+                    isTransientAiOverloadMessage(current.message)
+                ) {
+                    return true
+                }
+                current = current.cause
+                depth++
+            }
+            return false
+        }
+
+        internal suspend fun <T> executeWithTransientFallback(
+            primaryCall: suspend () -> T,
+            fallbackCall: suspend () -> T,
+            retryDelayMs: Long = TRANSIENT_RETRY_DELAY_MS
+        ): T {
+            return try {
+                primaryCall()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isTransientAiOverloadError(e)) throw e
+                Log.w(TAG, "Primary model ($PRIMARY_MODEL_NAME) experiencing high demand; switching to $FALLBACK_MODEL_NAME", e)
+                try {
+                    fallbackCall()
+                } catch (fallbackErr: CancellationException) {
+                    throw fallbackErr
+                } catch (fallbackErr: Exception) {
+                    if (!isTransientAiOverloadError(fallbackErr)) throw fallbackErr
+                    Log.w(TAG, "Fallback model ($FALLBACK_MODEL_NAME) also busy; retrying after ${retryDelayMs}ms", fallbackErr)
+                    if (retryDelayMs > 0L) delay(retryDelayMs)
+                    fallbackCall()
+                }
+            }
+        }
+
         internal fun parseMedicalCardJson(jsonText: String): ParsedMedicalCard {
             val cleaned = jsonText.trim()
             if (cleaned.isEmpty()) {

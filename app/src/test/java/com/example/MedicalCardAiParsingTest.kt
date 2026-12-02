@@ -414,4 +414,67 @@ class MedicalCardAiParsingTest {
         assertEquals("EN-100", savedRecord?.tagNumber)
         assertEquals("Healthy coat", savedRecord?.healthNotes)
     }
+
+    @Test
+    fun `executeWithTransientFallback switches to fallback model on high demand and retries transient errors`() =
+        runTest(testDispatcher) {
+            val highDemand = RuntimeException(
+                "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+            )
+            assertTrue(MedicalCardAiService.isTransientAiOverloadError(highDemand))
+            assertFalse(
+                MedicalCardAiService.isTransientAiOverloadMessage("Firebase App Check token is invalid.")
+            )
+
+            // 1. Primary busy -> succeeds transparently via fallback model
+            var primaryAttempts = 0
+            var fallbackAttempts = 0
+            val fallbackResult = MedicalCardAiService.executeWithTransientFallback(
+                primaryCall = {
+                    primaryAttempts++
+                    throw highDemand
+                },
+                fallbackCall = {
+                    fallbackAttempts++
+                    "parsed-from-fallback"
+                },
+                retryDelayMs = 0L
+            )
+            assertEquals("parsed-from-fallback", fallbackResult)
+            assertEquals(1, primaryAttempts)
+            assertEquals(1, fallbackAttempts)
+
+            // 2. Primary busy + first fallback 503 -> retries fallback once and succeeds
+            fallbackAttempts = 0
+            val retriedResult = MedicalCardAiService.executeWithTransientFallback(
+                primaryCall = { throw highDemand },
+                fallbackCall = {
+                    fallbackAttempts++
+                    if (fallbackAttempts == 1) {
+                        throw RuntimeException("503 Service Unavailable")
+                    }
+                    "parsed-after-retry"
+                },
+                retryDelayMs = 0L
+            )
+            assertEquals("parsed-after-retry", retriedResult)
+            assertEquals(2, fallbackAttempts)
+
+            // 3. Non-transient error (e.g. App Check) does NOT invoke fallback model
+            fallbackAttempts = 0
+            try {
+                MedicalCardAiService.executeWithTransientFallback(
+                    primaryCall = { throw IllegalStateException("Firebase App Check token is invalid.") },
+                    fallbackCall = {
+                        fallbackAttempts++
+                        "should-not-run"
+                    },
+                    retryDelayMs = 0L
+                )
+                fail("Expected non-transient error to be rethrown immediately")
+            } catch (e: IllegalStateException) {
+                assertTrue(e.message!!.contains("App Check"))
+                assertEquals(0, fallbackAttempts)
+            }
+        }
 }

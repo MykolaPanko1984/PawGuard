@@ -102,6 +102,7 @@ import com.example.model.UserRole
 import com.example.model.normalizeSingleTag
 import com.example.model.parseTagInputBatch
 import com.example.model.sanitizeAnimalTags
+import com.example.ui.components.AiParseErrorBanner
 import com.example.ui.components.Base64PhotoBox
 import com.example.ui.components.FullScreenMediaViewer
 import com.example.ui.components.InteractiveRescueMap
@@ -779,10 +780,20 @@ fun AnimalEditorScreen(
                             }
                         }
                         is AiParseState.Error -> {
-                            Text(
-                                text = "${strings.aiParseErrorPrefix}${aiParseState.message}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
+                            AiParseErrorBanner(
+                                rawMessage = aiParseState.message,
+                                errorPrefix = strings.aiParseErrorPrefix,
+                                onRetry = if (pickedMedicalUri != null) {
+                                    {
+                                        onParseMedicalCard(
+                                            pickedMedicalUri,
+                                            medicalCardMimeType ?: "application/pdf",
+                                            medicalCardName ?: "medical_card"
+                                        )
+                                    }
+                                } else null,
+                                messageTestTag = "editor_ai_error_message",
+                                retryButtonTestTag = "editor_ai_retry_btn"
                             )
                         }
                         else -> Unit

@@ -224,7 +224,11 @@ data class AppStrings(
     val historyShowLess: String,
     val cardDateUpdatedPrefix: String,
     val cardDateAddedPrefix: String,
-    val historyDatePending: String
+    val historyDatePending: String,
+    val aiServiceBusyTitle: String,
+    val aiServiceBusyMessage: String,
+    val aiTimeoutMessage: String,
+    val aiNetworkErrorMessage: String
 ) {
     fun actionLabel(rawAction: String): String = when (rawAction.uppercase()) {
         "ANIMAL_CREATED" -> actionAnimalCreated
@@ -449,7 +453,11 @@ val EnStrings = AppStrings(
     historyShowLess = "Show less",
     cardDateUpdatedPrefix = "Updated",
     cardDateAddedPrefix = "Added",
-    historyDatePending = "Syncing date..."
+    historyDatePending = "Syncing date...",
+    aiServiceBusyTitle = "AI service is temporarily busy",
+    aiServiceBusyMessage = "High demand right now — please wait a few seconds and tap Retry, or fill the fields manually.",
+    aiTimeoutMessage = "AI took too long to respond. Please check your connection and try again.",
+    aiNetworkErrorMessage = "Could not reach the AI service. Check your internet connection and try again."
 )
 
 val UkStrings = AppStrings(
@@ -662,7 +670,11 @@ val UkStrings = AppStrings(
     historyShowLess = "Згорнути",
     cardDateUpdatedPrefix = "Оновлено",
     cardDateAddedPrefix = "Додано",
-    historyDatePending = "Синхронізація дати..."
+    historyDatePending = "Синхронізація дати...",
+    aiServiceBusyTitle = "ШІ-сервіс тимчасово перевантажений",
+    aiServiceBusyMessage = "Зараз багато запитів — зачекайте кілька секунд і натисніть «Повторити» або заповніть поля вручну.",
+    aiTimeoutMessage = "ШІ відповідав занадто довго. Перевірте інтернет-з'єднання та спробуйте ще раз.",
+    aiNetworkErrorMessage = "Не вдалося зв'язатися з ШІ-сервісом. Перевірте підключення до інтернету та спробуйте ще раз."
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

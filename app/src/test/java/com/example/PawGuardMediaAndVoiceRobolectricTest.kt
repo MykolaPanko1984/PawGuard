@@ -152,10 +152,13 @@ class PawGuardMediaAndVoiceRobolectricTest {
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText(
-            "${EnStrings.aiParseErrorPrefix}$parserError",
-            substring = true
-        ).assertIsDisplayed()
+        composeTestRule.onNodeWithText(EnStrings.aiServiceBusyTitle)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag("editor_ai_error_message")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(EnStrings.aiServiceBusyMessage, substring = true)
         composeTestRule.onNodeWithTag("editor_name_input")
             .performScrollTo()
             .performTextInput("Manual entry")
@@ -487,5 +490,35 @@ class PawGuardMediaAndVoiceRobolectricTest {
 
         composeTestRule.onNodeWithTag("voice_clear_btn").performClick()
         composeTestRule.onNodeWithTag("voice_clear_btn").assertIsNotEnabled()
+    }
+
+    @Test
+    fun voiceIntakeSheet_wrapsHighDemandErrorIntoLocalizedBannerWithRetryButton() {
+        var submittedText = ""
+        val rawHighDemand = "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides UkStrings) {
+                PawGuardTheme {
+                    com.example.ui.components.VoiceIntakeSheet(
+                        voiceParseState = VoiceParseState.Error(rawHighDemand),
+                        onParseTranscript = { submittedText = it },
+                        onDismiss = {}
+                    )
+                }
+            }
+        }
+
+        // Raw English high-demand text is wrapped in localized Ukrainian guidance
+        composeTestRule.onNodeWithText(UkStrings.aiServiceBusyTitle).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("voice_ai_error_message")
+            .assertIsDisplayed()
+            .assertTextContains(UkStrings.aiServiceBusyMessage, substring = true)
+
+        // Typing transcript enables inline Retry button directly on the wrapped error banner
+        composeTestRule.onNodeWithTag("voice_transcript_input")
+            .performTextInput("собака Рея самка 4 роки")
+        composeTestRule.onNodeWithTag("voice_ai_retry_btn").assertIsDisplayed().performClick()
+        assertEquals("собака Рея самка 4 роки", submittedText)
     }
 }

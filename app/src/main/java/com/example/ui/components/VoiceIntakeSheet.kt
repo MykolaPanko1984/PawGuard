@@ -35,7 +35,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,6 +49,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -66,10 +70,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.data.MedicalCardAiService
 import com.example.data.VoiceDictationAction
 import com.example.data.VoiceDictationErrorType
 import com.example.data.VoiceDictationReducer
 import com.example.data.VoiceDictationState
+import com.example.firebase.isAppCheckFailureMessage
 import com.example.localization.AppLanguage
 import com.example.localization.AppStrings
 import com.example.localization.LocalAppStrings
@@ -455,13 +461,18 @@ fun VoiceIntakeSheet(
             )
 
             if (voiceParseState is VoiceParseState.Error) {
-                Text(
-                    text = "${strings.voiceParseErrorPrefix}${voiceParseState.message}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("voice_ai_error_message")
+                AiParseErrorBanner(
+                    rawMessage = voiceParseState.message,
+                    errorPrefix = strings.voiceParseErrorPrefix,
+                    onRetry = if (combinedTranscript.isNotBlank() && !isParsing) {
+                        {
+                            stopSpeechCapture()
+                            validationError = null
+                            onParseTranscript(dictationState.combinedTranscript.trim())
+                        }
+                    } else null,
+                    messageTestTag = "voice_ai_error_message",
+                    retryButtonTestTag = "voice_ai_retry_btn"
                 )
             }
 
@@ -521,6 +532,149 @@ fun VoiceIntakeSheet(
             }
 
             Spacer(Modifier.height(4.dp))
+        }
+    }
+}
+
+internal data class FriendlyAiError(
+    val title: String?,
+    val body: String,
+    val isTransient: Boolean
+)
+
+internal fun formatUserFriendlyAiError(
+    rawMessage: String,
+    errorPrefix: String,
+    strings: AppStrings
+): FriendlyAiError {
+    val trimmed = rawMessage.trim()
+    if (!isAppCheckFailureMessage(trimmed)) {
+        if (MedicalCardAiService.isTransientAiOverloadMessage(trimmed)) {
+            return FriendlyAiError(
+                title = strings.aiServiceBusyTitle,
+                body = strings.aiServiceBusyMessage,
+                isTransient = true
+            )
+        }
+        val lower = trimmed.lowercase()
+        if (lower.contains("timed out") || lower.contains("timeout")) {
+            return FriendlyAiError(
+                title = null,
+                body = strings.aiTimeoutMessage,
+                isTransient = true
+            )
+        }
+        if (lower.contains("unable to resolve host") ||
+            lower.contains("failed to connect") ||
+            lower.contains("no address associated") ||
+            lower.contains("network is unreachable")
+        ) {
+            return FriendlyAiError(
+                title = null,
+                body = strings.aiNetworkErrorMessage,
+                isTransient = true
+            )
+        }
+    }
+    return FriendlyAiError(
+        title = null,
+        body = "$errorPrefix$trimmed",
+        isTransient = false
+    )
+}
+
+@Composable
+internal fun AiParseErrorBanner(
+    rawMessage: String,
+    errorPrefix: String,
+    onRetry: (() -> Unit)? = null,
+    messageTestTag: String? = null,
+    retryButtonTestTag: String? = null
+) {
+    val strings = LocalAppStrings.current
+    val friendly = remember(rawMessage, errorPrefix, strings) {
+        formatUserFriendlyAiError(rawMessage, errorPrefix, strings)
+    }
+    val containerColor = if (friendly.isTransient) {
+        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+    } else {
+        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f)
+    }
+    val contentColor = if (friendly.isTransient) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onErrorContainer
+    }
+
+    Surface(
+        color = containerColor,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = if (friendly.isTransient) Icons.Default.HourglassTop else Icons.Default.ErrorOutline,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(18.dp)
+                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (!friendly.title.isNullOrBlank()) {
+                        Text(
+                            text = friendly.title,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = contentColor
+                        )
+                    }
+                    Text(
+                        text = friendly.body,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentColor,
+                        modifier = if (messageTestTag != null) {
+                            Modifier.testTag(messageTestTag)
+                        } else {
+                            Modifier
+                        }
+                    )
+                }
+            }
+            if (onRetry != null && friendly.isTransient) {
+                Row(
+                    horizontalArrangement = Arrangement.End,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    TextButton(
+                        onClick = onRetry,
+                        modifier = if (retryButtonTestTag != null) {
+                            Modifier.testTag(retryButtonTestTag)
+                        } else {
+                            Modifier
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.retry, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
     }
 }
