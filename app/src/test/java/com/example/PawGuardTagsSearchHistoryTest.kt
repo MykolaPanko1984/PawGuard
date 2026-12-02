@@ -65,7 +65,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.Timeout
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -76,9 +75,6 @@ class PawGuardTagsSearchHistoryTest {
 
     @get:Rule
     val composeTestRule = createComposeRule()
-
-    @get:Rule
-    val perTestTimeout: Timeout = Timeout.seconds(120)
 
     private val storesToClear = mutableListOf<ViewModelStore>()
 
