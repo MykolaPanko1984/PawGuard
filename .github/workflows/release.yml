@@ -313,10 +313,17 @@ jobs:
           gradle-version: '9.3.1'
 
       - name: Build Debug APK (ready to sideload)
-        run: >
-          gradle assembleDebug
-          -PversionName=${{ steps.ver.outputs.version_name }}
-          -PversionCode=${{ steps.ver.outputs.version_code }}
+        env:
+          FIREBASE_APPCHECK_DEBUG_TOKEN: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
+        run: |
+          if [ -n "$FIREBASE_APPCHECK_DEBUG_TOKEN" ]; then
+            echo "FIREBASE_APPCHECK_DEBUG_TOKEN secret: configured"
+          else
+            echo "FIREBASE_APPCHECK_DEBUG_TOKEN secret: not set (falling back to reCAPTCHA App Check)"
+          fi
+          gradle assembleDebug \
+            -PversionName=${{ steps.ver.outputs.version_name }} \
+            -PversionCode=${{ steps.ver.outputs.version_code }}
 
       - name: Build Signed Release APK & AAB (when release keystore secrets are set)
         if: steps.release_key.outputs.has_release_key == 'true'

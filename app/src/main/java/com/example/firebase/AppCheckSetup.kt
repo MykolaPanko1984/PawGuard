@@ -48,6 +48,10 @@ internal var lastAppCheckInitError: String? = null
     private set
 
 @Volatile
+internal var firstAppCheckTokenError: String? = null
+    private set
+
+@Volatile
 internal var lastAppCheckTokenError: String? = null
     private set
 
@@ -57,6 +61,7 @@ private var lastAppliedResolution: AppCheckResolution? = null
 internal fun resetAppCheckStateForTest() {
     activeAppCheckMode = null
     lastAppCheckInitError = null
+    firstAppCheckTokenError = null
     lastAppCheckTokenError = null
     lastAppliedResolution = null
 }
@@ -149,37 +154,97 @@ internal fun formatAppCheckException(error: Throwable): String {
     return parts.joinToString(" <- ").take(320)
 }
 
-internal suspend fun refreshAppCheckTokenForDiagnostics(
-    timeoutMs: Long = 8_000L
+internal fun isAppCheckBackoffError(message: String?): Boolean {
+    if (message.isNullOrBlank()) return false
+    return message.contains("too many attempts", ignoreCase = true)
+}
+
+internal fun recordAppCheckTokenError(reason: String) {
+    val cleaned = reason.trim()
+    if (cleaned.isEmpty()) return
+    lastAppCheckTokenError = cleaned
+    val existingFirst = firstAppCheckTokenError
+    if (existingFirst == null || (isAppCheckBackoffError(existingFirst) && !isAppCheckBackoffError(cleaned))) {
+        firstAppCheckTokenError = cleaned
+    }
+}
+
+internal fun clearAppCheckTokenErrors() {
+    firstAppCheckTokenError = null
+    lastAppCheckTokenError = null
+}
+
+internal fun effectiveAppCheckTokenError(
+    latestError: String? = lastAppCheckTokenError,
+    firstError: String? = firstAppCheckTokenError
+): String? {
+    val latest = latestError?.trim()?.takeIf { it.isNotEmpty() }
+    val first = firstError?.trim()?.takeIf { it.isNotEmpty() }
+    if (latest == null) return first
+    if (isAppCheckBackoffError(latest) && first != null && !isAppCheckBackoffError(first)) {
+        return "$first (then: $latest)"
+    }
+    return latest
+}
+
+private suspend fun fetchAppCheckTokenOnce(
+    forceRefresh: Boolean,
+    timeoutMs: Long
 ): AppCheckTokenProbeResult {
     return try {
         val result = withTimeoutOrNull(timeoutMs) {
             suspendCancellableCoroutine<AppCheckTokenProbeResult> { cont ->
                 FirebaseAppCheck.getInstance()
-                    .getAppCheckToken(true)
+                    .getAppCheckToken(forceRefresh)
                     .addOnSuccessListener { token ->
-                        lastAppCheckTokenError = null
+                        clearAppCheckTokenErrors()
                         if (cont.isActive) {
                             cont.resume(AppCheckTokenProbeResult.Success(token.token.length))
                         }
                     }
                     .addOnFailureListener { ex ->
                         val reason = formatAppCheckException(ex)
-                        lastAppCheckTokenError = reason
-                        Log.e(TAG, "App Check force-refresh token failed: $reason", ex)
+                        recordAppCheckTokenError(reason)
+                        Log.e(TAG, "App Check token fetch (forceRefresh=$forceRefresh) failed: $reason", ex)
                         if (cont.isActive) {
-                            cont.resume(AppCheckTokenProbeResult.Failure(reason))
+                            cont.resume(
+                                AppCheckTokenProbeResult.Failure(
+                                    effectiveAppCheckTokenError(reason) ?: reason
+                                )
+                            )
                         }
                     }
             }
         }
-        result ?: AppCheckTokenProbeResult.Failure("App Check token refresh timed out after ${timeoutMs}ms")
-            .also { lastAppCheckTokenError = it.reason }
+        result ?: run {
+            val timeoutReason = "App Check token refresh timed out after ${timeoutMs}ms"
+            recordAppCheckTokenError(timeoutReason)
+            AppCheckTokenProbeResult.Failure(effectiveAppCheckTokenError(timeoutReason) ?: timeoutReason)
+        }
     } catch (e: Exception) {
         val reason = formatAppCheckException(e)
-        lastAppCheckTokenError = reason
+        recordAppCheckTokenError(reason)
         Log.e(TAG, "App Check token probe threw exception: $reason", e)
-        AppCheckTokenProbeResult.Failure(reason)
+        AppCheckTokenProbeResult.Failure(effectiveAppCheckTokenError(reason) ?: reason)
+    }
+}
+
+internal suspend fun refreshAppCheckTokenForDiagnostics(
+    timeoutMs: Long = 8_000L
+): AppCheckTokenProbeResult {
+    // Avoid hammering getAppCheckToken(true) while Firebase SDK's RetryManager is in backoff,
+    // which would extend the lockout and mask the original attestation error.
+    if (isAppCheckBackoffError(lastAppCheckTokenError)) {
+        val preserved = effectiveAppCheckTokenError() ?: lastAppCheckTokenError!!
+        return AppCheckTokenProbeResult.Failure(preserved)
+    }
+
+    // Check cached/non-forced token first so we don't burn an extra exchange attempt when
+    // attestation itself is failing. Only force-refresh if a cached token existed (meaning
+    // the backend rejected a stale token rather than attestation failing locally).
+    return when (val cachedProbe = fetchAppCheckTokenOnce(forceRefresh = false, timeoutMs = timeoutMs)) {
+        is AppCheckTokenProbeResult.Failure -> cachedProbe
+        is AppCheckTokenProbeResult.Success -> fetchAppCheckTokenOnce(forceRefresh = true, timeoutMs = timeoutMs)
     }
 }
 
@@ -190,6 +255,7 @@ internal fun formatAppCheckAiError(
     activeMode: AppCheckProviderMode? = activeAppCheckMode,
     initError: String? = lastAppCheckInitError,
     tokenError: String? = lastAppCheckTokenError,
+    firstTokenError: String? = firstAppCheckTokenError,
     versionName: String = BuildConfig.VERSION_NAME
 ): String {
     if (!isAppCheckFailureMessage(rawMessage)) return rawMessage
@@ -197,12 +263,17 @@ internal fun formatAppCheckAiError(
     if (!initError.isNullOrBlank()) {
         return "$rawMessage [v$versionName | AppCheck init failed: $initError]"
     }
+    val resolvedCause = effectiveAppCheckTokenError(tokenError, firstTokenError)
+    val causeSuffix = resolvedCause?.let { " | cause=$it" } ?: ""
     if (activeMode != null && !activeMode.usesDebugProvider) {
-        val causeSuffix = tokenError?.trim()?.takeIf { it.isNotEmpty() }?.let { " | cause=$it" } ?: ""
-        return "$rawMessage [v$versionName | provider=${activeMode.name}$causeSuffix]"
+        val base = "$rawMessage [v$versionName | provider=${activeMode.name}$causeSuffix]"
+        return if (activeMode == AppCheckProviderMode.DEBUG_RECAPTCHA_FALLBACK) {
+            "$base (Set FIREBASE_APPCHECK_DEBUG_TOKEN in GitHub Secrets with a token registered in Firebase Console → App Check → Manage debug tokens for sideloaded debug APKs, or use a signed Release APK.)"
+        } else {
+            base
+        }
     }
     val modeTag = activeMode?.name ?: "UNINITIALIZED"
-    val causeSuffix = tokenError?.trim()?.takeIf { it.isNotEmpty() }?.let { " | cause=$it" } ?: ""
     return if (!localDebugToken.isNullOrBlank()) {
         "$rawMessage [v$versionName | provider=$modeTag$causeSuffix] (Debug build token: $localDebugToken — register it in Firebase Console → App Check → Manage debug tokens.)"
     } else {
@@ -227,24 +298,6 @@ internal fun lookupRecaptchaSiteKey(context: Context): String? {
         .getOrNull()
         ?.trim()
         ?.takeIf { it.isNotEmpty() }
-}
-
-private fun warmUpRecaptchaAppCheckToken() {
-    runCatching {
-        FirebaseAppCheck.getInstance()
-            .getAppCheckToken(false)
-            .addOnSuccessListener {
-                lastAppCheckTokenError = null
-                Log.d(TAG, "App Check reCAPTCHA token warm-up succeeded.")
-            }
-            .addOnFailureListener { ex ->
-                val reason = formatAppCheckException(ex)
-                lastAppCheckTokenError = reason
-                Log.e(TAG, "App Check reCAPTCHA token warm-up failed: $reason", ex)
-            }
-    }.onFailure { ex ->
-        Log.w(TAG, "App Check warm-up skipped: ${ex.message}")
-    }
 }
 
 fun configureAppCheck(context: Context, intent: Intent?) {
@@ -292,7 +345,6 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     RecaptchaAppCheckProviderFactory.getInstance(resolution.tokenOrSiteKey!!)
                 )
                 Log.d(TAG, "RecaptchaAppCheckProviderFactory installed for sideloaded debug build (no debug token provided).")
-                warmUpRecaptchaAppCheckToken()
             }
 
             AppCheckProviderMode.DEBUG_GENERATED_TOKEN -> {
@@ -308,7 +360,6 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     RecaptchaAppCheckProviderFactory.getInstance(resolution.tokenOrSiteKey!!)
                 )
                 Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
-                warmUpRecaptchaAppCheckToken()
             }
 
             AppCheckProviderMode.RELEASE_MISSING_SITE_KEY -> {

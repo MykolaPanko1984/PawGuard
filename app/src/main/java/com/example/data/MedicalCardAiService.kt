@@ -10,9 +10,13 @@ import android.net.Uri
 import android.util.Log
 import com.example.BuildConfig
 import com.example.firebase.AppCheckTokenProbeResult
+import com.example.firebase.effectiveAppCheckTokenError
 import com.example.firebase.formatAppCheckAiError
+import com.example.firebase.formatAppCheckException
+import com.example.firebase.isAppCheckBackoffError
 import com.example.firebase.isAppCheckFailureMessage
 import com.example.firebase.readLocalAppCheckDebugSecret
+import com.example.firebase.recordAppCheckTokenError
 import com.example.firebase.refreshAppCheckTokenForDiagnostics
 import com.example.localization.AppLanguage
 import com.example.model.AnimalSex
@@ -297,6 +301,14 @@ class MedicalCardAiService : MedicalCardAiContract {
             throw e
         } catch (e: Exception) {
             if (!isAppCheckFailureMessage(e.localizedMessage)) throw e
+            val exceptionDetail = formatAppCheckException(e)
+            if (isAppCheckBackoffError(exceptionDetail)) {
+                recordAppCheckTokenError(exceptionDetail)
+                throw AppCheckRecoveredFailureException(
+                    original = e,
+                    tokenProbeDetail = effectiveAppCheckTokenError(exceptionDetail) ?: exceptionDetail
+                )
+            }
             when (val probe = refreshAppCheckTokenForDiagnostics()) {
                 is AppCheckTokenProbeResult.Success -> {
                     try {

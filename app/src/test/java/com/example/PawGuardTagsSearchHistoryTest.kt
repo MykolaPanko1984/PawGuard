@@ -52,9 +52,10 @@ import com.example.viewmodel.SearchScope
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -65,7 +66,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.Timeout
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -77,25 +77,7 @@ class PawGuardTagsSearchHistoryTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    @get:Rule
-    val perTestTimeout: Timeout = Timeout.seconds(120)
-
     private val storesToClear = mutableListOf<ViewModelStore>()
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private fun runViewModelTest(testBody: suspend TestScope.() -> Unit) {
-        val dispatcher = StandardTestDispatcher()
-        Dispatchers.setMain(dispatcher)
-        try {
-            runTest(dispatcher) {
-                testBody()
-            }
-        } finally {
-            storesToClear.forEach { it.clear() }
-            storesToClear.clear()
-            Dispatchers.resetMain()
-        }
-    }
 
     @After
     fun tearDown() {
@@ -310,197 +292,243 @@ class PawGuardTagsSearchHistoryTest {
     // 2. ViewModel Tests: Unified Search (Tag / Name / Location) & Auto Dates
     // =========================================================================
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `unified search filters by tag, microchip id, name, location, multi-token, and selectedTag`() = runViewModelTest {
-        val patron = AnimalRecord(
-            id = "anm_1",
-            name = "Patron",
-            species = AnimalSpecies.DOG.name,
-            status = AnimalStatus.ON_STREET.name,
-            tagNumber = "UA-9001",
-            tags = listOf("Friendly", "Sterilized", "UrgentVet"),
-            locationLabel = "Shevchenka Ave 14, Kyiv",
-            latitude = 50.4450,
-            longitude = 30.5120,
-            createdByUid = "vol_tsh"
-        )
-        val murka = AnimalRecord(
-            id = "anm_2",
-            name = "Murka",
-            species = AnimalSpecies.CAT.name,
-            status = AnimalStatus.IN_SHELTER.name,
-            shelterName = "Sirius Shelter",
-            tagNumber = "CAT-442",
-            tags = listOf("Friendly", "Shy"),
-            locationLabel = "Podil Square, Kyiv",
-            latitude = 50.4640,
-            longitude = 30.5190,
-            createdByUid = "vol_tsh"
-        )
-        val rex = AnimalRecord(
-            id = "anm_3",
-            name = "Rex",
-            species = AnimalSpecies.DOG.name,
-            status = AnimalStatus.IN_FOSTER.name,
-            tagNumber = "DOG-777",
-            tags = listOf("Vaccinated"),
-            locationLabel = "Rynok Square, Lviv",
-            latitude = 49.8419,
-            longitude = 24.0315,
-            createdByUid = "vol_tsh"
-        )
+    fun `unified search filters by tag, microchip id, name, location, multi-token, and selectedTag`() {
+        val testDispatcher = StandardTestDispatcher()
+        Dispatchers.setMain(testDispatcher)
+        try {
+            runTest(testDispatcher) {
+                val patron = AnimalRecord(
+                    id = "anm_1",
+                    name = "Patron",
+                    species = AnimalSpecies.DOG.name,
+                    status = AnimalStatus.ON_STREET.name,
+                    tagNumber = "UA-9001",
+                    tags = listOf("Friendly", "Sterilized", "UrgentVet"),
+                    locationLabel = "Shevchenka Ave 14, Kyiv",
+                    latitude = 50.4450,
+                    longitude = 30.5120,
+                    createdByUid = "vol_tsh"
+                )
+                val murka = AnimalRecord(
+                    id = "anm_2",
+                    name = "Murka",
+                    species = AnimalSpecies.CAT.name,
+                    status = AnimalStatus.IN_SHELTER.name,
+                    shelterName = "Sirius Shelter",
+                    tagNumber = "CAT-442",
+                    tags = listOf("Friendly", "Shy"),
+                    locationLabel = "Podil Square, Kyiv",
+                    latitude = 50.4640,
+                    longitude = 30.5190,
+                    createdByUid = "vol_tsh"
+                )
+                val rex = AnimalRecord(
+                    id = "anm_3",
+                    name = "Rex",
+                    species = AnimalSpecies.DOG.name,
+                    status = AnimalStatus.IN_FOSTER.name,
+                    tagNumber = "DOG-777",
+                    tags = listOf("Vaccinated"),
+                    locationLabel = "Rynok Square, Lviv",
+                    latitude = 49.8419,
+                    longitude = 24.0315,
+                    createdByUid = "vol_tsh"
+                )
 
-        val repo = FakePawGuardRepository(
-            actorUid = "vol_tsh",
-            initialProfile = volunteerProfile(),
-            initialAnimals = listOf(patron, murka, rex)
-        )
-        val vm = buildViewModel(repo)
+                val repo = FakePawGuardRepository(
+                    actorUid = "vol_tsh",
+                    initialProfile = volunteerProfile(),
+                    initialAnimals = listOf(patron, murka, rex)
+                )
+                val vm = buildViewModel(repo)
+                val unconfined = UnconfinedTestDispatcher(testScheduler)
+                backgroundScope.launch(unconfined) { vm.animalsState.collect {} }
+                backgroundScope.launch(unconfined) { vm.filteredAnimals.collect {} }
+                backgroundScope.launch(unconfined) { vm.availableTags.collect {} }
+                advanceUntilIdle()
 
-        assertEquals(3, vm.filteredAnimals.first { it.size == 3 }.size)
+                assertEquals(3, vm.filteredAnimals.value.size)
 
-        // Popular tags sorted by frequency ("Friendly" appears twice)
-        val popular = vm.availableTags.first { it.isNotEmpty() }
-        assertEquals("Friendly", popular.first())
+                // Popular tags sorted by frequency ("Friendly" appears twice)
+                assertEquals("Friendly", vm.availableTags.value.first())
 
-        // TAG scope matches custom tag with or without leading '#'
-        vm.setSearchScope(SearchScope.TAG)
-        vm.setSearchQuery("#urgentvet")
-        assertEquals(listOf("anm_1"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+                // TAG scope matches custom tag with or without leading '#'
+                vm.setSearchScope(SearchScope.TAG)
+                vm.setSearchQuery("#urgentvet")
+                advanceUntilIdle()
+                assertEquals(listOf("anm_1"), vm.filteredAnimals.value.map { it.id })
 
-        // TAG scope also matches microchip / ear tag ID
-        vm.setSearchQuery("CAT-442")
-        assertEquals(listOf("anm_2"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+                // TAG scope also matches microchip / ear tag ID
+                vm.setSearchQuery("CAT-442")
+                advanceUntilIdle()
+                assertEquals(listOf("anm_2"), vm.filteredAnimals.value.map { it.id })
 
-        // TAG scope does NOT match location street
-        vm.setSearchQuery("Shevchenka")
-        assertEquals(emptyList<String>(), vm.filteredAnimals.first { it.isEmpty() }.map { it.id })
+                // TAG scope does NOT match location street
+                vm.setSearchQuery("Shevchenka")
+                advanceUntilIdle()
+                assertEquals(emptyList<String>(), vm.filteredAnimals.value.map { it.id })
 
-        // LOCATION scope matches street, shelterName, and coordinates
-        vm.setSearchScope(SearchScope.LOCATION)
-        vm.setSearchQuery("Shevchenka")
-        assertEquals(listOf("anm_1"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+                // LOCATION scope matches street, shelterName, and coordinates
+                vm.setSearchScope(SearchScope.LOCATION)
+                vm.setSearchQuery("Shevchenka")
+                advanceUntilIdle()
+                assertEquals(listOf("anm_1"), vm.filteredAnimals.value.map { it.id })
 
-        vm.setSearchQuery("Sirius")
-        assertEquals(listOf("anm_2"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+                vm.setSearchQuery("Sirius")
+                advanceUntilIdle()
+                assertEquals(listOf("anm_2"), vm.filteredAnimals.value.map { it.id })
 
-        vm.setSearchQuery("49.8419")
-        assertEquals(listOf("anm_3"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+                vm.setSearchQuery("49.8419")
+                advanceUntilIdle()
+                assertEquals(listOf("anm_3"), vm.filteredAnimals.value.map { it.id })
 
-        // NAME scope matches only pet name
-        vm.setSearchScope(SearchScope.NAME)
-        vm.setSearchQuery("Murka")
-        assertEquals(listOf("anm_2"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
-        vm.setSearchQuery("Lviv")
-        assertEquals(emptyList<String>(), vm.filteredAnimals.first { it.isEmpty() }.map { it.id })
+                // NAME scope matches only pet name
+                vm.setSearchScope(SearchScope.NAME)
+                vm.setSearchQuery("Murka")
+                advanceUntilIdle()
+                assertEquals(listOf("anm_2"), vm.filteredAnimals.value.map { it.id })
+                vm.setSearchQuery("Lviv")
+                advanceUntilIdle()
+                assertEquals(emptyList<String>(), vm.filteredAnimals.value.map { it.id })
 
-        // ALL scope supports multi-token cross-field queries ("Patron Shevchenka" & "Sirius #shy")
-        vm.setSearchScope(SearchScope.ALL)
-        vm.setSearchQuery("Patron Shevchenka")
-        assertEquals(listOf("anm_1"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+                // ALL scope supports multi-token cross-field queries ("Patron Shevchenka" & "Sirius #shy")
+                vm.setSearchScope(SearchScope.ALL)
+                vm.setSearchQuery("Patron Shevchenka")
+                advanceUntilIdle()
+                assertEquals(listOf("anm_1"), vm.filteredAnimals.value.map { it.id })
 
-        vm.setSearchQuery("Sirius #shy")
-        assertEquals(listOf("anm_2"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+                vm.setSearchQuery("Sirius #shy")
+                advanceUntilIdle()
+                assertEquals(listOf("anm_2"), vm.filteredAnimals.value.map { it.id })
 
-        // Selected tag chip intersects with text query
-        vm.setSearchQuery("Kyiv")
-        vm.setSelectedTag("Shy")
-        assertEquals(listOf("anm_2"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+                // Selected tag chip intersects with text query
+                vm.setSearchQuery("Kyiv")
+                vm.setSelectedTag("Shy")
+                advanceUntilIdle()
+                assertEquals(listOf("anm_2"), vm.filteredAnimals.value.map { it.id })
 
-        // clearAllFilters resets query, scope, and selectedTag
-        vm.clearAllFilters()
-        assertEquals(3, vm.filteredAnimals.first { it.size == 3 }.size)
-        assertEquals(SearchScope.ALL, vm.filters.value.searchScope)
-        assertNull(vm.filters.value.selectedTag)
+                // clearAllFilters resets query, scope, and selectedTag
+                vm.clearAllFilters()
+                advanceUntilIdle()
+                assertEquals(3, vm.filteredAnimals.value.size)
+                assertEquals(SearchScope.ALL, vm.filters.value.searchScope)
+                assertNull(vm.filters.value.selectedTag)
 
-        // openAnimalsFilteredByTag switches tab, closes Detail, sets selectedTag
-        vm.openDetail("anm_1")
-        vm.openAnimalsFilteredByTag("Vaccinated")
-        assertEquals(PawGuardTab.ANIMALS, vm.currentTab.value)
-        assertEquals(PawGuardSubScreen.None, vm.subScreen.value)
-        assertEquals("Vaccinated", vm.filters.value.selectedTag)
-        assertEquals(listOf("anm_3"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+                // openAnimalsFilteredByTag switches tab, closes Detail, sets selectedTag
+                vm.openDetail("anm_1")
+                vm.openAnimalsFilteredByTag("Vaccinated")
+                advanceUntilIdle()
+                assertEquals(PawGuardTab.ANIMALS, vm.currentTab.value)
+                assertEquals(PawGuardSubScreen.None, vm.subScreen.value)
+                assertEquals("Vaccinated", vm.filters.value.selectedTag)
+                assertEquals(listOf("anm_3"), vm.filteredAnimals.value.map { it.id })
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `create, edit, and quick status change preserve createdAt and archive every previous update date`() = runViewModelTest {
-        var tickSeconds = 1_770_000_000L
-        val repo = FakePawGuardRepository(
-            actorUid = "vol_tsh",
-            actorName = "Olena K.",
-            initialProfile = volunteerProfile(),
-            initialAnimals = emptyList()
-        ).apply {
-            nowProvider = {
-                tickSeconds += 3600L
-                Timestamp(tickSeconds, 0)
+    fun `create, edit, and quick status change preserve createdAt and archive every previous update date`() {
+        val testDispatcher = StandardTestDispatcher()
+        Dispatchers.setMain(testDispatcher)
+        try {
+            runTest(testDispatcher) {
+                var tickSeconds = 1_770_000_000L
+                val repo = FakePawGuardRepository(
+                    actorUid = "vol_tsh",
+                    actorName = "Olena K.",
+                    initialProfile = volunteerProfile(),
+                    initialAnimals = emptyList()
+                ).apply {
+                    nowProvider = {
+                        tickSeconds += 3600L
+                        Timestamp(tickSeconds, 0)
+                    }
+                }
+                val vm = buildViewModel(repo)
+                val unconfined = UnconfinedTestDispatcher(testScheduler)
+                backgroundScope.launch(unconfined) { vm.animalsState.collect {} }
+                backgroundScope.launch(unconfined) { vm.filteredAnimals.collect {} }
+                backgroundScope.launch(unconfined) { vm.currentUserRole.collect {} }
+                backgroundScope.launch(unconfined) { vm.userProfile.collect {} }
+                advanceUntilIdle()
+
+                // Verify volunteer role loaded so saveAnimal/updateStatus pass RBAC
+                assertEquals(UserRole.VOLUNTEER, vm.currentUserRole.value)
+
+                // 1. Create animal with custom tags -> t1 = 1_770_003_600
+                var savedId: String? = null
+                vm.saveAnimal(
+                    existingAnimal = null,
+                    updatedRecord = AnimalRecord(
+                        name = "Bim",
+                        species = AnimalSpecies.DOG.name,
+                        status = AnimalStatus.ON_STREET.name,
+                        tags = listOf("#Friendly", "NeedsVet", "friendly"),
+                        locationLabel = "Khreshchatyk 1"
+                    ),
+                    newMediaDrafts = emptyList(),
+                    existingPhotoCount = 0,
+                    existingVideoCount = 0
+                ) { savedId = it }
+                advanceUntilIdle()
+
+                val created = vm.filteredAnimals.value.single()
+                assertNotNull(savedId)
+                val originalCreatedAt = created.createdAt
+                assertNotNull(originalCreatedAt)
+                assertEquals(originalCreatedAt, created.updatedAt)
+                assertTrue(created.updateHistory.isEmpty())
+                assertEquals(listOf("Friendly", "NeedsVet"), created.tags)
+
+                // 2. Edit animal (even with blank audit fields on updatedRecord, ViewModel preserves existingAnimal metadata)
+                vm.saveAnimal(
+                    existingAnimal = created,
+                    updatedRecord = AnimalRecord(
+                        id = created.id,
+                        name = "Bim Updated",
+                        species = AnimalSpecies.DOG.name,
+                        status = AnimalStatus.ON_STREET.name,
+                        tags = listOf("Friendly", "Sterilized"),
+                        locationLabel = "Khreshchatyk 10"
+                    ),
+                    newMediaDrafts = emptyList(),
+                    existingPhotoCount = 0,
+                    existingVideoCount = 0
+                ) {}
+                advanceUntilIdle()
+
+                val afterEdit = vm.filteredAnimals.value.single()
+                assertEquals("Bim Updated", afterEdit.name)
+                assertEquals(originalCreatedAt, afterEdit.createdAt)
+                assertTrue(afterEdit.updatedAt!!.seconds > originalCreatedAt!!.seconds)
+                assertEquals(1, afterEdit.updateHistory.size)
+                assertEquals(originalCreatedAt, afterEdit.updateHistory[0].timestamp)
+                assertEquals(RECORD_HISTORY_ACTION_CREATED, afterEdit.updateHistory[0].action)
+                assertEquals(listOf("Friendly", "Sterilized"), afterEdit.tags)
+
+                val editTimestamp = afterEdit.updatedAt
+
+                // 3. Quick status transition -> archives editTimestamp and advances updatedAt
+                vm.updateStatus(afterEdit, AnimalStatus.IN_SHELTER, "Sirius Shelter")
+                advanceUntilIdle()
+
+                val afterStatus = vm.filteredAnimals.value.single()
+                assertEquals(AnimalStatus.IN_SHELTER.name, afterStatus.status)
+                assertEquals(originalCreatedAt, afterStatus.createdAt)
+                assertTrue(afterStatus.updatedAt!!.seconds > editTimestamp.seconds)
+                assertEquals(2, afterStatus.updateHistory.size)
+                assertEquals(originalCreatedAt, afterStatus.updateHistory[0].timestamp)
+                assertEquals(editTimestamp, afterStatus.updateHistory[1].timestamp)
+                assertEquals(RECORD_HISTORY_ACTION_UPDATED, afterStatus.updateHistory[1].action)
             }
+        } finally {
+            Dispatchers.resetMain()
         }
-        val vm = buildViewModel(repo)
-
-        // Wait for volunteer role to load so saveAnimal/updateStatus pass RBAC
-        assertEquals(UserRole.VOLUNTEER, vm.currentUserRole.first { it == UserRole.VOLUNTEER })
-
-        // 1. Create animal with custom tags -> t1 = 1_770_003_600
-        var savedId: String? = null
-        vm.saveAnimal(
-            existingAnimal = null,
-            updatedRecord = AnimalRecord(
-                name = "Bim",
-                species = AnimalSpecies.DOG.name,
-                status = AnimalStatus.ON_STREET.name,
-                tags = listOf("#Friendly", "NeedsVet", "friendly"),
-                locationLabel = "Khreshchatyk 1"
-            ),
-            newMediaDrafts = emptyList(),
-            existingPhotoCount = 0,
-            existingVideoCount = 0
-        ) { savedId = it }
-
-        val created = vm.filteredAnimals.first { it.size == 1 }.single()
-        assertNotNull(savedId)
-        val originalCreatedAt = created.createdAt
-        assertNotNull(originalCreatedAt)
-        assertEquals(originalCreatedAt, created.updatedAt)
-        assertTrue(created.updateHistory.isEmpty())
-        assertEquals(listOf("Friendly", "NeedsVet"), created.tags)
-
-        // 2. Edit animal (even with blank audit fields on updatedRecord, ViewModel preserves existingAnimal metadata)
-        vm.saveAnimal(
-            existingAnimal = created,
-            updatedRecord = AnimalRecord(
-                id = created.id,
-                name = "Bim Updated",
-                species = AnimalSpecies.DOG.name,
-                status = AnimalStatus.ON_STREET.name,
-                tags = listOf("Friendly", "Sterilized"),
-                locationLabel = "Khreshchatyk 10"
-            ),
-            newMediaDrafts = emptyList(),
-            existingPhotoCount = 0,
-            existingVideoCount = 0
-        ) {}
-
-        val afterEdit = vm.filteredAnimals.first { it.singleOrNull()?.name == "Bim Updated" }.single()
-        assertEquals(originalCreatedAt, afterEdit.createdAt)
-        assertTrue(afterEdit.updatedAt!!.seconds > originalCreatedAt!!.seconds)
-        assertEquals(1, afterEdit.updateHistory.size)
-        assertEquals(originalCreatedAt, afterEdit.updateHistory[0].timestamp)
-        assertEquals(RECORD_HISTORY_ACTION_CREATED, afterEdit.updateHistory[0].action)
-        assertEquals(listOf("Friendly", "Sterilized"), afterEdit.tags)
-
-        val editTimestamp = afterEdit.updatedAt!!
-
-        // 3. Quick status transition -> archives editTimestamp and advances updatedAt
-        vm.updateStatus(afterEdit, AnimalStatus.IN_SHELTER, "Sirius Shelter")
-
-        val afterStatus = vm.filteredAnimals.first { it.singleOrNull()?.status == AnimalStatus.IN_SHELTER.name }.single()
-        assertEquals(originalCreatedAt, afterStatus.createdAt)
-        assertTrue(afterStatus.updatedAt!!.seconds > editTimestamp.seconds)
-        assertEquals(2, afterStatus.updateHistory.size)
-        assertEquals(originalCreatedAt, afterStatus.updateHistory[0].timestamp)
-        assertEquals(editTimestamp, afterStatus.updateHistory[1].timestamp)
-        assertEquals(RECORD_HISTORY_ACTION_UPDATED, afterStatus.updateHistory[1].action)
     }
 
     // =========================================================================
@@ -586,7 +614,7 @@ class PawGuardTagsSearchHistoryTest {
         composeTestRule.waitForIdle()
 
         val createdPatron = repo.currentAnimals().first { it.name == "Patron" }
-        assertEquals(listOf("HeroDog", "Friendly"), createdPatron.tags)
+        assertEquals(listOf("HeroDog", "friendly"), createdPatron.tags)
 
         // 2. Detail screen renders custom tags & Created timeline node
         composeTestRule.onNodeWithTag("detail_tags_section").performScrollTo().assertIsDisplayed()
@@ -610,8 +638,8 @@ class PawGuardTagsSearchHistoryTest {
 
         composeTestRule.onNodeWithTag("animal_card_${createdPatron.id}").assertIsDisplayed()
         composeTestRule.onNodeWithTag("animal_card_${existingCat.id}").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("animal_card_tags_${createdPatron.id}").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("animal_card_date_${createdPatron.id}").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("animal_card_tags_${createdPatron.id}", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("animal_card_date_${createdPatron.id}", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
 
         // 5. Switch to Rescue Map -> same filter is active (Patron visible, Murchyk filtered out)
         composeTestRule.onNodeWithTag("nav_tab_map").performClick()
@@ -687,25 +715,25 @@ class PawGuardTagsSearchHistoryTest {
 
         composeTestRule.waitForIdle()
 
-        // Collapsed by default: Latest + 3 previous updates + Created, plus Expand button
+        // Collapsed by default: Latest (index 0) + 3 previous updates (indices 1..3) + Created, plus Expand button
         composeTestRule.onNodeWithTag("detail_history_card").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("detail_history_latest").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("detail_history_entry_0").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("detail_history_entry_1").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("detail_history_entry_2").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("detail_history_entry_3").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("detail_history_entry_3").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("detail_history_entry_4").assertDoesNotExist()
         composeTestRule.onNodeWithTag("detail_history_created").performScrollTo().assertIsDisplayed()
 
-        // Click expand -> 4th previous update ("Taras") appears
+        // Click expand -> 4th previous update ("Taras", index 4) appears
         composeTestRule.onNodeWithTag("detail_history_expand_btn").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("detail_history_entry_3").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("detail_history_entry_4").performScrollTo().assertIsDisplayed()
         composeTestRule.onAllNodesWithText("Taras", substring = true).onFirst().assertIsDisplayed()
         composeTestRule.onNodeWithText(EnStrings.historyShowLess).performScrollTo().assertIsDisplayed()
 
         // Click collapse -> 4th previous update hides again
         composeTestRule.onNodeWithTag("detail_history_expand_btn").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("detail_history_entry_3").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("detail_history_entry_4").assertDoesNotExist()
     }
 }

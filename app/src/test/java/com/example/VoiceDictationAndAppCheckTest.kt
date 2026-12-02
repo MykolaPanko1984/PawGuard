@@ -10,14 +10,20 @@ import com.example.data.VoiceDictationReducer
 import com.example.data.VoiceDictationState
 import com.example.firebase.AppCheckProviderMode
 import com.example.firebase.activeAppCheckMode
+import com.example.firebase.clearAppCheckTokenErrors
 import com.example.firebase.configureAppCheck
+import com.example.firebase.effectiveAppCheckTokenError
+import com.example.firebase.firstAppCheckTokenError
 import com.example.firebase.formatAppCheckAiError
 import com.example.firebase.formatAppCheckException
+import com.example.firebase.isAppCheckBackoffError
 import com.example.firebase.isAppCheckFailureMessage
 import com.example.firebase.lastAppCheckInitError
+import com.example.firebase.lastAppCheckTokenError
 import com.example.firebase.lookupRecaptchaSiteKey
 import com.example.firebase.persistAppCheckDebugSecretSync
 import com.example.firebase.readStoredAppCheckDebugSecret
+import com.example.firebase.recordAppCheckTokenError
 import com.example.firebase.resetAppCheckStateForTest
 import com.example.firebase.resolveAppCheckMode
 import com.example.localization.EnStrings
@@ -380,8 +386,8 @@ class VoiceDictationAndAppCheckTest {
         assertTrue(debugFormatted.contains("DEBUG_GENERATED_TOKEN"))
         assertTrue(debugFormatted.contains("abc-123-uuid"))
 
-        // Sideloaded debug APK using reCAPTCHA includes diagnostic tag and underlying SDK cause,
-        // and NEVER displays a stale debug UUID
+        // Sideloaded debug APK using reCAPTCHA includes diagnostic tag, underlying SDK cause,
+        // actionable GitHub Secrets guidance, and NEVER displays a stale debug UUID
         val recaptchaFallbackFormatted = formatAppCheckAiError(
             rawMessage = raw,
             isDebugBuild = true,
@@ -389,11 +395,13 @@ class VoiceDictationAndAppCheckTest {
             activeMode = AppCheckProviderMode.DEBUG_RECAPTCHA_FALLBACK,
             initError = null,
             tokenError = "FirebaseException: Error returned from API. code: 403 body: App attestation failed.",
+            firstTokenError = null,
             versionName = "3.0.1"
         )
         assertTrue(recaptchaFallbackFormatted.contains("v3.0.1"))
         assertTrue(recaptchaFallbackFormatted.contains("DEBUG_RECAPTCHA_FALLBACK"))
         assertTrue(recaptchaFallbackFormatted.contains("App attestation failed"))
+        assertTrue(recaptchaFallbackFormatted.contains("FIREBASE_APPCHECK_DEBUG_TOKEN"))
         assertFalse(recaptchaFallbackFormatted.contains("58979556-7e71-4817-b6f9-d10a9d553935"))
 
         val chained = formatAppCheckException(
@@ -410,6 +418,7 @@ class VoiceDictationAndAppCheckTest {
             activeMode = null,
             initError = "IllegalStateException: provider init failed",
             tokenError = null,
+            firstTokenError = null,
             versionName = "3.0.1"
         )
         assertTrue(initErrFormatted.contains("AppCheck init failed"))
@@ -424,6 +433,7 @@ class VoiceDictationAndAppCheckTest {
             activeMode = AppCheckProviderMode.RELEASE_RECAPTCHA,
             initError = null,
             tokenError = null,
+            firstTokenError = null,
             versionName = "3.0.1"
         )
         assertEquals(raw, releaseFormatted)
@@ -439,8 +449,53 @@ class VoiceDictationAndAppCheckTest {
                 activeMode = AppCheckProviderMode.DEBUG_GENERATED_TOKEN,
                 initError = null,
                 tokenError = null,
+                firstTokenError = null,
                 versionName = "3.0.1"
             )
         )
+    }
+
+    @Test
+    fun appCheck_preservesRootCauseWhenSubsequentCallsHitTooManyAttemptsBackoff() {
+        resetAppCheckStateForTest()
+        try {
+            val rootCause = "FirebaseException: Error returned from API. code: 403 body: App attestation failed."
+            val backoff = "FirebaseException: Too many attempts."
+
+            assertTrue(isAppCheckBackoffError(backoff))
+            assertFalse(isAppCheckBackoffError(rootCause))
+
+            recordAppCheckTokenError(rootCause)
+            recordAppCheckTokenError(backoff)
+
+            assertEquals(rootCause, firstAppCheckTokenError)
+            assertEquals(backoff, lastAppCheckTokenError)
+
+            val effective = effectiveAppCheckTokenError()
+            assertNotNull(effective)
+            assertTrue(effective!!.contains("App attestation failed"))
+            assertTrue(effective.contains("Too many attempts"))
+
+            val formatted = formatAppCheckAiError(
+                rawMessage = "Firebase App Check token is invalid.",
+                isDebugBuild = true,
+                localDebugToken = "stale-device-uuid",
+                activeMode = AppCheckProviderMode.DEBUG_RECAPTCHA_FALLBACK,
+                initError = null,
+                tokenError = backoff,
+                firstTokenError = rootCause,
+                versionName = "3.0.1-dev.26"
+            )
+            assertTrue(formatted.contains("App attestation failed"))
+            assertTrue(formatted.contains("Too many attempts"))
+            assertTrue(formatted.contains("FIREBASE_APPCHECK_DEBUG_TOKEN"))
+            assertFalse(formatted.contains("stale-device-uuid"))
+
+            clearAppCheckTokenErrors()
+            assertNull(firstAppCheckTokenError)
+            assertNull(lastAppCheckTokenError)
+        } finally {
+            resetAppCheckStateForTest()
+        }
     }
 }
