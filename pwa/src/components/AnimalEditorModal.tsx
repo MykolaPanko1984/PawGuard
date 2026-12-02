@@ -1,0 +1,817 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Camera,
+  Crosshair,
+  Hash,
+  Mic,
+  Plus,
+  Sparkles,
+  Square,
+  X
+} from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import {
+  AnimalMedia,
+  AnimalRecord,
+  AnimalSex,
+  AnimalSpecies,
+  AnimalStatus,
+  DEFAULT_LAT,
+  DEFAULT_LNG,
+  MAX_ANIMAL_TAGS,
+  MAX_PET_PHOTOS,
+  PRESET_TAGS,
+  PendingPhotoDraft,
+  parseTagInputBatch,
+  sanitizeAnimalTags
+} from '../types/models';
+import {
+  AnimalEditorPayload,
+  createAnimalWithMedia,
+  updateAnimalWithMedia
+} from '../firebase/repository';
+import { compressPhotoBatchSequentially } from '../utils/imageCompression';
+import {
+  clearEditorDraft,
+  loadEditorDraft,
+  saveEditorDraft
+} from '../utils/ios';
+import {
+  getPreferredAudioMimeType,
+  isTransientOverloadError,
+  isWebAiConfigured,
+  parseRescueIntakeWithGemini
+} from '../firebase/aiIntake';
+import { BlobImage } from './BlobImage';
+
+interface EditorDraftState {
+  name: string;
+  species: AnimalSpecies;
+  status: AnimalStatus;
+  shelterName: string;
+  age: string;
+  sex: AnimalSex;
+  tagNumber: string;
+  tags: string[];
+  healthNotes: string;
+  vaccinationsText: string;
+  urgentAdoption: boolean;
+  urgentReason: string;
+  latitude: number;
+  longitude: number;
+  locationLabel: string;
+}
+
+export const AnimalEditorModal: React.FC<{
+  existingAnimal: AnimalRecord | null;
+  existingPhotos: AnimalMedia[];
+  initialLat?: number;
+  initialLng?: number;
+  onClose: () => void;
+  onSaved: (animalId: string) => void;
+}> = ({ existingAnimal, existingPhotos, initialLat, initialLng, onClose, onSaved }) => {
+  const { firebase, profile, strings, showToast } = useApp();
+  const draftKey = existingAnimal ? `edit_${existingAnimal.id}` : 'create_new';
+
+  const [form, setForm] = useState<EditorDraftState>(() => {
+    const savedDraft = loadEditorDraft<EditorDraftState>(draftKey);
+    if (savedDraft) return savedDraft;
+    if (existingAnimal) {
+      return {
+        name: existingAnimal.name,
+        species: existingAnimal.species,
+        status: existingAnimal.status,
+        shelterName: existingAnimal.shelterName,
+        age: existingAnimal.age,
+        sex: existingAnimal.sex,
+        tagNumber: existingAnimal.tagNumber,
+        tags: existingAnimal.tags,
+        healthNotes: existingAnimal.healthNotes,
+        vaccinationsText: existingAnimal.vaccinations.join(', '),
+        urgentAdoption: existingAnimal.urgentAdoption,
+        urgentReason: existingAnimal.urgentReason,
+        latitude: existingAnimal.latitude,
+        longitude: existingAnimal.longitude,
+        locationLabel: existingAnimal.locationLabel
+      };
+    }
+    return {
+      name: '',
+      species: 'DOG',
+      status: 'ON_STREET',
+      shelterName: '',
+      age: '',
+      sex: 'UNKNOWN',
+      tagNumber: '',
+      tags: [],
+      healthNotes: '',
+      vaccinationsText: '',
+      urgentAdoption: false,
+      urgentReason: '',
+      latitude: initialLat ?? DEFAULT_LAT,
+      longitude: initialLng ?? DEFAULT_LNG,
+      locationLabel: ''
+    };
+  });
+
+  const [draftRestoredNotice] = useState(() => loadEditorDraft<EditorDraftState>(draftKey) !== null);
+  const [tagInput, setTagInput] = useState('');
+  const [newPhotos, setNewPhotos] = useState<PendingPhotoDraft[]>([]);
+  const [compressing, setCompressing] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Phase 2 Voice / Text AI intake panel state
+  const [showAiPanel, setShowAiPanel] = useState(false);
+  const [aiNoteText, setAiNoteText] = useState('');
+  const [recording, setRecording] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+
+  // Persist form draft in sessionStorage to survive iOS camera tab memory eviction
+  useEffect(() => {
+    saveEditorDraft(draftKey, form);
+  }, [draftKey, form]);
+
+  const totalPhotosCount = existingPhotos.length + newPhotos.length;
+  const remainingPhotoSlots = Math.max(0, MAX_PET_PHOTOS - totalPhotosCount);
+
+  const handleAddTags = () => {
+    const parsed = parseTagInputBatch(tagInput);
+    if (parsed.length === 0) return;
+    setForm((prev) => ({
+      ...prev,
+      tags: sanitizeAnimalTags([...prev.tags, ...parsed])
+    }));
+    setTagInput('');
+  };
+
+  const togglePresetTag = (preset: string) => {
+    setForm((prev) => {
+      const exists = prev.tags.some((t) => t.toLowerCase() === preset.toLowerCase());
+      if (exists) {
+        return {
+          ...prev,
+          tags: prev.tags.filter((t) => t.toLowerCase() !== preset.toLowerCase())
+        };
+      }
+      return {
+        ...prev,
+        tags: sanitizeAnimalTags([...prev.tags, preset])
+      };
+    });
+  };
+
+  const handlePhotoFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    if (remainingPhotoSlots <= 0) {
+      showToast(strings.maxPhotosReached);
+      return;
+    }
+
+    setCompressing(true);
+    setErrorMsg(null);
+    try {
+      const compressed = await compressPhotoBatchSequentially(files, remainingPhotoSlots);
+      setNewPhotos((prev) => [...prev, ...compressed].slice(0, MAX_PET_PHOTOS - existingPhotos.length));
+    } catch (err: unknown) {
+      setErrorMsg((err as { message?: string })?.message ?? 'Image compression failed');
+    } finally {
+      setCompressing(false);
+    }
+  };
+
+  const handleUseMyGps = () => {
+    if (!navigator.geolocation) {
+      showToast(strings.gpsError);
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false);
+        setForm((prev) => ({
+          ...prev,
+          latitude: Number(pos.coords.latitude.toFixed(6)),
+          longitude: Number(pos.coords.longitude.toFixed(6))
+        }));
+      },
+      () => {
+        setLocating(false);
+        showToast(strings.gpsError);
+      },
+      { enableHighAccuracy: true, timeout: 10_000 }
+    );
+  };
+
+  const applyAiResult = async (audioBlob?: Blob | null) => {
+    if (!isWebAiConfigured()) {
+      setAiError(strings.voiceAiNotConfigured);
+      return;
+    }
+    setAiBusy(true);
+    setAiError(null);
+    try {
+      const parsed = await parseRescueIntakeWithGemini({
+        audioBlob,
+        textNote: aiNoteText
+      });
+      setForm((prev) => ({
+        ...prev,
+        name: parsed.name || prev.name,
+        species: parsed.species ?? prev.species,
+        status: parsed.status ?? prev.status,
+        shelterName: parsed.shelterName || prev.shelterName,
+        age: parsed.age || prev.age,
+        sex: parsed.sex !== 'UNKNOWN' ? parsed.sex : prev.sex,
+        tagNumber: parsed.tagNumber || prev.tagNumber,
+        healthNotes: parsed.healthNotes || prev.healthNotes,
+        vaccinationsText:
+          parsed.vaccinations.length > 0
+            ? parsed.vaccinations.join(', ')
+            : prev.vaccinationsText,
+        urgentAdoption: parsed.urgentAdoption || prev.urgentAdoption,
+        urgentReason: parsed.urgentReason || prev.urgentReason,
+        locationLabel: parsed.locationLabel || prev.locationLabel
+      }));
+      if (parsed.rawTranscript) {
+        setAiNoteText(parsed.rawTranscript);
+      }
+      setShowAiPanel(false);
+    } catch (err: unknown) {
+      setAiError(
+        isTransientOverloadError(err)
+          ? strings.aiBusyError
+          : (err as { message?: string })?.message ?? strings.aiBusyError
+      );
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const toggleVoiceRecording = async () => {
+    if (recording && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop();
+      setRecording(false);
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setAiError('Microphone recording is unavailable in this browser. Type or dictate text below.');
+      return;
+    }
+
+    setAiError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = getPreferredAudioMimeType();
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      audioChunksRef.current = [];
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(audioChunksRef.current, { type: mimeType || 'audio/mp4' });
+        void applyAiResult(blob);
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecording(true);
+    } catch {
+      setAiError('Microphone permission denied. You can use iPhone keyboard dictation in the box below.');
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!firebase || !profile) return;
+    if (!form.name.trim()) {
+      setErrorMsg(strings.nameRequired);
+      return;
+    }
+
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const payload: AnimalEditorPayload = {
+        name: form.name.trim(),
+        species: form.species,
+        status: form.status,
+        shelterName: form.shelterName,
+        age: form.age,
+        sex: form.sex,
+        tagNumber: form.tagNumber,
+        tags: sanitizeAnimalTags(form.tags),
+        healthNotes: form.healthNotes,
+        vaccinations: form.vaccinationsText
+          .split(/[,;\n]+/)
+          .map((v) => v.trim())
+          .filter(Boolean),
+        urgentAdoption: form.urgentAdoption,
+        urgentReason: form.urgentReason,
+        latitude: form.latitude,
+        longitude: form.longitude,
+        locationLabel: form.locationLabel
+      };
+
+      let savedId: string;
+      if (existingAnimal) {
+        await updateAnimalWithMedia(
+          firebase.db,
+          profile,
+          existingAnimal,
+          payload,
+          newPhotos,
+          existingPhotos.length
+        );
+        savedId = existingAnimal.id;
+      } else {
+        savedId = await createAnimalWithMedia(firebase.db, profile, payload, newPhotos);
+      }
+
+      clearEditorDraft(draftKey);
+      onSaved(savedId);
+    } catch (err: unknown) {
+      setErrorMsg((err as { message?: string })?.message ?? 'Save failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      data-testid="animal_editor_modal"
+      className="fixed inset-0 z-50 flex flex-col bg-bg app-shell-dvh"
+    >
+      <header className="safe-top flex items-center justify-between border-b border-border bg-surface px-4 py-3">
+        <button
+          type="button"
+          onClick={() => {
+            clearEditorDraft(draftKey);
+            onClose();
+          }}
+          className="min-h-[44px] rounded-xl px-2 text-sm font-semibold text-muted-fg hover:text-fg"
+        >
+          {strings.cancel}
+        </button>
+        <h1 className="font-display text-base font-bold text-fg">
+          {existingAnimal ? strings.editAnimal : strings.addAnimal}
+        </h1>
+        <button
+          type="submit"
+          form="pawguard-animal-form"
+          disabled={saving || compressing}
+          data-testid="editor_save_button"
+          className="min-h-[44px] rounded-xl bg-primary px-4 text-sm font-semibold text-on-primary disabled:opacity-60"
+        >
+          {saving ? strings.saving : strings.save}
+        </button>
+      </header>
+
+      <form
+        id="pawguard-animal-form"
+        onSubmit={(e) => void handleSubmit(e)}
+        className="safe-bottom flex-1 overflow-y-auto px-4 py-4"
+      >
+        <div className="mx-auto max-w-xl space-y-4 pb-10">
+          {draftRestoredNotice && (
+            <div className="rounded-xl bg-primary-container/60 px-3 py-2 text-xs font-medium text-primary">
+              {strings.draftRestored}
+            </div>
+          )}
+
+          {errorMsg && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-700 dark:text-red-300"
+            >
+              {errorMsg}
+            </div>
+          )}
+
+          {/* Phase 2 Audio/Text AI Intake Toggle */}
+          <div className="rounded-2xl border border-secondary/30 bg-secondary/10 p-3">
+            <button
+              type="button"
+              onClick={() => setShowAiPanel((v) => !v)}
+              className="flex min-h-[44px] w-full items-center justify-between text-left text-sm font-bold text-secondary"
+            >
+              <span className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4" />
+                {strings.voiceAiButton}
+              </span>
+              <span className="text-xs font-normal text-muted-fg">
+                {showAiPanel ? '−' : '+'}
+              </span>
+            </button>
+
+            {showAiPanel && (
+              <div className="mt-3 space-y-2.5 border-t border-secondary/20 pt-3">
+                <button
+                  type="button"
+                  disabled={aiBusy}
+                  onClick={() => void toggleVoiceRecording()}
+                  className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-white ${
+                    recording ? 'bg-red-600' : 'bg-secondary'
+                  }`}
+                >
+                  {recording ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                  <span>
+                    {aiBusy
+                      ? strings.voiceAiProcessing
+                      : recording
+                        ? strings.voiceAiStopRecord
+                        : strings.voiceAiStartRecord}
+                  </span>
+                </button>
+
+                <textarea
+                  rows={2}
+                  value={aiNoteText}
+                  onChange={(e) => setAiNoteText(e.target.value)}
+                  placeholder={strings.voiceAiTextPlaceholder}
+                  className="w-full rounded-xl border border-border bg-surface p-3 text-base text-fg"
+                />
+
+                {aiError && (
+                  <p className="rounded-lg bg-red-500/10 p-2 text-xs text-red-700 dark:text-red-300">
+                    {aiError}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  disabled={aiBusy || !aiNoteText.trim()}
+                  onClick={() => void applyAiResult(null)}
+                  className="min-h-[44px] w-full rounded-xl bg-primary text-xs font-semibold text-on-primary disabled:opacity-50"
+                >
+                  {aiBusy ? strings.voiceAiProcessing : strings.voiceAiApply}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Name */}
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
+              {strings.nameLabel} *
+            </label>
+            <input
+              type="text"
+              required
+              maxLength={80}
+              value={form.name}
+              onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
+              data-testid="editor_name_input"
+              className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-surface px-3.5 text-base text-fg focus:border-primary focus:outline-none"
+            />
+          </div>
+
+          {/* Species & Sex */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                {strings.speciesLabel}
+              </label>
+              <select
+                value={form.species}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, species: e.target.value as AnimalSpecies }))
+                }
+                className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-surface px-3 text-base text-fg"
+              >
+                <option value="DOG">{strings.speciesLabels.DOG}</option>
+                <option value="CAT">{strings.speciesLabels.CAT}</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                {strings.sexLabel}
+              </label>
+              <select
+                value={form.sex}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, sex: e.target.value as AnimalSex }))
+                }
+                className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-surface px-3 text-base text-fg"
+              >
+                <option value="UNKNOWN">{strings.sexLabels.UNKNOWN}</option>
+                <option value="MALE">{strings.sexLabels.MALE}</option>
+                <option value="FEMALE">{strings.sexLabels.FEMALE}</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Status & Age */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                {strings.statusLabel}
+              </label>
+              <select
+                value={form.status}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, status: e.target.value as AnimalStatus }))
+                }
+                className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-surface px-3 text-base text-fg"
+              >
+                <option value="ON_STREET">{strings.statusLabels.ON_STREET}</option>
+                <option value="IN_SHELTER">{strings.statusLabels.IN_SHELTER}</option>
+                <option value="IN_FOSTER">{strings.statusLabels.IN_FOSTER}</option>
+                <option value="PLACED">{strings.statusLabels.PLACED}</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                {strings.ageLabel}
+              </label>
+              <input
+                type="text"
+                maxLength={40}
+                value={form.age}
+                onChange={(e) => setForm((prev) => ({ ...prev, age: e.target.value }))}
+                className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-surface px-3.5 text-base text-fg"
+              />
+            </div>
+          </div>
+
+          {/* Shelter Name (shown prominently when IN_SHELTER or already filled) */}
+          {(form.status === 'IN_SHELTER' || form.shelterName) && (
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                {strings.shelterNameLabel}
+              </label>
+              <input
+                type="text"
+                maxLength={150}
+                value={form.shelterName}
+                onChange={(e) => setForm((prev) => ({ ...prev, shelterName: e.target.value }))}
+                placeholder={strings.shelterNamePlaceholder}
+                className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-surface px-3.5 text-base text-fg"
+              />
+            </div>
+          )}
+
+          {/* ID Tag + Multi-Value Custom Tags */}
+          <div className="space-y-3 rounded-2xl border border-border bg-surface p-3.5">
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                {strings.idTagLabel}
+              </label>
+              <input
+                type="text"
+                maxLength={60}
+                value={form.tagNumber}
+                onChange={(e) => setForm((prev) => ({ ...prev, tagNumber: e.target.value }))}
+                className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-bg px-3.5 text-base text-fg"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                {strings.customTagsLabel} ({form.tags.length}/{MAX_ANIMAL_TAGS})
+              </label>
+              <div className="mt-1 flex gap-2">
+                <input
+                  type="text"
+                  value={tagInput}
+                  onChange={(e) => setTagInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddTags();
+                    }
+                  }}
+                  placeholder={strings.customTagsPlaceholder}
+                  data-testid="editor_tag_input"
+                  className="min-h-[48px] flex-1 rounded-xl border border-border bg-bg px-3.5 text-base text-fg"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddTags}
+                  data-testid="editor_add_tag_button"
+                  className="flex min-h-[48px] items-center gap-1 rounded-xl bg-primary px-4 text-xs font-semibold text-on-primary"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>{strings.addTagButton}</span>
+                </button>
+              </div>
+
+              {form.tags.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {form.tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="inline-flex items-center gap-1 rounded-full bg-primary-container px-2.5 py-1 text-xs font-semibold text-primary"
+                    >
+                      <Hash className="h-3 w-3" />
+                      <span>{tag}</span>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${tag}`}
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            tags: prev.tags.filter((t) => t !== tag)
+                          }))
+                        }
+                        className="ml-0.5 rounded-full p-0.5 hover:bg-black/10"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <p className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-fg">
+                {strings.presetTagsLabel}
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {PRESET_TAGS.map((preset) => {
+                  const selected = form.tags.some(
+                    (t) => t.toLowerCase() === preset.toLowerCase()
+                  );
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => togglePresetTag(preset)}
+                      className={`min-h-[36px] rounded-full border px-3 text-xs font-medium transition ${
+                        selected
+                          ? 'border-primary bg-primary text-on-primary'
+                          : 'border-border bg-bg text-muted-fg hover:text-fg'
+                      }`}
+                    >
+                      #{strings.presetTagLabels[preset] ?? preset}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Location & GPS */}
+          <div className="space-y-2.5 rounded-2xl border border-border bg-surface p-3.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                {strings.locationLabel}
+              </label>
+              <button
+                type="button"
+                disabled={locating}
+                onClick={handleUseMyGps}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-primary-container px-3 text-xs font-semibold text-primary"
+              >
+                <Crosshair className={`h-3.5 w-3.5 ${locating ? 'animate-spin' : ''}`} />
+                <span>{locating ? strings.gpsLocating : strings.myGps}</span>
+              </button>
+            </div>
+            <input
+              type="text"
+              maxLength={200}
+              value={form.locationLabel}
+              onChange={(e) => setForm((prev) => ({ ...prev, locationLabel: e.target.value }))}
+              placeholder={strings.locationPlaceholder}
+              className="min-h-[48px] w-full rounded-xl border border-border bg-bg px-3.5 text-base text-fg"
+            />
+            <p className="font-mono text-[11px] text-muted-fg">
+              GPS: {form.latitude.toFixed(5)}, {form.longitude.toFixed(5)}
+            </p>
+          </div>
+
+          {/* Photos — CRITICAL: NO `capture` attribute so iOS opens native Photo Library OR Take Photo action sheet */}
+          <div className="space-y-2.5 rounded-2xl border border-border bg-surface p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                {strings.photosLabel} ({totalPhotosCount}/{MAX_PET_PHOTOS})
+              </span>
+            </div>
+
+            {remainingPhotoSlots > 0 && (
+              <label
+                data-testid="editor_photo_picker_label"
+                className="flex min-h-[52px] cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary/40 bg-primary-container/30 px-4 text-sm font-semibold text-primary hover:bg-primary-container/50"
+              >
+                <Camera className="h-5 w-5" />
+                <span>{compressing ? strings.compressingPhotos : strings.addPhotosButton}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={compressing}
+                  onChange={(e) => void handlePhotoFilesSelected(e)}
+                  data-testid="editor_photo_input"
+                  className="hidden"
+                />
+              </label>
+            )}
+
+            <p className="text-[11px] text-muted-fg">{strings.photosHelper}</p>
+
+            {(existingPhotos.length > 0 || newPhotos.length > 0) && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {existingPhotos.map((p) => (
+                  <div
+                    key={p.id}
+                    className="relative h-20 w-20 overflow-hidden rounded-xl border border-border"
+                  >
+                    <BlobImage
+                      base64={p.dataBase64}
+                      alt={p.fileName}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                ))}
+                {newPhotos.map((p) => (
+                  <div
+                    key={p.id}
+                    className="relative h-20 w-20 overflow-hidden rounded-xl border-2 border-primary"
+                  >
+                    <BlobImage
+                      base64={p.coverBase64}
+                      alt={p.fileName}
+                      className="h-full w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      aria-label="Remove photo"
+                      onClick={() => setNewPhotos((prev) => prev.filter((item) => item.id !== p.id))}
+                      className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Health notes & vaccinations */}
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                {strings.healthNotesLabel}
+              </label>
+              <textarea
+                rows={3}
+                maxLength={2000}
+                value={form.healthNotes}
+                onChange={(e) => setForm((prev) => ({ ...prev, healthNotes: e.target.value }))}
+                className="mt-1 w-full rounded-xl border border-border bg-surface p-3.5 text-base text-fg"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                {strings.vaccinationsLabel}
+              </label>
+              <input
+                type="text"
+                value={form.vaccinationsText}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, vaccinationsText: e.target.value }))
+                }
+                placeholder={strings.vaccinationsPlaceholder}
+                className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-surface px-3.5 text-base text-fg"
+              />
+            </div>
+          </div>
+
+          {/* Urgent toggle */}
+          <div className="space-y-2 rounded-2xl border border-border bg-surface p-3.5">
+            <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3">
+              <span className="text-sm font-semibold text-fg">{strings.urgentAdoptionLabel}</span>
+              <input
+                type="checkbox"
+                checked={form.urgentAdoption}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, urgentAdoption: e.target.checked }))
+                }
+                className="h-5 w-5 accent-secondary"
+              />
+            </label>
+            {form.urgentAdoption && (
+              <input
+                type="text"
+                maxLength={300}
+                value={form.urgentReason}
+                onChange={(e) => setForm((prev) => ({ ...prev, urgentReason: e.target.value }))}
+                placeholder={strings.urgentReasonLabel}
+                className="min-h-[48px] w-full rounded-xl border border-border bg-bg px-3.5 text-base text-fg"
+              />
+            )}
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+};

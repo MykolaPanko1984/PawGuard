@@ -20,3 +20,8 @@ local.properties
 .env
 debug.keystore
 *-debug.log
+/pwa/node_modules/
+/pwa/dist/
+/pwa/.env
+/pwa/.env.local
+/pwa/.env.*.local

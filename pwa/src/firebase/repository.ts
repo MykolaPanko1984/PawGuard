@@ -1,0 +1,656 @@
+import { User } from 'firebase/auth';
+import {
+  DocumentData,
+  DocumentSnapshot,
+  Firestore,
+  QueryDocumentSnapshot,
+  Timestamp,
+  Unsubscribe,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch
+} from 'firebase/firestore';
+import {
+  ActivityAction,
+  ActivityLog,
+  AnimalMedia,
+  AnimalRecord,
+  AnimalSex,
+  AnimalSpecies,
+  AnimalStatus,
+  AppLanguage,
+  MAX_COVER_BASE64_RULE_CHARS,
+  MAX_MEDIA_BASE64_RULE_CHARS,
+  MAX_PET_PHOTOS,
+  MediaType,
+  PendingPhotoDraft,
+  REGISTRY_SCOPE_PUBLIC,
+  RecordDateEntry,
+  UserProfile,
+  UserRole,
+  buildNextUpdateHistory,
+  normalizeRecordHistoryAction,
+  resolveInitialSignupRole,
+  safeLat,
+  safeLng,
+  sanitizeAnimalTags
+} from '../types/models';
+
+export interface AnimalsSnapshotPayload {
+  animals: AnimalRecord[];
+  isFromCache: boolean;
+  hasPendingWrites: boolean;
+}
+
+export interface AnimalEditorPayload {
+  name: string;
+  species: AnimalSpecies;
+  status: AnimalStatus;
+  shelterName: string;
+  age: string;
+  sex: AnimalSex;
+  tagNumber: string;
+  tags: string[];
+  healthNotes: string;
+  vaccinations: string[];
+  urgentAdoption: boolean;
+  urgentReason: string;
+  latitude: number;
+  longitude: number;
+  locationLabel: string;
+  videoLink?: string | null;
+}
+
+function generateDocId(prefix: string): string {
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '')
+      : `${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+  return `${prefix}_${rand}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+}
+
+function resolveDisplayName(user: User): string {
+  const name = user.displayName?.trim();
+  if (name) return name.slice(0, 80);
+  const emailPrefix = user.email?.split('@')[0]?.trim();
+  if (emailPrefix) return emailPrefix.slice(0, 80);
+  return 'Rescuer';
+}
+
+function parseTimestamp(value: unknown): Timestamp | null {
+  if (value instanceof Timestamp) return value;
+  if (
+    value &&
+    typeof value === 'object' &&
+    'seconds' in value &&
+    'nanoseconds' in value &&
+    typeof (value as { seconds: unknown }).seconds === 'number'
+  ) {
+    const v = value as { seconds: number; nanoseconds: number };
+    return new Timestamp(v.seconds, v.nanoseconds);
+  }
+  return null;
+}
+
+function parseUserDoc(snap: DocumentSnapshot<DocumentData>): UserProfile {
+  const d = snap.data({ serverTimestamps: 'estimate' }) ?? {};
+  const rawRole = String(d.role ?? 'viewer').toLowerCase();
+  const role: UserRole =
+    rawRole === 'admin' || rawRole === 'volunteer' || rawRole === 'viewer' ? rawRole : 'viewer';
+  const lang: AppLanguage = d.preferredLanguage === 'uk' ? 'uk' : 'en';
+  return {
+    id: snap.id,
+    uid: String(d.uid ?? snap.id),
+    displayName: String(d.displayName ?? 'Rescuer'),
+    email: String(d.email ?? ''),
+    role,
+    preferredLanguage: lang,
+    createdAt: parseTimestamp(d.createdAt),
+    updatedAt: parseTimestamp(d.updatedAt)
+  };
+}
+
+function parseAnimalDoc(snap: QueryDocumentSnapshot<DocumentData> | DocumentSnapshot<DocumentData>): AnimalRecord {
+  const d = snap.data({ serverTimestamps: 'estimate' }) ?? {};
+  const species: AnimalSpecies = d.species === 'CAT' ? 'CAT' : 'DOG';
+  const status: AnimalStatus =
+    d.status === 'PLACED' ||
+    d.status === 'IN_SHELTER' ||
+    d.status === 'IN_FOSTER' ||
+    d.status === 'ON_STREET'
+      ? d.status
+      : 'ON_STREET';
+  const sex: AnimalSex = d.sex === 'MALE' || d.sex === 'FEMALE' ? d.sex : 'UNKNOWN';
+
+  const rawHistory = Array.isArray(d.updateHistory) ? d.updateHistory : [];
+  const updateHistory: RecordDateEntry[] = rawHistory
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+    .map((entry) => ({
+      timestamp: parseTimestamp(entry.timestamp),
+      updatedByUid: String(entry.updatedByUid ?? ''),
+      updatedByName: String(entry.updatedByName ?? 'Rescuer'),
+      action: normalizeRecordHistoryAction(String(entry.action ?? 'UPDATED'))
+    }));
+
+  return {
+    id: snap.id,
+    registryScope: String(d.registryScope ?? REGISTRY_SCOPE_PUBLIC),
+    name: String(d.name ?? ''),
+    species,
+    status,
+    shelterName: String(d.shelterName ?? ''),
+    age: String(d.age ?? ''),
+    sex,
+    tagNumber: String(d.tagNumber ?? ''),
+    tags: Array.isArray(d.tags) ? d.tags.map((t) => String(t)) : [],
+    healthNotes: String(d.healthNotes ?? ''),
+    vaccinations: Array.isArray(d.vaccinations) ? d.vaccinations.map((v) => String(v)) : [],
+    urgentAdoption: Boolean(d.urgentAdoption),
+    urgentReason: String(d.urgentReason ?? ''),
+    latitude: safeLat(d.latitude),
+    longitude: safeLng(d.longitude),
+    locationLabel: String(d.locationLabel ?? ''),
+    medicalCardName: typeof d.medicalCardName === 'string' ? d.medicalCardName : null,
+    medicalCardMimeType: typeof d.medicalCardMimeType === 'string' ? d.medicalCardMimeType : null,
+    medicalCardSummary: typeof d.medicalCardSummary === 'string' ? d.medicalCardSummary : null,
+    coverPhotoBase64: typeof d.coverPhotoBase64 === 'string' ? d.coverPhotoBase64 : null,
+    photoCount: typeof d.photoCount === 'number' ? d.photoCount : 0,
+    videoCount: typeof d.videoCount === 'number' ? d.videoCount : 0,
+    videoLink: typeof d.videoLink === 'string' ? d.videoLink : null,
+    createdByUid: String(d.createdByUid ?? ''),
+    createdByName: String(d.createdByName ?? ''),
+    updatedByUid: String(d.updatedByUid ?? ''),
+    updatedByName: String(d.updatedByName ?? ''),
+    createdAt: parseTimestamp(d.createdAt),
+    updatedAt: parseTimestamp(d.updatedAt),
+    updateHistory
+  };
+}
+
+function parseMediaDoc(snap: QueryDocumentSnapshot<DocumentData>): AnimalMedia {
+  const d = snap.data({ serverTimestamps: 'estimate' }) ?? {};
+  const mediaType: MediaType =
+    d.mediaType === 'VIDEO' || d.mediaType === 'MEDICAL_CARD' ? d.mediaType : 'PHOTO';
+  return {
+    id: snap.id,
+    animalId: String(d.animalId ?? ''),
+    registryScope: String(d.registryScope ?? REGISTRY_SCOPE_PUBLIC),
+    mediaType,
+    fileName: String(d.fileName ?? 'photo.jpg'),
+    mimeType: String(d.mimeType ?? 'image/jpeg'),
+    dataBase64: typeof d.dataBase64 === 'string' ? d.dataBase64 : null,
+    externalUrl: typeof d.externalUrl === 'string' ? d.externalUrl : null,
+    localUri: typeof d.localUri === 'string' ? d.localUri : null,
+    durationSec: typeof d.durationSec === 'number' ? d.durationSec : null,
+    uploadedByUid: String(d.uploadedByUid ?? ''),
+    createdAt: parseTimestamp(d.createdAt)
+  };
+}
+
+function parseActivityDoc(snap: QueryDocumentSnapshot<DocumentData>): ActivityLog {
+  const d = snap.data({ serverTimestamps: 'estimate' }) ?? {};
+  const rawRole = String(d.actorRole ?? 'volunteer').toLowerCase();
+  const actorRole: UserRole =
+    rawRole === 'admin' || rawRole === 'volunteer' || rawRole === 'viewer' ? rawRole : 'volunteer';
+  return {
+    id: snap.id,
+    actorUid: String(d.actorUid ?? ''),
+    actorName: String(d.actorName ?? 'Rescuer'),
+    actorRole,
+    action: String(d.action ?? 'ANIMAL_UPDATED') as ActivityAction,
+    targetId: String(d.targetId ?? ''),
+    targetName: String(d.targetName ?? ''),
+    details: String(d.details ?? ''),
+    createdAt: parseTimestamp(d.createdAt)
+  };
+}
+
+/**
+ * Ensures /users/{uid} exists matching firestore.rules line 186:
+ * new users must be created with role == 'volunteer' (or 'admin' for bootstrapped admin email).
+ */
+export async function ensureUserProfile(
+  db: Firestore,
+  user: User,
+  preferredLanguage: AppLanguage
+): Promise<UserProfile> {
+  const ref = doc(db, 'users', user.uid);
+  const snap = await getDoc(ref);
+  if (snap.exists()) {
+    return parseUserDoc(snap);
+  }
+
+  const initialRole = resolveInitialSignupRole(user.email, user.emailVerified);
+  const displayName = resolveDisplayName(user);
+  const email = (user.email ?? '').slice(0, 150);
+  const lang: AppLanguage = preferredLanguage === 'uk' ? 'uk' : 'en';
+
+  await setDoc(ref, {
+    uid: user.uid,
+    displayName,
+    email,
+    role: initialRole,
+    preferredLanguage: lang,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  });
+
+  return {
+    id: user.uid,
+    uid: user.uid,
+    displayName,
+    email,
+    role: initialRole,
+    preferredLanguage: lang,
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now()
+  };
+}
+
+export function observeUserProfile(
+  db: Firestore,
+  uid: string,
+  onNext: (profile: UserProfile | null) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'users', uid),
+    (snap) => {
+      onNext(snap.exists() ? parseUserDoc(snap) : null);
+    },
+    (err) => onError(err)
+  );
+}
+
+export function observeAnimals(
+  db: Firestore,
+  onNext: (result: AnimalsSnapshotPayload) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'animals'),
+    where('registryScope', '==', REGISTRY_SCOPE_PUBLIC)
+  );
+  return onSnapshot(
+    q,
+    { includeMetadataChanges: true },
+    (snap) => {
+      const animals = snap.docs
+        .map(parseAnimalDoc)
+        .sort(
+          (a, b) =>
+            (b.updatedAt?.seconds ?? b.createdAt?.seconds ?? 0) -
+            (a.updatedAt?.seconds ?? a.createdAt?.seconds ?? 0)
+        );
+      onNext({
+        animals,
+        isFromCache: snap.metadata.fromCache,
+        hasPendingWrites: snap.metadata.hasPendingWrites
+      });
+    },
+    (err) => onError(err)
+  );
+}
+
+export function observeAnimalMedia(
+  db: Firestore,
+  animalId: string,
+  onNext: (media: AnimalMedia[]) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'animals', animalId, 'media'),
+    where('registryScope', '==', REGISTRY_SCOPE_PUBLIC)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map(parseMediaDoc)
+        .sort((a, b) => (a.createdAt?.seconds ?? 0) - (b.createdAt?.seconds ?? 0));
+      onNext(items);
+    },
+    (err) => onError(err)
+  );
+}
+
+/**
+ * Strictly obeys firestore.rules line 293:
+ * Admins may list all activity_logs; non-admins MUST filter by actorUid == uid.
+ */
+export function observeActivityLogs(
+  db: Firestore,
+  uid: string,
+  isAdmin: boolean,
+  onNext: (logs: ActivityLog[]) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  const baseCol = collection(db, 'activity_logs');
+  const q = isAdmin ? query(baseCol) : query(baseCol, where('actorUid', '==', uid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const logs = snap.docs
+        .map(parseActivityDoc)
+        .sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0))
+        .slice(0, 120);
+      onNext(logs);
+    },
+    (err) => onError(err)
+  );
+}
+
+/**
+ * Strictly obeys firestore.rules line 177:
+ * Only call this when the authenticated user has role === 'admin'.
+ */
+export function observeAllUsersForAdmin(
+  db: Firestore,
+  onNext: (users: UserProfile[]) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  return onSnapshot(
+    collection(db, 'users'),
+    (snap) => {
+      const users = snap.docs
+        .map(parseUserDoc)
+        .sort((a, b) => a.displayName.localeCompare(b.displayName));
+      onNext(users);
+    },
+    (err) => onError(err)
+  );
+}
+
+function buildSanitizedVaccinations(raw: string[]): string[] {
+  return raw
+    .map((v) => v.trim())
+    .filter((v) => v.length > 0)
+    .slice(0, 30);
+}
+
+/**
+ * Atomically creates /animals/{animalId}, up to 3 /media/{mediaId} docs, and an activity log
+ * inside one WriteBatch so `existsAfter(/animals/{animalId})` always holds online and offline.
+ */
+export async function createAnimalWithMedia(
+  db: Firestore,
+  actor: UserProfile,
+  payload: AnimalEditorPayload,
+  newPhotos: PendingPhotoDraft[]
+): Promise<string> {
+  const animalId = generateDocId('animal');
+  const safePhotos = newPhotos.slice(0, MAX_PET_PHOTOS);
+  const firstCover =
+    safePhotos[0]?.coverBase64 && safePhotos[0].coverBase64.length <= MAX_COVER_BASE64_RULE_CHARS
+      ? safePhotos[0].coverBase64
+      : null;
+
+  const cleanName = payload.name.trim().slice(0, 80);
+  const cleanTags = sanitizeAnimalTags(payload.tags);
+  const cleanVaccinations = buildSanitizedVaccinations(payload.vaccinations);
+
+  const batch = writeBatch(db);
+  const animalRef = doc(db, 'animals', animalId);
+
+  const animalDoc: Record<string, unknown> = {
+    registryScope: REGISTRY_SCOPE_PUBLIC,
+    name: cleanName,
+    species: payload.species,
+    status: payload.status,
+    shelterName: payload.shelterName.trim().slice(0, 150),
+    age: payload.age.trim().slice(0, 40),
+    sex: payload.sex,
+    tagNumber: payload.tagNumber.trim().slice(0, 60),
+    tags: cleanTags,
+    healthNotes: payload.healthNotes.trim().slice(0, 2000),
+    vaccinations: cleanVaccinations,
+    urgentAdoption: Boolean(payload.urgentAdoption),
+    urgentReason: payload.urgentReason.trim().slice(0, 300),
+    latitude: safeLat(payload.latitude),
+    longitude: safeLng(payload.longitude),
+    locationLabel: payload.locationLabel.trim().slice(0, 200),
+    coverPhotoBase64: firstCover,
+    photoCount: safePhotos.length,
+    videoCount: payload.videoLink?.trim() ? 1 : 0,
+    videoLink: payload.videoLink?.trim() ? payload.videoLink.trim().slice(0, 500) : null,
+    createdByUid: actor.uid,
+    createdByName: actor.displayName.slice(0, 80),
+    updatedByUid: actor.uid,
+    updatedByName: actor.displayName.slice(0, 80),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    updateHistory: []
+  };
+
+  batch.set(animalRef, animalDoc);
+
+  for (const photo of safePhotos) {
+    if (photo.galleryBase64.length > MAX_MEDIA_BASE64_RULE_CHARS) continue;
+    const mediaId = generateDocId('media');
+    batch.set(doc(db, 'animals', animalId, 'media', mediaId), {
+      animalId,
+      registryScope: REGISTRY_SCOPE_PUBLIC,
+      mediaType: 'PHOTO',
+      fileName: photo.fileName.slice(0, 150),
+      mimeType: photo.mimeType.slice(0, 100),
+      dataBase64: photo.galleryBase64,
+      uploadedByUid: actor.uid,
+      createdAt: serverTimestamp()
+    });
+  }
+
+  const logId = generateDocId('log');
+  batch.set(doc(db, 'activity_logs', logId), {
+    actorUid: actor.uid,
+    actorName: actor.displayName.slice(0, 80),
+    actorRole: actor.role,
+    action: 'ANIMAL_CREATED',
+    targetId: animalId,
+    targetName: cleanName.slice(0, 120),
+    details: `Created ${payload.species} (${payload.status}) via iPhone PWA`.slice(0, 500),
+    createdAt: serverTimestamp()
+  });
+
+  await batch.commit();
+  return animalId;
+}
+
+/**
+ * Updates an existing animal while preserving immutable creation fields and appending the prior
+ * updatedAt + editor into updateHistory per docs/schema-contract.md.
+ */
+export async function updateAnimalWithMedia(
+  db: Firestore,
+  actor: UserProfile,
+  existing: AnimalRecord,
+  payload: AnimalEditorPayload,
+  newPhotos: PendingPhotoDraft[],
+  existingPhotoCount: number
+): Promise<void> {
+  const remainingSlots = Math.max(0, MAX_PET_PHOTOS - existingPhotoCount);
+  const safeNewPhotos = newPhotos.slice(0, remainingSlots);
+  const cleanName = payload.name.trim().slice(0, 80);
+  const cleanTags = sanitizeAnimalTags(payload.tags);
+  const cleanVaccinations = buildSanitizedVaccinations(payload.vaccinations);
+  const nextHistory = buildNextUpdateHistory(existing, actor.uid, actor.displayName);
+
+  const coverPhotoBase64 =
+    existing.coverPhotoBase64 ??
+    (safeNewPhotos[0]?.coverBase64 &&
+    safeNewPhotos[0].coverBase64.length <= MAX_COVER_BASE64_RULE_CHARS
+      ? safeNewPhotos[0].coverBase64
+      : null);
+
+  const statusChanged = existing.status !== payload.status;
+  const batch = writeBatch(db);
+  const animalRef = doc(db, 'animals', existing.id);
+
+  batch.update(animalRef, {
+    name: cleanName,
+    species: payload.species,
+    status: payload.status,
+    shelterName: payload.shelterName.trim().slice(0, 150),
+    age: payload.age.trim().slice(0, 40),
+    sex: payload.sex,
+    tagNumber: payload.tagNumber.trim().slice(0, 60),
+    tags: cleanTags,
+    healthNotes: payload.healthNotes.trim().slice(0, 2000),
+    vaccinations: cleanVaccinations,
+    urgentAdoption: Boolean(payload.urgentAdoption),
+    urgentReason: payload.urgentReason.trim().slice(0, 300),
+    latitude: safeLat(payload.latitude),
+    longitude: safeLng(payload.longitude),
+    locationLabel: payload.locationLabel.trim().slice(0, 200),
+    coverPhotoBase64,
+    photoCount: Math.min(20, existingPhotoCount + safeNewPhotos.length),
+    videoLink: payload.videoLink?.trim() ? payload.videoLink.trim().slice(0, 500) : null,
+    updatedByUid: actor.uid,
+    updatedByName: actor.displayName.slice(0, 80),
+    updatedAt: serverTimestamp(),
+    updateHistory: nextHistory
+  });
+
+  for (const photo of safeNewPhotos) {
+    if (photo.galleryBase64.length > MAX_MEDIA_BASE64_RULE_CHARS) continue;
+    const mediaId = generateDocId('media');
+    batch.set(doc(db, 'animals', existing.id, 'media', mediaId), {
+      animalId: existing.id,
+      registryScope: REGISTRY_SCOPE_PUBLIC,
+      mediaType: 'PHOTO',
+      fileName: photo.fileName.slice(0, 150),
+      mimeType: photo.mimeType.slice(0, 100),
+      dataBase64: photo.galleryBase64,
+      uploadedByUid: actor.uid,
+      createdAt: serverTimestamp()
+    });
+  }
+
+  const logId = generateDocId('log');
+  batch.set(doc(db, 'activity_logs', logId), {
+    actorUid: actor.uid,
+    actorName: actor.displayName.slice(0, 80),
+    actorRole: actor.role,
+    action: statusChanged ? 'STATUS_CHANGED' : 'ANIMAL_UPDATED',
+    targetId: existing.id,
+    targetName: cleanName.slice(0, 120),
+    details: statusChanged
+      ? `Status ${existing.status} -> ${payload.status}`.slice(0, 500)
+      : `Updated record via iPhone PWA`,
+    createdAt: serverTimestamp()
+  });
+
+  await batch.commit();
+}
+
+export async function updateAnimalStatus(
+  db: Firestore,
+  actor: UserProfile,
+  existing: AnimalRecord,
+  newStatus: AnimalStatus,
+  shelterName: string = existing.shelterName
+): Promise<void> {
+  const nextHistory = buildNextUpdateHistory(existing, actor.uid, actor.displayName);
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'animals', existing.id), {
+    status: newStatus,
+    shelterName: shelterName.trim().slice(0, 150),
+    updatedByUid: actor.uid,
+    updatedByName: actor.displayName.slice(0, 80),
+    updatedAt: serverTimestamp(),
+    updateHistory: nextHistory
+  });
+
+  batch.set(doc(db, 'activity_logs', generateDocId('log')), {
+    actorUid: actor.uid,
+    actorName: actor.displayName.slice(0, 80),
+    actorRole: actor.role,
+    action: 'STATUS_CHANGED',
+    targetId: existing.id,
+    targetName: existing.name.slice(0, 120),
+    details: `${existing.status} -> ${newStatus}${shelterName.trim() ? ` (${shelterName.trim()})` : ''}`.slice(
+      0,
+      500
+    ),
+    createdAt: serverTimestamp()
+  });
+
+  await batch.commit();
+}
+
+export async function deleteAnimalRecord(
+  db: Firestore,
+  actor: UserProfile,
+  existing: AnimalRecord
+): Promise<void> {
+  await deleteDoc(doc(db, 'animals', existing.id));
+  await setDoc(doc(db, 'activity_logs', generateDocId('log')), {
+    actorUid: actor.uid,
+    actorName: actor.displayName.slice(0, 80),
+    actorRole: actor.role,
+    action: 'ANIMAL_DELETED',
+    targetId: existing.id,
+    targetName: existing.name.slice(0, 120),
+    details: 'Deleted animal record via iPhone PWA',
+    createdAt: serverTimestamp()
+  });
+}
+
+export async function updateUserLanguage(
+  db: Firestore,
+  uid: string,
+  lang: AppLanguage
+): Promise<void> {
+  await updateDoc(doc(db, 'users', uid), {
+    preferredLanguage: lang,
+    updatedAt: serverTimestamp()
+  });
+}
+
+export async function updateUserRole(
+  db: Firestore,
+  adminActor: UserProfile,
+  targetUser: UserProfile,
+  newRole: UserRole
+): Promise<void> {
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', targetUser.uid), {
+    role: newRole,
+    updatedAt: serverTimestamp()
+  });
+  batch.set(doc(db, 'activity_logs', generateDocId('log')), {
+    actorUid: adminActor.uid,
+    actorName: adminActor.displayName.slice(0, 80),
+    actorRole: adminActor.role,
+    action: 'ROLE_UPDATED',
+    targetId: targetUser.uid,
+    targetName: targetUser.displayName.slice(0, 120),
+    details: `Role ${targetUser.role} -> ${newRole}`.slice(0, 500),
+    createdAt: serverTimestamp()
+  });
+  await batch.commit();
+}
+
+export async function logReportExported(
+  db: Firestore,
+  actor: UserProfile,
+  count: number
+): Promise<void> {
+  await setDoc(doc(db, 'activity_logs', generateDocId('log')), {
+    actorUid: actor.uid,
+    actorName: actor.displayName.slice(0, 80),
+    actorRole: actor.role,
+    action: 'REPORT_EXPORTED',
+    targetId: 'csv_export',
+    targetName: 'PawGuard Registry CSV',
+    details: `Exported ${count} animals from iPhone PWA`,
+    createdAt: serverTimestamp()
+  });
+}

@@ -1,0 +1,198 @@
+import React, { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  CalendarClock,
+  Hash,
+  MapPin,
+  Plus,
+  RotateCcw
+} from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { STATUS_COLORS, formatTimestamp } from '../types/models';
+import { SearchFilterBar } from './SearchFilterBar';
+import { BlobImage } from './BlobImage';
+
+const PAGE_SIZE = 24;
+
+export const AnimalsListView: React.FC<{
+  onCreateAnimal: () => void;
+}> = ({ onCreateAnimal }) => {
+  const {
+    filteredAnimals,
+    animalsLoading,
+    animalsError,
+    canWrite,
+    clearFilters,
+    setSelectedAnimalId,
+    language,
+    strings
+  } = useApp();
+
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [filteredAnimals.length]);
+
+  const visibleAnimals = filteredAnimals.slice(0, visibleCount);
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden bg-bg">
+      <SearchFilterBar />
+
+      <div className="flex-1 overflow-y-auto px-4 pb-24 pt-3">
+        <div className="mx-auto max-w-xl space-y-3">
+          {animalsError && (
+            <div
+              role="alert"
+              className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300"
+            >
+              {animalsError}
+            </div>
+          )}
+
+          {animalsLoading && (
+            <div className="space-y-3">
+              {[1, 2, 3, 4].map((i) => (
+                <div
+                  key={i}
+                  className="h-28 animate-pulse rounded-2xl border border-border bg-surface"
+                />
+              ))}
+            </div>
+          )}
+
+          {!animalsLoading && filteredAnimals.length === 0 && (
+            <div
+              data-testid="animals_empty_state"
+              className="flex flex-col items-center rounded-3xl border border-border bg-surface px-6 py-10 text-center"
+            >
+              <span className="text-4xl" aria-hidden="true">
+                🐾
+              </span>
+              <h2 className="mt-3 font-display text-base font-bold text-fg">
+                {strings.noAnimalsFound}
+              </h2>
+              <p className="mt-1 text-xs text-muted-fg">{strings.noAnimalsSub}</p>
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="mt-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-semibold text-on-primary"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>{strings.clearFilters}</span>
+              </button>
+            </div>
+          )}
+
+          {!animalsLoading &&
+            visibleAnimals.map((animal) => (
+              <button
+                key={animal.id}
+                type="button"
+                data-testid={`animal_card_${animal.id}`}
+                onClick={() => setSelectedAnimalId(animal.id)}
+                className="flex w-full items-start gap-3.5 rounded-2xl border border-border bg-surface p-3.5 text-left shadow-sm transition hover:border-primary/50 active:scale-[0.99]"
+              >
+                {animal.coverPhotoBase64 ? (
+                  <BlobImage
+                    base64={animal.coverPhotoBase64}
+                    alt={animal.name}
+                    className="h-20 w-20 shrink-0 rounded-xl object-cover"
+                  />
+                ) : (
+                  <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-surface-variant text-3xl">
+                    {animal.species === 'CAT' ? '🐱' : '🐶'}
+                  </div>
+                )}
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="truncate font-display text-base font-bold text-fg">
+                      {animal.name}
+                    </h3>
+                    {animal.urgentAdoption && (
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[10px] font-bold text-white">
+                        <AlertTriangle className="h-3 w-3" />
+                        {strings.urgentBadge}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                    <span
+                      className="rounded-full px-2.5 py-0.5 font-semibold text-white"
+                      style={{ backgroundColor: STATUS_COLORS[animal.status] }}
+                    >
+                      {strings.statusLabels[animal.status]}
+                    </span>
+                    <span className="text-muted-fg">
+                      {strings.speciesLabels[animal.species]}
+                      {animal.age ? ` • ${animal.age}` : ''}
+                    </span>
+                  </div>
+
+                  {(animal.locationLabel || animal.shelterName) && (
+                    <p className="mt-1.5 flex items-center gap-1 truncate text-xs text-muted-fg">
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
+                      <span className="truncate">
+                        {animal.shelterName || animal.locationLabel}
+                      </span>
+                    </p>
+                  )}
+
+                  {animal.tags.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {animal.tags.slice(0, 4).map((tag) => (
+                        <span
+                          key={tag}
+                          className="inline-flex items-center gap-0.5 rounded-full bg-primary-container/70 px-2 py-0.5 text-[11px] font-medium text-primary"
+                        >
+                          <Hash className="h-2.5 w-2.5" />
+                          {tag}
+                        </span>
+                      ))}
+                      {animal.tags.length > 4 && (
+                        <span className="rounded-full bg-surface-variant px-2 py-0.5 text-[11px] text-muted-fg">
+                          +{animal.tags.length - 4}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <p className="mt-2 flex items-center gap-1 text-[11px] text-muted-fg">
+                    <CalendarClock className="h-3 w-3 shrink-0" />
+                    <span>
+                      {formatTimestamp(animal.updatedAt ?? animal.createdAt, language)}
+                    </span>
+                  </p>
+                </div>
+              </button>
+            ))}
+
+          {visibleCount < filteredAnimals.length && (
+            <button
+              type="button"
+              onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+              className="min-h-[48px] w-full rounded-2xl border border-border bg-surface text-sm font-semibold text-primary hover:bg-surface-variant"
+            >
+              {strings.loadMore} ({filteredAnimals.length - visibleCount})
+            </button>
+          )}
+        </div>
+      </div>
+
+      {canWrite && (
+        <button
+          type="button"
+          onClick={onCreateAnimal}
+          data-testid="list_add_animal_fab"
+          aria-label={strings.addAnimal}
+          className="fixed bottom-24 right-4 z-30 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-on-primary shadow-xl transition hover:opacity-95 active:scale-95 md:bottom-6"
+        >
+          <Plus className="h-6 w-6" />
+        </button>
+      )}
+    </div>
+  );
+};

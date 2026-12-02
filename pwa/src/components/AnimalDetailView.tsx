@@ -1,0 +1,552 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Edit3,
+  Hash,
+  Lock,
+  MapPin,
+  Navigation,
+  Share2,
+  Syringe,
+  Trash2,
+  X
+} from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import {
+  AnimalMedia,
+  AnimalRecord,
+  AnimalStatus,
+  STATUS_COLORS,
+  buildRecordTimeline,
+  formatTimestamp
+} from '../types/models';
+import {
+  deleteAnimalRecord,
+  observeAnimalMedia,
+  updateAnimalStatus
+} from '../firebase/repository';
+import { BlobImage } from './BlobImage';
+import { buildExternalMapsUrl } from '../utils/ios';
+
+const STATUS_ORDER: AnimalStatus[] = ['ON_STREET', 'IN_SHELTER', 'IN_FOSTER', 'PLACED'];
+
+export const AnimalDetailView: React.FC<{
+  animal: AnimalRecord;
+  onClose: () => void;
+  onEdit: (animal: AnimalRecord, existingPhotos: AnimalMedia[]) => void;
+}> = ({ animal, onClose, onEdit }) => {
+  const {
+    firebase,
+    profile,
+    canWrite,
+    isAdmin,
+    language,
+    strings,
+    jumpToTagSearch,
+    showToast
+  } = useApp();
+
+  const [media, setMedia] = useState<AnimalMedia[]>([]);
+  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const [showOlderHistory, setShowOlderHistory] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [shelterPromptStatus, setShelterPromptStatus] = useState<AnimalStatus | null>(null);
+  const [shelterInput, setShelterInput] = useState(animal.shelterName);
+  const [deleting, setDeleting] = useState(false);
+
+  const isLockedPlaced = animal.status === 'PLACED' && !isAdmin;
+  const canEditThis = canWrite && !isLockedPlaced;
+  const canDeleteThis =
+    isAdmin || (canWrite && Boolean(profile) && animal.createdByUid === profile?.uid);
+
+  useEffect(() => {
+    if (!firebase) return;
+    return observeAnimalMedia(
+      firebase.db,
+      animal.id,
+      (items) => setMedia(items.filter((m) => m.mediaType === 'PHOTO' && m.dataBase64)),
+      (err) => console.warn('Media observe error:', err)
+    );
+  }, [firebase, animal.id]);
+
+  const galleryBase64List = useMemo(() => {
+    if (media.length > 0) {
+      return media.map((m) => m.dataBase64!).filter(Boolean);
+    }
+    return animal.coverPhotoBase64 ? [animal.coverPhotoBase64] : [];
+  }, [media, animal.coverPhotoBase64]);
+
+  const timeline = useMemo(() => buildRecordTimeline(animal), [animal]);
+  const latestNode = timeline.find((n) => n.kind === 'LATEST_UPDATE') ?? null;
+  const previousNodes = timeline.filter((n) => n.kind === 'PREVIOUS_UPDATE');
+  const createdNode = timeline.find((n) => n.kind === 'CREATED') ?? null;
+
+  const commitStatusChange = async (nextStatus: AnimalStatus, shelterName: string) => {
+    if (!firebase || !profile) return;
+    setUpdatingStatus(true);
+    try {
+      await updateAnimalStatus(firebase.db, profile, animal, nextStatus, shelterName);
+      setShelterPromptStatus(null);
+    } catch (err: unknown) {
+      showToast((err as { message?: string })?.message ?? 'Status update failed');
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
+
+  const handleStatusSelect = (nextStatus: AnimalStatus) => {
+    if (nextStatus === animal.status) return;
+    if (nextStatus === 'IN_SHELTER') {
+      setShelterInput(animal.shelterName);
+      setShelterPromptStatus(nextStatus);
+      return;
+    }
+    void commitStatusChange(nextStatus, animal.shelterName);
+  };
+
+  const handleDelete = async () => {
+    if (!firebase || !profile) return;
+    if (!window.confirm(strings.confirmDelete)) return;
+    setDeleting(true);
+    try {
+      await deleteAnimalRecord(firebase.db, profile, animal);
+      onClose();
+    } catch (err: unknown) {
+      showToast((err as { message?: string })?.message ?? 'Delete failed');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleShare = async () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('animal', animal.id);
+    const shareText = [
+      `${animal.urgentAdoption ? '🚨 ' : '🐾 '}${animal.name} (${strings.speciesLabels[animal.species]} — ${strings.statusLabels[animal.status]})`,
+      animal.urgentReason ? `${strings.urgentReasonLabel}: ${animal.urgentReason}` : '',
+      animal.locationLabel ? `📍 ${animal.locationLabel}` : '',
+      animal.tags.length ? animal.tags.map((t) => `#${t}`).join(' ') : '',
+      url.toString()
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `PawGuard: ${animal.name}`,
+          text: shareText,
+          url: url.toString()
+        });
+        return;
+      } catch {
+        // User canceled or share unsupported; fall back to clipboard
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareText);
+      showToast(strings.copiedToClipboard);
+    } catch {
+      showToast(url.toString());
+    }
+  };
+
+  return (
+    <div
+      data-testid="animal_detail_view"
+      className="fixed inset-0 z-50 flex flex-col bg-bg app-shell-dvh"
+    >
+      {/* Top sticky bar */}
+      <header className="safe-top flex items-center justify-between gap-2 border-b border-border bg-surface/95 px-3 py-2.5 backdrop-blur">
+        <button
+          type="button"
+          onClick={onClose}
+          data-testid="detail_back_button"
+          className="flex min-h-[48px] items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-primary hover:bg-surface-variant"
+        >
+          <ArrowLeft className="h-5 w-5" />
+          <span>{strings.back}</span>
+        </button>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => void handleShare()}
+            data-testid="detail_share_button"
+            aria-label={strings.shareUrgent}
+            className="flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-bg text-primary hover:bg-surface-variant"
+          >
+            <Share2 className="h-5 w-5" />
+          </button>
+
+          {canEditThis && (
+            <button
+              type="button"
+              onClick={() => onEdit(animal, media)}
+              data-testid="detail_edit_button"
+              aria-label={strings.editAnimal}
+              className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-on-primary shadow-sm"
+            >
+              <Edit3 className="h-5 w-5" />
+            </button>
+          )}
+
+          {canDeleteThis && (
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => void handleDelete()}
+              data-testid="detail_delete_button"
+              aria-label={strings.deleteAnimal}
+              className="flex h-12 w-12 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-300"
+            >
+              <Trash2 className="h-5 w-5" />
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Scrollable body */}
+      <div className="safe-bottom flex-1 overflow-y-auto px-4 py-4">
+        <div className="mx-auto max-w-xl space-y-4">
+          {/* Gallery */}
+          {galleryBase64List.length > 0 ? (
+            <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1">
+              {galleryBase64List.map((b64, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setLightboxImage(b64)}
+                  className="relative h-60 w-72 shrink-0 overflow-hidden rounded-2xl border border-border bg-surface-variant"
+                >
+                  <BlobImage
+                    base64={b64}
+                    alt={`${animal.name} photo ${idx + 1}`}
+                    className="h-full w-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="flex h-40 items-center justify-center rounded-2xl border border-dashed border-border bg-surface text-xs text-muted-fg">
+              {strings.noPhotos}
+            </div>
+          )}
+
+          {/* Title & status */}
+          <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h1 className="font-display text-2xl font-extrabold text-fg">{animal.name}</h1>
+                <p className="mt-0.5 text-sm text-muted-fg">
+                  {strings.speciesLabels[animal.species]} • {strings.sexLabels[animal.sex]}
+                  {animal.age ? ` • ${animal.age}` : ''}
+                </p>
+              </div>
+              <span
+                className="rounded-full px-3 py-1 text-xs font-bold text-white"
+                style={{ backgroundColor: STATUS_COLORS[animal.status] }}
+              >
+                {strings.statusLabels[animal.status]}
+              </span>
+            </div>
+
+            {animal.urgentAdoption && (
+              <div className="mt-3 flex items-start gap-2 rounded-xl bg-secondary/15 p-3 text-xs text-fg">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-secondary" />
+                <div>
+                  <p className="font-bold text-secondary">{strings.urgentAdoptionLabel}</p>
+                  {animal.urgentReason && <p className="mt-0.5">{animal.urgentReason}</p>}
+                </div>
+              </div>
+            )}
+
+            {isLockedPlaced && (
+              <p className="mt-3 flex items-center gap-1.5 rounded-xl bg-surface-variant px-3 py-2 text-xs text-muted-fg">
+                <Lock className="h-3.5 w-3.5 shrink-0" />
+                <span>{strings.placedLockedHint}</span>
+              </p>
+            )}
+
+            {/* Quick status switcher */}
+            {canEditThis && (
+              <div className="mt-4">
+                <label className="text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                  {strings.statusLabel}
+                </label>
+                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  {STATUS_ORDER.map((st) => {
+                    const active = animal.status === st;
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        disabled={updatingStatus}
+                        onClick={() => handleStatusSelect(st)}
+                        className={`min-h-[44px] rounded-xl border px-3 text-xs font-semibold transition ${
+                          active
+                            ? 'border-transparent text-white shadow-sm'
+                            : 'border-border bg-bg text-fg hover:bg-surface-variant'
+                        }`}
+                        style={active ? { backgroundColor: STATUS_COLORS[st] } : undefined}
+                      >
+                        {strings.statusLabels[st]}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {shelterPromptStatus === 'IN_SHELTER' && (
+                  <div className="mt-3 rounded-xl border border-primary/30 bg-primary-container/40 p-3">
+                    <label className="block text-xs font-semibold text-primary">
+                      {strings.shelterNameLabel}
+                    </label>
+                    <input
+                      type="text"
+                      value={shelterInput}
+                      onChange={(e) => setShelterInput(e.target.value)}
+                      placeholder={strings.shelterNamePlaceholder}
+                      className="mt-1.5 min-h-[44px] w-full rounded-xl border border-border bg-surface px-3 text-base text-fg"
+                    />
+                    <div className="mt-2 flex gap-2">
+                      <button
+                        type="button"
+                        disabled={updatingStatus}
+                        onClick={() => void commitStatusChange('IN_SHELTER', shelterInput)}
+                        className="min-h-[44px] flex-1 rounded-xl bg-primary text-xs font-semibold text-on-primary"
+                      >
+                        {strings.save}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShelterPromptStatus(null)}
+                        className="min-h-[44px] rounded-xl border border-border bg-surface px-3 text-xs font-semibold text-fg"
+                      >
+                        {strings.cancel}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Tags & ID Tag */}
+            {(animal.tagNumber || animal.tags.length > 0) && (
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {animal.tagNumber && (
+                  <button
+                    type="button"
+                    onClick={() => jumpToTagSearch(animal.tagNumber)}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-border bg-bg px-3 text-xs font-semibold text-fg"
+                  >
+                    ID: {animal.tagNumber}
+                  </button>
+                )}
+                {animal.tags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    data-testid={`detail_tag_${tag}`}
+                    onClick={() => jumpToTagSearch(tag)}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-primary-container px-3 text-xs font-semibold text-primary hover:opacity-90"
+                  >
+                    <Hash className="h-3 w-3" />
+                    <span>{tag}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Location & Maps */}
+          <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                  <MapPin className="h-3.5 w-3.5 text-primary" />
+                  <span>{strings.locationLabel}</span>
+                </p>
+                <p className="mt-1 text-sm font-medium text-fg">
+                  {animal.shelterName ? `${animal.shelterName} — ` : ''}
+                  {animal.locationLabel || `${animal.latitude.toFixed(5)}, ${animal.longitude.toFixed(5)}`}
+                </p>
+                <p className="mt-0.5 font-mono text-[11px] text-muted-fg">
+                  {animal.latitude.toFixed(5)}, {animal.longitude.toFixed(5)}
+                </p>
+              </div>
+              <a
+                href={buildExternalMapsUrl(
+                  animal.latitude,
+                  animal.longitude,
+                  animal.locationLabel || animal.name
+                )}
+                target="_blank"
+                rel="noreferrer"
+                className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-primary-container px-3.5 text-xs font-semibold text-primary"
+              >
+                <Navigation className="h-4 w-4" />
+                <span>{strings.openInMaps}</span>
+              </a>
+            </div>
+          </section>
+
+          {/* Health Notes & Vaccinations */}
+          {(animal.healthNotes || animal.vaccinations.length > 0 || animal.medicalCardSummary) && (
+            <section className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-sm">
+              {animal.healthNotes && (
+                <div>
+                  <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                    {strings.healthNotesLabel}
+                  </h2>
+                  <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-fg">
+                    {animal.healthNotes}
+                  </p>
+                </div>
+              )}
+
+              {animal.vaccinations.length > 0 && (
+                <div>
+                  <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                    <Syringe className="h-3.5 w-3.5 text-primary" />
+                    <span>{strings.vaccinationsLabel}</span>
+                  </h2>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {animal.vaccinations.map((v, i) => (
+                      <span
+                        key={`${v}_${i}`}
+                        className="rounded-full bg-surface-variant px-2.5 py-1 text-xs font-medium text-fg"
+                      >
+                        {v}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {animal.medicalCardSummary && (
+                <div className="rounded-xl bg-surface-variant p-3 text-xs text-fg">
+                  <p className="font-semibold text-primary">
+                    {animal.medicalCardName || 'Medical Card Summary'}
+                  </p>
+                  <p className="mt-1 whitespace-pre-wrap leading-relaxed">
+                    {animal.medicalCardSummary}
+                  </p>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Record History Timeline */}
+          <section
+            data-testid="detail_record_history"
+            className="rounded-2xl border border-border bg-surface p-4 shadow-sm"
+          >
+            <h2 className="flex items-center gap-1.5 font-display text-sm font-bold text-fg">
+              <Clock className="h-4 w-4 text-primary" />
+              <span>{strings.recordHistoryTitle}</span>
+            </h2>
+
+            <ol className="mt-3 space-y-2.5 border-l-2 border-primary-container pl-3.5 text-xs">
+              {latestNode && (
+                <li data-testid="detail_history_latest">
+                  <p className="font-semibold text-primary">{strings.latestUpdateLabel}</p>
+                  <p className="text-fg">
+                    {formatTimestamp(latestNode.timestamp, language)} {strings.byLabel}{' '}
+                    <span className="font-medium">{latestNode.actorName}</span>
+                  </p>
+                </li>
+              )}
+
+              {previousNodes.length > 0 && (
+                <li>
+                  <button
+                    type="button"
+                    data-testid="detail_history_toggle"
+                    onClick={() => setShowOlderHistory((prev) => !prev)}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-surface-variant px-2.5 text-xs font-semibold text-primary"
+                  >
+                    {showOlderHistory ? (
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {showOlderHistory ? strings.hideOlderUpdates : strings.showOlderUpdates} (
+                      {previousNodes.length})
+                    </span>
+                  </button>
+
+                  {showOlderHistory && (
+                    <ul className="mt-2 space-y-2">
+                      {previousNodes.map((node, idx) => (
+                        <li
+                          key={idx}
+                          data-testid={`detail_history_prev_${idx + 1}`}
+                          className="rounded-lg bg-bg p-2"
+                        >
+                          <p className="text-fg">
+                            {formatTimestamp(node.timestamp, language)} {strings.byLabel}{' '}
+                            <span className="font-medium">{node.actorName}</span>
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              )}
+
+              {createdNode && (
+                <li data-testid="detail_history_created">
+                  <p className="font-semibold text-muted-fg">{strings.createdLabel}</p>
+                  <p className="text-fg">
+                    {formatTimestamp(createdNode.timestamp, language)} {strings.byLabel}{' '}
+                    <span className="font-medium">{createdNode.actorName}</span>
+                  </p>
+                </li>
+              )}
+            </ol>
+          </section>
+
+          {/* Prominent Share CTA */}
+          <button
+            type="button"
+            onClick={() => void handleShare()}
+            className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-secondary px-4 text-sm font-bold text-white shadow-md active:scale-[0.99]"
+          >
+            <Share2 className="h-4 w-4" />
+            <span>{strings.shareUrgent}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Full-screen lightbox */}
+      {lightboxImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 p-4"
+          onClick={() => setLightboxImage(null)}
+        >
+          <button
+            type="button"
+            aria-label={strings.dismiss}
+            onClick={() => setLightboxImage(null)}
+            className="safe-top absolute right-4 top-4 flex h-12 w-12 items-center justify-center rounded-full bg-white/15 text-white"
+          >
+            <X className="h-6 w-6" />
+          </button>
+          <BlobImage
+            base64={lightboxImage}
+            alt={animal.name}
+            className="max-h-[85dvh] max-w-full rounded-xl object-contain"
+          />
+        </div>
+      )}
+    </div>
+  );
+};
