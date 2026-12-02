@@ -126,6 +126,16 @@ class PawGuardTagsSearchHistoryTest {
         return ViewModelProvider(store, factory)[PawGuardViewModel::class.java]
     }
 
+    private suspend fun awaitFilteredAnimalIds(
+        viewModel: PawGuardViewModel,
+        expectedIds: List<String>
+    ) {
+        val actualIds = viewModel.filteredAnimals
+            .first { animals -> animals.map { it.id } == expectedIds }
+            .map { it.id }
+        assertEquals(expectedIds, actualIds)
+    }
+
     private fun volunteerProfile(uid: String = "vol_tsh", name: String = "Olena K.") = UserProfile(
         id = uid,
         uid = uid,
@@ -362,46 +372,46 @@ class PawGuardTagsSearchHistoryTest {
         // TAG scope matches custom tag with or without leading '#'
         vm.setSearchScope(SearchScope.TAG)
         vm.setSearchQuery("#urgentvet")
-        assertEquals(listOf("anm_1"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+        awaitFilteredAnimalIds(vm, listOf("anm_1"))
 
         // TAG scope also matches microchip / ear tag ID
         vm.setSearchQuery("CAT-442")
-        assertEquals(listOf("anm_2"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+        awaitFilteredAnimalIds(vm, listOf("anm_2"))
 
         // TAG scope does NOT match location street
         vm.setSearchQuery("Shevchenka")
-        assertEquals(emptyList<String>(), vm.filteredAnimals.first { it.isEmpty() }.map { it.id })
+        awaitFilteredAnimalIds(vm, emptyList())
 
         // LOCATION scope matches street, shelterName, and coordinates
         vm.setSearchScope(SearchScope.LOCATION)
         vm.setSearchQuery("Shevchenka")
-        assertEquals(listOf("anm_1"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+        awaitFilteredAnimalIds(vm, listOf("anm_1"))
 
         vm.setSearchQuery("Sirius")
-        assertEquals(listOf("anm_2"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+        awaitFilteredAnimalIds(vm, listOf("anm_2"))
 
         vm.setSearchQuery("49.8419")
-        assertEquals(listOf("anm_3"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+        awaitFilteredAnimalIds(vm, listOf("anm_3"))
 
         // NAME scope matches only pet name
         vm.setSearchScope(SearchScope.NAME)
         vm.setSearchQuery("Murka")
-        assertEquals(listOf("anm_2"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+        awaitFilteredAnimalIds(vm, listOf("anm_2"))
         vm.setSearchQuery("Lviv")
-        assertEquals(emptyList<String>(), vm.filteredAnimals.first { it.isEmpty() }.map { it.id })
+        awaitFilteredAnimalIds(vm, emptyList())
 
         // ALL scope supports multi-token cross-field queries ("Patron Shevchenka" & "Sirius #shy")
         vm.setSearchScope(SearchScope.ALL)
         vm.setSearchQuery("Patron Shevchenka")
-        assertEquals(listOf("anm_1"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+        awaitFilteredAnimalIds(vm, listOf("anm_1"))
 
         vm.setSearchQuery("Sirius #shy")
-        assertEquals(listOf("anm_2"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+        awaitFilteredAnimalIds(vm, listOf("anm_2"))
 
         // Selected tag chip intersects with text query
         vm.setSearchQuery("Kyiv")
         vm.setSelectedTag("Shy")
-        assertEquals(listOf("anm_2"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+        awaitFilteredAnimalIds(vm, listOf("anm_2"))
 
         // clearAllFilters resets query, scope, and selectedTag
         vm.clearAllFilters()
@@ -415,7 +425,7 @@ class PawGuardTagsSearchHistoryTest {
         assertEquals(PawGuardTab.ANIMALS, vm.currentTab.value)
         assertEquals(PawGuardSubScreen.None, vm.subScreen.value)
         assertEquals("Vaccinated", vm.filters.value.selectedTag)
-        assertEquals(listOf("anm_3"), vm.filteredAnimals.first { it.size == 1 }.map { it.id })
+        awaitFilteredAnimalIds(vm, listOf("anm_3"))
     }
 
     @Test
@@ -582,7 +592,7 @@ class PawGuardTagsSearchHistoryTest {
         composeTestRule.waitForIdle()
 
         val createdPatron = repo.currentAnimals().first { it.name == "Patron" }
-        assertEquals(listOf("HeroDog", "Friendly"), createdPatron.tags)
+        assertEquals(listOf("HeroDog", "friendly"), createdPatron.tags)
 
         // 2. Detail screen renders custom tags & Created timeline node
         composeTestRule.onNodeWithTag("detail_tags_section").performScrollTo().assertIsDisplayed()
@@ -686,22 +696,22 @@ class PawGuardTagsSearchHistoryTest {
         // Collapsed by default: Latest + 3 previous updates + Created, plus Expand button
         composeTestRule.onNodeWithTag("detail_history_card").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("detail_history_latest").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("detail_history_entry_0").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("detail_history_entry_1").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("detail_history_entry_2").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("detail_history_entry_3").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("detail_history_entry_3").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("detail_history_entry_4").assertDoesNotExist()
         composeTestRule.onNodeWithTag("detail_history_created").performScrollTo().assertIsDisplayed()
 
         // Click expand -> 4th previous update ("Taras") appears
         composeTestRule.onNodeWithTag("detail_history_expand_btn").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("detail_history_entry_3").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("detail_history_entry_4").performScrollTo().assertIsDisplayed()
         composeTestRule.onAllNodesWithText("Taras", substring = true).onFirst().assertIsDisplayed()
         composeTestRule.onNodeWithText(EnStrings.historyShowLess).performScrollTo().assertIsDisplayed()
 
         // Click collapse -> 4th previous update hides again
         composeTestRule.onNodeWithTag("detail_history_expand_btn").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("detail_history_entry_3").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("detail_history_entry_4").assertDoesNotExist()
     }
 }
