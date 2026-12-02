@@ -22,8 +22,8 @@ import { buildExternalMapsUrl } from '../utils/ios';
 
 const PRIMARY_TILE_URL =
   import.meta.env.VITE_MAP_TILE_URL?.trim() ||
-  'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-const FALLBACK_OSM_TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+  'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const FALLBACK_OSM_TILE_URL = 'https://tile.openstreetmap.de/{z}/{x}/{y}.png';
 
 interface MapCluster {
   id: string;
@@ -155,7 +155,7 @@ export const RescueMapView: React.FC<{
 
     let switchedToFallback = false;
     const primaryLayer = L.tileLayer(PRIMARY_TILE_URL, {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19
     });
     primaryLayer.on('tileerror', () => {

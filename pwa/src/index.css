@@ -5,32 +5,32 @@
 @tailwind utilities;
 
 :root {
-  --background: #FBF8F3;
-  --surface: #FFFFFF;
-  --surface-variant: #F2ECE2;
-  --primary: #1E4D3B;
-  --primary-container: #D7EBE2;
-  --on-primary: #FFFFFF;
-  --secondary: #D96B43;
-  --accent: #C88A16;
-  --foreground: #1C231F;
-  --muted-foreground: #56635B;
-  --border: #E5DDD0;
+  --background: 251 248 243;
+  --surface: 255 255 255;
+  --surface-variant: 242 236 226;
+  --primary: 30 77 59;
+  --primary-container: 215 235 226;
+  --on-primary: 255 255 255;
+  --secondary: 217 107 67;
+  --accent: 200 138 22;
+  --foreground: 28 35 31;
+  --muted-foreground: 86 99 91;
+  --border: 229 221 208;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #101915;
-    --surface: #18241F;
-    --surface-variant: #22332C;
-    --primary: #8CC4AC;
-    --primary-container: #1F3C30;
-    --on-primary: #0D1F17;
-    --secondary: #F19978;
-    --accent: #E8B959;
-    --foreground: #F3EFE8;
-    --muted-foreground: #A6B5AC;
-    --border: #2B3D35;
+    --background: 16 25 21;
+    --surface: 24 36 31;
+    --surface-variant: 34 51 44;
+    --primary: 140 196 172;
+    --primary-container: 31 60 48;
+    --on-primary: 13 31 23;
+    --secondary: 241 153 120;
+    --accent: 232 185 89;
+    --foreground: 243 239 232;
+    --muted-foreground: 166 181 172;
+    --border: 43 61 53;
   }
 }
 
@@ -39,8 +39,8 @@ body,
 #root {
   height: 100%;
   min-height: 100dvh;
-  background-color: var(--background);
-  color: var(--foreground);
+  background-color: rgb(var(--background));
+  color: rgb(var(--foreground));
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
@@ -68,7 +68,7 @@ select {
 
 .leaflet-container {
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  background: var(--surface-variant);
+  background: rgb(var(--surface-variant));
   z-index: 0;
 }
 

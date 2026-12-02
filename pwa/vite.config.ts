@@ -53,10 +53,10 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/__/],
         runtimeCaching: [
           {
-            urlPattern: /^https:\/\/([a-z0-9-]+\.)?(tile\.openstreetmap\.org|basemaps\.cartocdn\.com)\/.*$/i,
+            urlPattern: /^https:\/\/([a-z0-9-]+\.)?tile\.openstreetmap\.(org|de)\/.*$/i,
             handler: 'StaleWhileRevalidate',
             options: {
-              cacheName: 'pawguard-map-tiles-v1',
+              cacheName: 'pawguard-map-tiles-v2',
               expiration: {
                 maxEntries: 250,
                 maxAgeSeconds: 60 * 60 * 24 * 7
