@@ -616,10 +616,10 @@ class PawGuardTagsSearchHistoryTest {
 
         composeTestRule.onNodeWithTag("animal_card_${createdPatron.id}").assertIsDisplayed()
         composeTestRule.onNodeWithTag("animal_card_${existingCat.id}").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("animal_card_tags_${createdPatron.id}")
+        composeTestRule.onNodeWithTag("animal_card_tags_${createdPatron.id}", useUnmergedTree = true)
             .performScrollTo()
             .assertIsDisplayed()
-        composeTestRule.onNodeWithTag("animal_card_date_${createdPatron.id}")
+        composeTestRule.onNodeWithTag("animal_card_date_${createdPatron.id}", useUnmergedTree = true)
             .performScrollTo()
             .assertIsDisplayed()
 
