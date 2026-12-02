@@ -74,8 +74,27 @@ jobs:
           fi
           echo "Verified sw.js excludes /__/ Firebase Auth routes."
 
+      - name: Check Firebase deploy secret availability
+        id: deploy_guard
+        env:
+          HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEN_LANG_CLIENT_0542576536 != '' }}
+          HAS_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY != '' }}
+          HAS_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID != '' }}
+          HAS_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID != '' }}
+        run: |
+          echo "VITE_FIREBASE_API_KEY configured: ${HAS_API_KEY}"
+          echo "VITE_FIREBASE_APP_ID configured: ${HAS_APP_ID}"
+          echo "VITE_FIREBASE_MESSAGING_SENDER_ID configured: ${HAS_SENDER_ID}"
+          echo "FIREBASE_SERVICE_ACCOUNT configured: ${HAS_SA}"
+          if [ "${HAS_SA}" = "true" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Skipping Firebase Hosting deploy because FIREBASE_SERVICE_ACCOUNT_GEN_LANG_CLIENT_0542576536 secret is not set."
+          fi
+
       - name: Deploy PR Preview Channel to Firebase Hosting
-        if: github.event_name == 'pull_request' && secrets.FIREBASE_SERVICE_ACCOUNT_GEN_LANG_CLIENT_0542576536 != ''
+        if: github.event_name == 'pull_request' && steps.deploy_guard.outputs.configured == 'true'
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
@@ -83,7 +102,7 @@ jobs:
           projectId: gen-lang-client-0542576536
 
       - name: Deploy Live to Firebase Hosting
-        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && secrets.FIREBASE_SERVICE_ACCOUNT_GEN_LANG_CLIENT_0542576536 != ''
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.deploy_guard.outputs.configured == 'true'
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
