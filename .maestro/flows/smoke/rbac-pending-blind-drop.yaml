@@ -1,0 +1,164 @@
+appId: com.aistudio.pawguard.kxtrzm
+tags:
+  - smoke
+  - rbac
+  - android
+env:
+  FIREBASE_EMULATOR_HOST: "10.0.2.2"
+---
+# RBAC Flow: Email/Password Sign-Up -> Pending Blind-Drop Submission -> Top-Right Logout
+- launchApp:
+    appId: com.aistudio.pawguard.kxtrzm
+    clearState: true
+    arguments:
+      USE_FIREBASE_EMULATOR: true
+      FIREBASE_EMULATOR_HOST: ${FIREBASE_EMULATOR_HOST}
+
+- evalScript: ${output.pendingEmail = 'maestro-pending-' + Date.now() + '@pawguard.test'}
+- evalScript: ${output.petName = 'PendingPup-' + Date.now()}
+
+- extendedWaitUntil:
+    visible:
+      id: "auth_screen"
+    timeout: 15000
+
+# 1. Switch to Email/Password Sign-Up tab and create a new pending volunteer account
+- scrollUntilVisible:
+    element:
+      id: "auth_tab_sign_up"
+    direction: DOWN
+    timeout: 10000
+
+- tapOn:
+    id: "auth_tab_sign_up"
+
+- scrollUntilVisible:
+    element:
+      id: "email_auth_name_input"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "email_auth_name_input"
+- inputText: "Pending Maestro Volunteer"
+- hideKeyboard
+
+- scrollUntilVisible:
+    element:
+      id: "email_auth_email_input"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "email_auth_email_input"
+- inputText: "${output.pendingEmail}"
+- hideKeyboard
+
+- scrollUntilVisible:
+    element:
+      id: "email_auth_password_input"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "email_auth_password_input"
+- inputText: "PawGuardPending123!"
+- hideKeyboard
+
+- scrollUntilVisible:
+    element:
+      id: "email_auth_confirm_password_input"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "email_auth_confirm_password_input"
+- inputText: "PawGuardPending123!"
+- hideKeyboard
+
+- scrollUntilVisible:
+    element:
+      id: "email_sign_up_submit_button"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "email_sign_up_submit_button"
+
+# 2. Verify Pending state: Admin tab hidden, topbar_logout_button visible, catalog locked
+- extendedWaitUntil:
+    visible:
+      id: "topbar_app_title"
+    timeout: 20000
+
+- assertVisible:
+    id: "topbar_logout_button"
+
+- assertNotVisible:
+    id: "nav_tab_admin"
+
+- tapOn:
+    id: "nav_tab_animals"
+
+- extendedWaitUntil:
+    visible:
+      id: "pending_animals_empty_state"
+    timeout: 10000
+
+- assertVisible:
+    id: "pending_approval_banner"
+
+- assertNotVisible:
+    id: "animals_search_input"
+
+# 3. Submit a new pet via Blind-Drop CTA and verify catalog remains locked (no detail view)
+- tapOn:
+    id: "pending_submit_pet_cta"
+
+- extendedWaitUntil:
+    visible:
+      id: "animal_editor_view"
+    timeout: 10000
+
+- scrollUntilVisible:
+    element:
+      id: "editor_name_input"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "editor_name_input"
+- inputText: "${output.petName}"
+- hideKeyboard
+
+- scrollUntilVisible:
+    element:
+      id: "editor_location_label_input"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "editor_location_label_input"
+- inputText: "Obolon Rescue Point"
+- hideKeyboard
+
+- scrollUntilVisible:
+    element:
+      id: "editor_save_button"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "editor_save_button"
+
+- extendedWaitUntil:
+    visible:
+      id: "pending_animals_empty_state"
+    timeout: 15000
+
+- assertNotVisible:
+    id: "animal_detail_view"
+
+# 4. Sign out cleanly via Top-Right Logout button
+- tapOn:
+    id: "topbar_logout_button"
+
+- extendedWaitUntil:
+    visible:
+      id: "auth_screen"
+    timeout: 15000
+
+- assertVisible:
+    id: "google_sign_in_button"

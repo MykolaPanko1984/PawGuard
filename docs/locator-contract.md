@@ -124,4 +124,37 @@ Single source of truth for cross-platform UI automation identifiers shared by:
 |---|---|---|
 | `alerts_profile_view` | Both | Root Alerts & Profile screen |
 | `profile_user_email` | Both | Signed-in user's email address |
-| `sign_out_button` | Both | Sign out and return to `auth_screen` |
+| `sign_out_button` | Both | Sign out from Alerts & Profile and return to `auth_screen` |
+| `topbar_logout_button` | Both | Top-right authenticated header logout button |
+
+## 7. RBAC, Moderation, Blind Drop & Email/Password Auth
+
+| Locator ID | Platform Scope | Notes |
+|---|---|---|
+| `auth_tab_sign_in` | Both | Switch Email/Password auth card to Sign-In mode |
+| `auth_tab_sign_up` | Both | Switch Email/Password auth card to Sign-Up mode |
+| `auth_name_input` / `email_auth_name_input` | PWA / Android | Full name field in Sign-Up mode |
+| `auth_email_input` / `email_auth_email_input` | PWA / Android | Email field for Email/Password auth |
+| `auth_password_input` / `email_auth_password_input` | PWA / Android | Password field for Email/Password auth |
+| `auth_confirm_password_input` / `email_auth_confirm_password_input` | PWA / Android | Confirm password field in Sign-Up mode |
+| `auth_email_submit_button` / `email_sign_in_submit_button` / `email_sign_up_submit_button` | PWA / Android | Submit Email/Password Sign-In or Sign-Up |
+| `auth_forgot_password_button` / `forgot_password_button` | PWA / Android | Trigger password reset email |
+| `pending_approval_banner` | Both | Pending account notice banner on Animals List and Rescue Map |
+| `pending_animals_empty_state` | Both | Blind-drop empty catalog state for `pending` users |
+| `pending_submit_pet_cta` | Both | Primary CTA allowing `pending` users to submit a new pet record |
+| `unverified_filter_chip` | Both | Filter chip on Animals List to show only unverified submissions |
+| `unverified_submission_badge` | Both | Badge on pet cards created by unapproved (`pending`) users |
+| `blocked_account_screen` | Both | Full-screen lockout view rendered immediately for `blocked` users |
+| `blocked_reason_box` | Both | Admin-supplied block reason container (hidden when blank) |
+| `blocked_logout_button` | Both | Logout action on `blocked_account_screen` |
+| `admin_user_directory_section` | Both | Admin Dashboard User Directory & Moderation section |
+| `admin_user_search_input` | Both | Search users by name or email |
+| `admin_user_filter_all` / `_pending` / `_approved` / `_blocked` | Both | User status filter pills in Admin User Directory |
+| `admin_user_card_<uid>` | Both | Individual user moderation card |
+| `user_role_dropdown_<uid>` | Both | Role selector (`admin`/`volunteer`/`viewer`), disabled for self & protected default admins |
+| `admin_approve_user_<uid>` | Both | One-click Approve action for `pending` users |
+| `admin_block_user_<uid>` | Both | Open Block Reason dialog for `volunteer` users (hidden for admins & self) |
+| `admin_unblock_user_<uid>` | Both | One-click Unblock action for `blocked` users |
+| `block_reason_input` | Both | Optional block reason text input inside Block User dialog (`testTagsAsResourceId = true` on Android) |
+| `confirm_block_user_btn` | Both | Confirm block button inside Block User dialog |
+

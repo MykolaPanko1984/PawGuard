@@ -427,6 +427,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const signOut = useCallback(async () => {
     if (!firebase) return;
+    try {
+      const { waitForPendingWrites } = await import('firebase/firestore');
+      await Promise.race([
+        waitForPendingWrites(firebase.db),
+        new Promise<void>((resolve) => setTimeout(resolve, 3000))
+      ]);
+    } catch {
+      // Best-effort flush; proceed with sign-out even if offline or disconnected
+    }
     await signOutUser(firebase.auth);
     setProfile(null);
     setAnimals([]);

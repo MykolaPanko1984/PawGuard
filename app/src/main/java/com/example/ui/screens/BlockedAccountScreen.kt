@@ -164,7 +164,7 @@ fun BlockedAccountScreen(
                             border = BorderStroke(1.dp, StatusStreetRed.copy(alpha = 0.25f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("blocked_account_reason_box")
+                                .testTag("blocked_reason_box")
                         ) {
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(4.dp),

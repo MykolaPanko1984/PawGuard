@@ -252,7 +252,6 @@ export async function ensureUserProfile(
         await updateDoc(ref, {
           role: 'admin',
           status: 'approved',
-          blockReason: null,
           updatedAt: serverTimestamp()
         });
       } catch {
@@ -280,9 +279,6 @@ export async function ensureUserProfile(
     email,
     role: initialRole,
     status: initialStatus,
-    statusUpdatedBy: null,
-    statusUpdatedAt: null,
-    blockReason: null,
     preferredLanguage: lang,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()

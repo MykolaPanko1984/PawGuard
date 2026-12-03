@@ -4,6 +4,7 @@ import { BasePage } from './BasePage';
 export class DashboardPage extends BasePage {
   readonly appTitle: Locator;
   readonly syncStatusPill: Locator;
+  readonly topBarLogoutButton: Locator;
   readonly pendingWritesBanner: Locator;
   readonly offlineMapOverlay: Locator;
   readonly mapTab: Locator;
@@ -17,12 +18,18 @@ export class DashboardPage extends BasePage {
   readonly mapSearchInput: Locator;
   readonly clearFiltersButton: Locator;
   readonly urgentFilterChip: Locator;
+  readonly unverifiedFilterChip: Locator;
+  readonly unverifiedSubmissionBadges: Locator;
+  readonly pendingAnimalsEmptyState: Locator;
+  readonly pendingApprovalBanner: Locator;
+  readonly pendingSubmitPetCta: Locator;
   readonly emptyState: Locator;
 
   constructor(page: Page) {
     super(page);
     this.appTitle = this.byTestId('topbar_app_title');
     this.syncStatusPill = this.byTestId('sync_status_pill');
+    this.topBarLogoutButton = this.byTestId('topbar_logout_button');
     this.pendingWritesBanner = this.byTestId('pending_writes_warning_banner');
     this.offlineMapOverlay = this.byTestId('offline_map_fallback_overlay');
     this.mapTab = this.byTestId('nav_tab_map');
@@ -36,6 +43,11 @@ export class DashboardPage extends BasePage {
     this.mapSearchInput = this.byTestId('map_search_input');
     this.clearFiltersButton = this.byTestId('clear_filters_button');
     this.urgentFilterChip = this.byTestId('urgent_filter_chip');
+    this.unverifiedFilterChip = this.byTestId('unverified_filter_chip');
+    this.unverifiedSubmissionBadges = this.byTestId('unverified_submission_badge');
+    this.pendingAnimalsEmptyState = this.byTestId('pending_animals_empty_state');
+    this.pendingApprovalBanner = this.byTestId('pending_approval_banner');
+    this.pendingSubmitPetCta = this.byTestId('pending_submit_pet_cta');
     this.emptyState = this.byTestId('animals_empty_state');
   }
 
@@ -51,11 +63,26 @@ export class DashboardPage extends BasePage {
 
   async openAnimalsTab(): Promise<void> {
     await this.animalsTab.click();
-    await expect(this.animalsSearchInput).toBeVisible();
+    await expect(this.animalsSearchInput).toBeVisible({ timeout: 15_000 });
+  }
+
+  async openAnimalsTabAsPending(): Promise<void> {
+    await this.animalsTab.click();
+    await expect(this.pendingAnimalsEmptyState).toBeVisible({ timeout: 15_000 });
+  }
+
+  async openAdminTab(): Promise<void> {
+    await expect(this.adminTab).toBeVisible({ timeout: 15_000 });
+    await this.adminTab.click();
   }
 
   async openAlertsProfileTab(): Promise<void> {
     await this.alertsTab.click();
+  }
+
+  async logoutFromTopBar(): Promise<void> {
+    await expect(this.topBarLogoutButton).toBeVisible({ timeout: 15_000 });
+    await this.topBarLogoutButton.click();
   }
 
   async openCreateAnimalFromList(): Promise<void> {
