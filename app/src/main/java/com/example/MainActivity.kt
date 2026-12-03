@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Map
@@ -36,6 +37,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -90,6 +92,7 @@ import com.example.localization.AppLanguage
 import com.example.localization.AppStrings
 import com.example.localization.LocalAppStrings
 import com.example.localization.stringsFor
+import com.example.model.AccountAccessState
 import com.example.model.AnimalRecord
 import com.example.model.UiState
 import com.example.ui.components.LanguageTogglePill
@@ -100,6 +103,7 @@ import com.example.ui.screens.AnimalDetailScreen
 import com.example.ui.screens.AnimalEditorScreen
 import com.example.ui.screens.AnimalsListScreen
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.BlockedAccountScreen
 import com.example.ui.screens.RescueMapScreen
 import com.example.ui.theme.PawGuardTheme
 import com.example.ui.theme.StatusShelterBg
@@ -277,6 +281,7 @@ internal fun PawGuardAuthenticatedShell(
     val selectedMedia by viewModel.selectedAnimalMedia.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val userRole by viewModel.currentUserRole.collectAsStateWithLifecycle()
+    val accountStatus by viewModel.accountStatus.collectAsStateWithLifecycle()
     val teamUsers by viewModel.teamUsers.collectAsStateWithLifecycle()
     val activityLogs by viewModel.activityLogs.collectAsStateWithLifecycle()
     val notifications by viewModel.notifications.collectAsStateWithLifecycle()
@@ -292,8 +297,55 @@ internal fun PawGuardAuthenticatedShell(
     val subScreen by viewModel.subScreen.collectAsStateWithLifecycle()
     val editorMediaDrafts by viewModel.editorMediaDrafts.collectAsStateWithLifecycle()
 
-    LaunchedEffect(deepLinkAnimalId) {
-        if (!deepLinkAnimalId.isNullOrBlank()) {
+    val performSignOut: () -> Unit = {
+        viewModel.clearSessionState()
+        if (onSignOutOverride != null) {
+            onSignOutOverride()
+        } else {
+            signOutGoogle(
+                credentialManager = credentialManager,
+                scope = scope,
+                onBeforeSignOut = { viewModel.clearSessionState() }
+            )
+        }
+    }
+
+    // Immediate lockout: render dedicated Blocked Account screen with zero app chrome or data
+    if (accountStatus == AccountAccessState.BLOCKED) {
+        BlockedAccountScreen(
+            userProfile = userProfile,
+            currentLanguage = language,
+            onLanguageChange = { viewModel.setLanguage(it) },
+            onSignOut = performSignOut
+        )
+        return
+    }
+
+    if (accountStatus == AccountAccessState.LOADING) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("account_loading_state")
+        ) {
+            CircularProgressIndicator()
+            Spacer(Modifier.height(12.dp))
+            Text(strings.loadingData, style = MaterialTheme.typography.bodyMedium)
+        }
+        return
+    }
+
+    val isPendingUser = accountStatus == AccountAccessState.PENDING
+
+    LaunchedEffect(isPendingUser, currentTab) {
+        if (isPendingUser && currentTab == PawGuardTab.ADMIN) {
+            viewModel.selectTab(PawGuardTab.ANIMALS)
+        }
+    }
+
+    LaunchedEffect(deepLinkAnimalId, isPendingUser) {
+        if (!deepLinkAnimalId.isNullOrBlank() && !isPendingUser) {
             viewModel.handleDeepLinkAnimalId(deepLinkAnimalId)
             onDeepLinkConsumed()
         }
@@ -371,7 +423,11 @@ internal fun PawGuardAuthenticatedShell(
                     ) { savedId ->
                         viewModel.resetAiParseState()
                         viewModel.resetVoiceParseState()
-                        viewModel.openDetail(savedId)
+                        if (isPendingUser) {
+                            viewModel.closeSubScreen()
+                        } else {
+                            viewModel.openDetail(savedId)
+                        }
                     }
                 },
                 onBack = {
@@ -407,7 +463,11 @@ internal fun PawGuardAuthenticatedShell(
                     ) { savedId ->
                         viewModel.resetAiParseState()
                         viewModel.resetVoiceParseState()
-                        viewModel.openDetail(savedId)
+                        if (isPendingUser) {
+                            viewModel.closeSubScreen()
+                        } else {
+                            viewModel.openDetail(savedId)
+                        }
                     }
                 },
                 userRole = userRole,
@@ -419,12 +479,14 @@ internal fun PawGuardAuthenticatedShell(
         PawGuardSubScreen.None -> Unit
     }
 
-    val navItems = listOf(
-        NavTabItem(PawGuardTab.MAP, strings.navMap, Icons.Filled.Map, Icons.Outlined.Map, 0),
-        NavTabItem(PawGuardTab.ANIMALS, strings.navAnimals, Icons.Filled.Pets, Icons.Outlined.Pets, 0),
-        NavTabItem(PawGuardTab.ADMIN, strings.navAdmin, Icons.Filled.AdminPanelSettings, Icons.Outlined.AdminPanelSettings, 0),
-        NavTabItem(PawGuardTab.ALERTS, strings.navAlerts, Icons.Filled.Notifications, Icons.Outlined.Notifications, unreadAlerts)
-    )
+    val navItems = buildList {
+        add(NavTabItem(PawGuardTab.MAP, strings.navMap, Icons.Filled.Map, Icons.Outlined.Map, 0))
+        add(NavTabItem(PawGuardTab.ANIMALS, strings.navAnimals, Icons.Filled.Pets, Icons.Outlined.Pets, 0))
+        if (!isPendingUser) {
+            add(NavTabItem(PawGuardTab.ADMIN, strings.navAdmin, Icons.Filled.AdminPanelSettings, Icons.Outlined.AdminPanelSettings, 0))
+        }
+        add(NavTabItem(PawGuardTab.ALERTS, strings.navAlerts, Icons.Filled.Notifications, Icons.Outlined.Notifications, unreadAlerts))
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavRail = maxWidth >= 600.dp
@@ -460,12 +522,21 @@ internal fun PawGuardAuthenticatedShell(
                         },
                         actions = {
                             SyncStatusChip(syncState = syncState, compact = true)
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(4.dp))
                             LanguageTogglePill(
                                 currentLanguage = language,
                                 onLanguageChange = { viewModel.setLanguage(it) }
                             )
-                            Spacer(Modifier.width(8.dp))
+                            IconButton(
+                                onClick = performSignOut,
+                                modifier = Modifier.testTag("topbar_logout_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Logout,
+                                    contentDescription = strings.topBarLogoutLabel,
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
                             containerColor = MaterialTheme.colorScheme.background
@@ -624,7 +695,8 @@ internal fun PawGuardAuthenticatedShell(
                                     onSearchChange = { viewModel.setSearchQuery(it) },
                                     onSearchScopeChange = { viewModel.setSearchScope(it) },
                                     onSelectedTagChange = { viewModel.setSelectedTag(it) },
-                                    onClearFilters = { viewModel.clearAllFilters() }
+                                    onClearFilters = { viewModel.clearAllFilters() },
+                                    isPendingUser = isPendingUser
                                 )
                                 PawGuardTab.ANIMALS -> AnimalsListScreen(
                                     animals = filteredAnimals,
@@ -650,7 +722,9 @@ internal fun PawGuardAuthenticatedShell(
                                     availableTags = availableTags,
                                     onSearchScopeChange = { viewModel.setSearchScope(it) },
                                     onSelectedTagChange = { viewModel.setSelectedTag(it) },
-                                    onClearFilters = { viewModel.clearAllFilters() }
+                                    onClearFilters = { viewModel.clearAllFilters() },
+                                    isPendingUser = isPendingUser,
+                                    onToggleUnverifiedOnly = { viewModel.toggleUnverifiedOnly() }
                                 )
                                 PawGuardTab.ADMIN -> AdminDashboardScreen(
                                     animals = allAnimals,
@@ -663,7 +737,10 @@ internal fun PawGuardAuthenticatedShell(
                                         viewModel.updateUserRole(target, newRole)
                                     },
                                     onExportPdf = { viewModel.exportPdf(context, allAnimals) },
-                                    onExportCsv = { viewModel.exportCsv(context, allAnimals) }
+                                    onExportCsv = { viewModel.exportCsv(context, allAnimals) },
+                                    onApproveUser = { target -> viewModel.approveUser(target) },
+                                    onBlockUser = { target, reason -> viewModel.blockUser(target, reason) },
+                                    onUnblockUser = { target -> viewModel.unblockUser(target) }
                                 )
                                 PawGuardTab.ALERTS -> AlertsProfileScreen(
                                     userProfile = userProfile,
@@ -679,18 +756,8 @@ internal fun PawGuardAuthenticatedShell(
                                             viewModel.openDetail(alert.animalId)
                                         }
                                     },
-                                    onSignOut = {
-                                        if (onSignOutOverride != null) {
-                                            viewModel.closeSubScreen()
-                                            onSignOutOverride()
-                                        } else {
-                                            signOutGoogle(
-                                                credentialManager = credentialManager,
-                                                scope = scope,
-                                                onBeforeSignOut = { viewModel.closeSubScreen() }
-                                            )
-                                        }
-                                    }
+                                    onSignOut = performSignOut,
+                                    isPendingUser = isPendingUser
                                 )
                             }
                         }

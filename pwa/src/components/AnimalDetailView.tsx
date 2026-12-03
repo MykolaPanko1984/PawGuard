@@ -30,6 +30,7 @@ import {
   updateAnimalStatus
 } from '../firebase/repository';
 import { BlobImage } from './BlobImage';
+import { UnverifiedSubmissionBadge } from './Banners';
 import { buildExternalMapsUrl } from '../utils/ios';
 
 const STATUS_ORDER: AnimalStatus[] = ['ON_STREET', 'IN_SHELTER', 'IN_FOSTER', 'PLACED'];
@@ -271,6 +272,12 @@ export const AnimalDetailView: React.FC<{
                 {strings.statusLabels[animal.status]}
               </span>
             </div>
+
+            {!animal.createdByApprovedUser && (
+              <div className="mt-2.5">
+                <UnverifiedSubmissionBadge strings={strings} />
+              </div>
+            )}
 
             {animal.urgentAdoption && (
               <div className="mt-3 flex items-start gap-2 rounded-xl bg-secondary/15 p-3 text-xs text-fg">

@@ -2,11 +2,12 @@ import React, { useMemo } from 'react';
 import { AlertTriangle, Bell, LogOut, UserCircle } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { STATUS_COLORS, formatTimestamp } from '../types/models';
-import { IosInstallBanner } from './Banners';
+import { AccountStatusPill, IosInstallBanner, PendingApprovalBanner } from './Banners';
 
 export const AlertsProfileView: React.FC = () => {
   const {
     profile,
+    isPending,
     animals,
     activityLogs,
     language,
@@ -46,11 +47,20 @@ export const AlertsProfileView: React.FC = () => {
               </p>
             </div>
             {profile && (
-              <span className="rounded-full bg-primary-container px-3 py-1 text-xs font-bold text-primary">
-                {strings.roleLabels[profile.role]}
-              </span>
+              <div className="flex flex-col items-end gap-1">
+                <span className="rounded-full bg-primary-container px-3 py-1 text-xs font-bold text-primary">
+                  {strings.roleLabels[profile.role]}
+                </span>
+                <AccountStatusPill status={profile.status} strings={strings} />
+              </div>
             )}
           </div>
+
+          {isPending && (
+            <div className="mt-3">
+              <PendingApprovalBanner strings={strings} />
+            </div>
+          )}
 
           <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
             <span className="text-xs font-semibold uppercase tracking-wide text-muted-fg">

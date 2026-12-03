@@ -22,6 +22,24 @@
           "enum": ["admin", "volunteer", "viewer"],
           "description": "Access level role."
         },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "blocked"],
+          "description": "Account approval lifecycle status. Legacy profiles without this field default to approved."
+        },
+        "statusUpdatedBy": {
+          "type": "string",
+          "description": "Optional UID of the admin who last changed this account's status."
+        },
+        "statusUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp when account status was last changed."
+        },
+        "blockReason": {
+          "type": "string",
+          "description": "Optional reason provided by an admin when blocking the user (max 300 chars)."
+        },
         "preferredLanguage": {
           "type": "string",
           "enum": ["en", "uk"],
@@ -38,7 +56,7 @@
           "description": "Server timestamp set via FieldValue.serverTimestamp()."
         }
       },
-      "required": ["uid", "displayName", "email", "role", "preferredLanguage", "createdAt", "updatedAt"]
+      "required": ["uid", "displayName", "email", "role", "status", "preferredLanguage", "createdAt", "updatedAt"]
     },
     "AnimalRecord": {
       "title": "AnimalRecord",
@@ -141,6 +159,10 @@
           "type": "string",
           "description": "Optional external video share link."
         },
+        "createdByApprovedUser": {
+          "type": "boolean",
+          "description": "True if created by an approved volunteer or admin; false for blind-drop entries submitted by pending accounts."
+        },
         "createdByUid": {
           "type": "string",
           "description": "UID of the user who created the record."
@@ -189,6 +211,7 @@
         "locationLabel",
         "photoCount",
         "videoCount",
+        "createdByApprovedUser",
         "createdByUid",
         "createdByName",
         "updatedByUid",
@@ -288,7 +311,10 @@
             "MEDICAL_PARSED",
             "MEDIA_ADDED",
             "ROLE_UPDATED",
-            "REPORT_EXPORTED"
+            "REPORT_EXPORTED",
+            "USER_APPROVED",
+            "USER_BLOCKED",
+            "USER_UNBLOCKED"
           ],
           "description": "Action type."
         },

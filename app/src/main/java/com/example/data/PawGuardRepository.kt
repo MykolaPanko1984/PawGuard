@@ -10,13 +10,14 @@ import com.example.model.ActivityLog
 import com.example.model.AnimalMedia
 import com.example.model.AnimalRecord
 import com.example.model.AnimalStatus
-import com.example.model.BOOTSTRAPPED_ADMIN_EMAIL
 import com.example.model.PendingMediaDraft
 import com.example.model.REGISTRY_SCOPE_PUBLIC
 import com.example.model.UserProfile
 import com.example.model.UserRole
+import com.example.model.UserStatus
 import com.example.model.WriteOutcome
 import com.example.model.buildNextUpdateHistory
+import com.example.model.isBootstrappedAdminEmail
 import com.example.model.sanitizeAnimalTags
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -92,7 +93,7 @@ class PawGuardRepository(
 
     private fun isCurrentBootstrappedAdmin(): Boolean {
         val user = auth.currentUser ?: return false
-        return user.isEmailVerified && user.email.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
+        return user.isEmailVerified && isBootstrappedAdminEmail(user.email)
     }
 
     override suspend fun ensureUserProfile(preferredLanguage: String): Result<UserProfile> {
@@ -102,17 +103,53 @@ class PawGuardRepository(
         return try {
             val docRef = db.collection("users").document(uid)
             val snapshot = docRef.get().await()
+            val bootstrappedAdmin = isCurrentBootstrappedAdmin()
             if (snapshot.exists()) {
                 val existing = snapshot.toObject(
                     UserProfile::class.java,
                     DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                 ) ?: UserProfile(uid = uid, displayName = currentDisplayName())
-                Result.success(existing)
+                val rawStatus = snapshot.getString("status")
+                // Grandfather legacy user docs without a `status` field as approved
+                val normalizedExisting = if (rawStatus.isNullOrBlank()) {
+                    existing.copy(status = UserStatus.APPROVED.wireValue)
+                } else {
+                    existing
+                }
+                // Auto-heal verified default admin accounts if a legacy doc had lower role/status
+                if (bootstrappedAdmin &&
+                    (normalizedExisting.role != UserRole.ADMIN.wireValue ||
+                        normalizedExisting.status != UserStatus.APPROVED.wireValue)
+                ) {
+                    val healUpdates = mapOf(
+                        "role" to UserRole.ADMIN.wireValue,
+                        "status" to UserStatus.APPROVED.wireValue,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    try {
+                        docRef.update(healUpdates).await()
+                    } catch (healErr: Exception) {
+                        Log.w(TAG, "Non-fatal bootstrapped admin self-heal failed: ${healErr.message}")
+                    }
+                    Result.success(
+                        normalizedExisting.copy(
+                            role = UserRole.ADMIN.wireValue,
+                            status = UserStatus.APPROVED.wireValue
+                        )
+                    )
+                } else {
+                    Result.success(normalizedExisting)
+                }
             } else {
-                val initialRole = if (isCurrentBootstrappedAdmin()) {
+                val initialRole = if (bootstrappedAdmin) {
                     UserRole.ADMIN.wireValue
                 } else {
                     UserRole.VOLUNTEER.wireValue
+                }
+                val initialStatus = if (bootstrappedAdmin) {
+                    UserStatus.APPROVED.wireValue
+                } else {
+                    UserStatus.PENDING.wireValue
                 }
                 val displayName = currentDisplayName().take(80)
                 val email = (auth.currentUser?.email ?: "").take(150)
@@ -122,6 +159,7 @@ class PawGuardRepository(
                     "displayName" to displayName,
                     "email" to email,
                     "role" to initialRole,
+                    "status" to initialStatus,
                     "preferredLanguage" to lang,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
@@ -134,6 +172,7 @@ class PawGuardRepository(
                         displayName = displayName,
                         email = email,
                         role = initialRole,
+                        status = initialStatus,
                         preferredLanguage = lang
                     )
                 )
@@ -295,7 +334,8 @@ class PawGuardRepository(
         animal: AnimalRecord,
         mediaDrafts: List<PendingMediaDraft>,
         actorRole: UserRole,
-        isOnline: Boolean
+        isOnline: Boolean,
+        createdByApprovedUser: Boolean
     ): Result<Pair<String, WriteOutcome>> {
         val docId = "anm_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val path = "animals/$docId"
@@ -341,6 +381,7 @@ class PawGuardRepository(
                 put("photoCount", photoDrafts.size.coerceIn(0, 20))
                 put("videoCount", videoDrafts.size.coerceIn(0, 10))
                 animal.videoLink?.takeIf { it.isNotBlank() }?.let { put("videoLink", it.take(500)) }
+                put("createdByApprovedUser", createdByApprovedUser)
                 put("createdByUid", uid)
                 put("createdByName", actorName)
                 put("updatedByUid", uid)
@@ -691,6 +732,106 @@ class PawGuardRepository(
                     targetId = targetUser.uid,
                     targetName = targetUser.displayName,
                     details = "Role changed: ${targetUser.role} -> ${newRole.wireValue}"
+                )
+            )
+            val outcome = executeOfflineAwareWrite(isOnline) {
+                batch.commit()
+            }
+            Result.success(outcome)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun approveUser(
+        targetUser: UserProfile,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> = updateUserStatusInternal(
+        targetUser = targetUser,
+        newStatus = UserStatus.APPROVED,
+        blockReason = "",
+        action = ActivityAction.USER_APPROVED,
+        details = "Approved account (${targetUser.email})",
+        actorRole = actorRole,
+        isOnline = isOnline
+    )
+
+    override suspend fun blockUser(
+        targetUser: UserProfile,
+        reason: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> {
+        val cleanReason = reason.trim().take(300)
+        val details = if (cleanReason.isNotEmpty()) {
+            "Blocked volunteer (${targetUser.email}): $cleanReason"
+        } else {
+            "Blocked volunteer (${targetUser.email})"
+        }
+        return updateUserStatusInternal(
+            targetUser = targetUser,
+            newStatus = UserStatus.BLOCKED,
+            blockReason = cleanReason,
+            action = ActivityAction.USER_BLOCKED,
+            details = details,
+            actorRole = actorRole,
+            isOnline = isOnline
+        )
+    }
+
+    override suspend fun unblockUser(
+        targetUser: UserProfile,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> = updateUserStatusInternal(
+        targetUser = targetUser,
+        newStatus = UserStatus.APPROVED,
+        blockReason = "",
+        action = ActivityAction.USER_UNBLOCKED,
+        details = "Unblocked volunteer (${targetUser.email})",
+        actorRole = actorRole,
+        isOnline = isOnline
+    )
+
+    private suspend fun updateUserStatusInternal(
+        targetUser: UserProfile,
+        newStatus: UserStatus,
+        blockReason: String,
+        action: ActivityAction,
+        details: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> {
+        val path = "users/${targetUser.uid}"
+        return try {
+            val uid = requireUserId()
+            val actorName = currentDisplayName().take(80)
+            val batch = db.batch()
+            batch.update(
+                db.collection("users").document(targetUser.uid),
+                mapOf(
+                    "status" to newStatus.wireValue,
+                    "statusUpdatedBy" to uid,
+                    "statusUpdatedAt" to FieldValue.serverTimestamp(),
+                    "blockReason" to blockReason.take(300),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            val logId = "log_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+            batch.set(
+                db.collection("activity_logs").document(logId),
+                buildActivityLogPayload(
+                    actorUid = uid,
+                    actorName = actorName,
+                    actorRole = actorRole,
+                    action = action,
+                    targetId = targetUser.uid,
+                    targetName = targetUser.displayName.ifBlank { targetUser.email },
+                    details = details.take(500)
                 )
             )
             val outcome = executeOfflineAwareWrite(isOnline) {

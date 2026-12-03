@@ -87,6 +87,7 @@ describe('iOS Safari PWA safeguards', () => {
       videoLink: null,
       createdByUid: 'u1',
       createdByName: 'Olena',
+      createdByApprovedUser: true,
       updatedByUid: 'u1',
       updatedByName: 'Olena',
       createdAt: Timestamp.now(),

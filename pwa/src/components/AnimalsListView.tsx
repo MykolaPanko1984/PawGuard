@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { STATUS_COLORS, formatTimestamp } from '../types/models';
+import { PendingApprovalBanner, UnverifiedSubmissionBadge } from './Banners';
 import { SearchFilterBar } from './SearchFilterBar';
 import { BlobImage } from './BlobImage';
 
@@ -21,6 +22,7 @@ export const AnimalsListView: React.FC<{
     filteredAnimals,
     animalsLoading,
     animalsError,
+    isPending,
     canWrite,
     clearFilters,
     setSelectedAnimalId,
@@ -35,6 +37,51 @@ export const AnimalsListView: React.FC<{
   }, [filteredAnimals.length]);
 
   const visibleAnimals = filteredAnimals.slice(0, visibleCount);
+
+  if (isPending) {
+    return (
+      <div
+        data-testid="pending_animals_empty_state"
+        className="flex h-full flex-col overflow-y-auto bg-bg px-4 pb-24 pt-4"
+      >
+        <div className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4">
+          <PendingApprovalBanner strings={strings} />
+          <div className="flex flex-1 flex-col items-center justify-center rounded-3xl border border-border bg-surface px-6 py-10 text-center shadow-sm">
+            <span className="text-4xl" aria-hidden="true">
+              🐾
+            </span>
+            <h2 className="mt-3 font-display text-lg font-bold text-fg">
+              {strings.pendingEmptyListTitle}
+            </h2>
+            <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-muted-fg">
+              {strings.pendingEmptyListSubtitle}
+            </p>
+            <button
+              type="button"
+              onClick={onCreateAnimal}
+              data-testid="pending_submit_pet_cta"
+              className="mt-5 inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-primary px-5 text-sm font-bold text-on-primary shadow-md transition hover:opacity-95 active:scale-[0.99]"
+            >
+              <Plus className="h-5 w-5" />
+              <span>{strings.pendingSubmitPetCta}</span>
+            </button>
+          </div>
+        </div>
+
+        {canWrite && (
+          <button
+            type="button"
+            onClick={onCreateAnimal}
+            data-testid="list_add_animal_fab"
+            aria-label={strings.addAnimal}
+            className="fixed bottom-24 right-4 z-30 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-on-primary shadow-xl transition hover:opacity-95 active:scale-95 md:bottom-6"
+          >
+            <Plus className="h-6 w-6" />
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-bg">
@@ -131,6 +178,12 @@ export const AnimalsListView: React.FC<{
                       {animal.age ? ` • ${animal.age}` : ''}
                     </span>
                   </div>
+
+                  {!animal.createdByApprovedUser && (
+                    <div className="mt-1.5">
+                      <UnverifiedSubmissionBadge strings={strings} />
+                    </div>
+                  )}
 
                   {(animal.locationLabel || animal.shelterName) && (
                     <p className="mt-1.5 flex items-center gap-1 truncate text-xs text-muted-fg">

@@ -8,12 +8,23 @@ import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
 const val REGISTRY_SCOPE_PUBLIC = "public_rescue"
-const val BOOTSTRAPPED_ADMIN_EMAIL = "punkfranuk@gmail.com"
+const val PERMANENT_ADMIN_EMAIL = "punkfranuk@gmail.com"
+const val BOOTSTRAPPED_ADMIN_EMAIL = PERMANENT_ADMIN_EMAIL
+val BOOTSTRAPPED_ADMIN_EMAILS: Set<String> = setOf(
+    "punkfranuk@gmail.com",
+    "testtraveler23@gmail.com"
+)
 const val MAX_PET_PHOTOS = 3
 const val MAX_MEDICAL_CARD_PAGES = 3
 const val MAX_ANIMAL_TAGS = 15
 const val MAX_TAG_LENGTH = 32
 const val MAX_UPDATE_HISTORY_ENTRIES = 50
+
+fun isPermanentAdminEmail(email: String?): Boolean =
+    email?.trim()?.equals(PERMANENT_ADMIN_EMAIL, ignoreCase = true) == true
+
+fun isBootstrappedAdminEmail(email: String?): Boolean =
+    email?.trim()?.lowercase()?.let { it in BOOTSTRAPPED_ADMIN_EMAILS } == true
 
 enum class AnimalSpecies {
     DOG, CAT;
@@ -82,6 +93,37 @@ enum class UserRole(val wireValue: String) {
     }
 }
 
+enum class UserStatus(val wireValue: String) {
+    PENDING("pending"),
+    APPROVED("approved"),
+    BLOCKED("blocked");
+
+    fun label(s: AppStrings): String = when (this) {
+        PENDING -> s.accountStatusPending
+        APPROVED -> s.accountStatusApproved
+        BLOCKED -> s.accountStatusBlocked
+    }
+
+    companion object {
+        /**
+         * Legacy /users/{uid} documents without a `status` field are grandfathered as APPROVED.
+         */
+        fun fromRaw(raw: String?): UserStatus = when (raw?.trim()?.lowercase()) {
+            "pending" -> PENDING
+            "blocked" -> BLOCKED
+            "approved", null, "" -> APPROVED
+            else -> PENDING
+        }
+    }
+}
+
+enum class AccountAccessState {
+    LOADING,
+    PENDING,
+    APPROVED,
+    BLOCKED
+}
+
 enum class MediaType {
     PHOTO, VIDEO, MEDICAL_CARD;
 
@@ -99,7 +141,10 @@ enum class ActivityAction {
     MEDICAL_PARSED,
     MEDIA_ADDED,
     ROLE_UPDATED,
-    REPORT_EXPORTED;
+    REPORT_EXPORTED,
+    USER_APPROVED,
+    USER_BLOCKED,
+    USER_UNBLOCKED;
 
     companion object {
         fun fromRaw(raw: String?): ActivityAction =
@@ -115,11 +160,21 @@ data class UserProfile(
     val displayName: String = "",
     val email: String = "",
     val role: String = UserRole.VOLUNTEER.wireValue,
+    val status: String = UserStatus.APPROVED.wireValue,
+    val statusUpdatedBy: String? = null,
+    val statusUpdatedAt: Timestamp? = null,
+    val blockReason: String? = null,
     val preferredLanguage: String = "en",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
-    fun resolvedRole(): UserRole = UserRole.fromRaw(role)
+    fun resolvedRole(): UserRole =
+        if (isPermanentAdminEmail(email)) UserRole.ADMIN else UserRole.fromRaw(role)
+
+    fun resolvedStatus(): UserStatus =
+        if (isBootstrappedAdminEmail(email)) UserStatus.APPROVED else UserStatus.fromRaw(status)
+
+    fun isProtectedAdmin(): Boolean = isBootstrappedAdminEmail(email)
 }
 
 @Keep
@@ -339,6 +394,7 @@ data class AnimalRecord(
     val photoCount: Long = 0L,
     val videoCount: Long = 0L,
     val videoLink: String? = null,
+    val createdByApprovedUser: Boolean = true,
     val createdByUid: String = "",
     val createdByName: String = "",
     val updatedByUid: String = "",

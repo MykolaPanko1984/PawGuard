@@ -27,15 +27,23 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,7 +63,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import coil.compose.AsyncImage
@@ -65,6 +76,9 @@ import com.example.R
 import com.example.firebase.FirebaseEmulatorConfig
 import com.example.firebase.attemptAutoSignIn
 import com.example.firebase.onGoogleSignInClicked
+import com.example.firebase.sendPasswordReset
+import com.example.firebase.signInWithEmailPassword
+import com.example.firebase.signUpWithEmailPassword
 import com.example.localization.AppLanguage
 import com.example.localization.LocalAppStrings
 import com.example.ui.components.LanguageTogglePill
@@ -84,9 +98,16 @@ fun AuthScreen(
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var infoMessage by remember { mutableStateOf<String?>(null) }
     var autoSignInJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var emulatorEmail by remember { mutableStateOf("") }
     var emulatorPassword by remember { mutableStateOf("") }
+    var isSignUpMode by remember { mutableStateOf(false) }
+    var fullName by remember { mutableStateOf("") }
+    var emailInput by remember { mutableStateOf("") }
+    var passwordInput by remember { mutableStateOf("") }
+    var confirmPasswordInput by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     val showEmulatorAuth = BuildConfig.DEBUG && FirebaseEmulatorConfig.isEmulatorModeActive
 
     LaunchedEffect(showEmulatorAuth) {
@@ -259,6 +280,25 @@ fun AuthScreen(
                 }
             }
 
+            if (infoMessage != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp)
+                        .semantics(mergeDescendants = true) {}
+                        .testTag("auth_info_banner")
+                ) {
+                    Text(
+                        text = infoMessage ?: "",
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
             if (showEmulatorAuth) {
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
@@ -398,7 +438,257 @@ fun AuthScreen(
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(18.dp))
+
+            // Divider between Google Sign-In and Email/Password auth
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                HorizontalDivider(modifier = Modifier.weight(1f))
+                Text(
+                    text = strings.authDividerOrEmail,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                HorizontalDivider(modifier = Modifier.weight(1f))
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // Email & Password Sign-In / Sign-Up Card
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                tonalElevation = 1.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("email_auth_card")
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(16.dp)
+                ) {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = !isSignUpMode,
+                            onClick = {
+                                isSignUpMode = false
+                                errorMessage = null
+                                infoMessage = null
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                            modifier = Modifier.testTag("auth_tab_sign_in")
+                        ) {
+                            Text(strings.authTabSignIn, fontWeight = FontWeight.SemiBold)
+                        }
+                        SegmentedButton(
+                            selected = isSignUpMode,
+                            onClick = {
+                                isSignUpMode = true
+                                errorMessage = null
+                                infoMessage = null
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            modifier = Modifier.testTag("auth_tab_sign_up")
+                        ) {
+                            Text(strings.authTabSignUp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    if (isSignUpMode) {
+                        OutlinedTextField(
+                            value = fullName,
+                            onValueChange = {
+                                fullName = it
+                                errorMessage = null
+                            },
+                            label = { Text(strings.authFieldFullName) },
+                            singleLine = true,
+                            enabled = !isLoading,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("email_auth_name_input")
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = emailInput,
+                        onValueChange = {
+                            emailInput = it
+                            errorMessage = null
+                            infoMessage = null
+                        },
+                        label = { Text(strings.authFieldEmail) },
+                        singleLine = true,
+                        enabled = !isLoading,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("email_auth_email_input")
+                    )
+
+                    OutlinedTextField(
+                        value = passwordInput,
+                        onValueChange = {
+                            passwordInput = it
+                            errorMessage = null
+                        },
+                        label = { Text(strings.authFieldPassword) },
+                        singleLine = true,
+                        enabled = !isLoading,
+                        visualTransformation = if (passwordVisible) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { passwordVisible = !passwordVisible },
+                                modifier = Modifier.testTag("email_auth_toggle_password")
+                            ) {
+                                Icon(
+                                    imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = if (passwordVisible) strings.authHidePassword else strings.authShowPassword
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("email_auth_password_input")
+                    )
+
+                    if (isSignUpMode) {
+                        OutlinedTextField(
+                            value = confirmPasswordInput,
+                            onValueChange = {
+                                confirmPasswordInput = it
+                                errorMessage = null
+                            },
+                            label = { Text(strings.authFieldConfirmPassword) },
+                            singleLine = true,
+                            enabled = !isLoading,
+                            visualTransformation = if (passwordVisible) {
+                                VisualTransformation.None
+                            } else {
+                                PasswordVisualTransformation()
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("email_auth_confirm_password_input")
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            autoSignInJob?.cancel()
+                            autoSignInJob = null
+                            errorMessage = null
+                            infoMessage = null
+                            if (isSignUpMode) {
+                                if (passwordInput != confirmPasswordInput) {
+                                    errorMessage = strings.authPasswordMismatchError
+                                    return@OutlinedButton
+                                }
+                                isLoading = true
+                                signUpWithEmailPassword(
+                                    displayName = fullName,
+                                    email = emailInput,
+                                    password = passwordInput,
+                                    scope = scope,
+                                    onSuccess = {
+                                        isLoading = false
+                                        onAuthSuccess()
+                                    },
+                                    onError = { msg ->
+                                        isLoading = false
+                                        errorMessage = msg
+                                    }
+                                )
+                            } else {
+                                isLoading = true
+                                signInWithEmailPassword(
+                                    email = emailInput,
+                                    password = passwordInput,
+                                    scope = scope,
+                                    onSuccess = {
+                                        isLoading = false
+                                        onAuthSuccess()
+                                    },
+                                    onError = { msg ->
+                                        isLoading = false
+                                        errorMessage = msg
+                                    }
+                                )
+                            }
+                        },
+                        enabled = !isLoading,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag(
+                                if (isSignUpMode) "email_sign_up_submit_button" else "email_sign_in_submit_button"
+                            )
+                    ) {
+                        Text(
+                            text = if (isLoading) {
+                                strings.signingIn
+                            } else if (isSignUpMode) {
+                                strings.authSignUpEmailButton
+                            } else {
+                                strings.authSignInEmailButton
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    if (!isSignUpMode) {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                            TextButton(
+                                onClick = {
+                                    errorMessage = null
+                                    infoMessage = null
+                                    isLoading = true
+                                    sendPasswordReset(
+                                        email = emailInput,
+                                        scope = scope,
+                                        onSuccess = {
+                                            isLoading = false
+                                            infoMessage = strings.authResetPasswordSent
+                                        },
+                                        onError = { msg ->
+                                            isLoading = false
+                                            errorMessage = msg
+                                        }
+                                    )
+                                },
+                                enabled = !isLoading,
+                                modifier = Modifier.testTag("forgot_password_button")
+                            ) {
+                                Text(strings.authForgotPassword, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = strings.authEmailPendingHint,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
         }
     }
 }

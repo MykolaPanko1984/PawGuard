@@ -33,7 +33,8 @@ export const SearchFilterBar: React.FC<{
     filter.selectedTag !== null ||
     filter.status !== 'ALL' ||
     filter.species !== 'ALL' ||
-    filter.urgentOnly;
+    filter.urgentOnly ||
+    filter.unverifiedOnly;
 
   return (
     <div
@@ -129,6 +130,23 @@ export const SearchFilterBar: React.FC<{
         >
           <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{strings.urgentOnly}</span>
+        </button>
+
+        {/* Unverified toggle */}
+        <button
+          type="button"
+          data-testid="unverified_filter_chip"
+          onClick={() =>
+            setFilter((prev) => ({ ...prev, unverifiedOnly: !prev.unverifiedOnly }))
+          }
+          className={`flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-3 text-xs font-semibold transition ${
+            filter.unverifiedOnly
+              ? 'bg-amber-600 text-white shadow-sm'
+              : 'bg-surface-variant text-muted-fg hover:text-fg'
+          }`}
+        >
+          <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{strings.unverifiedOnlyFilter}</span>
         </button>
 
         {/* Species filter */}

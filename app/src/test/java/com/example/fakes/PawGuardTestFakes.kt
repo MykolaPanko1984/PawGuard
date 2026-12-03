@@ -22,6 +22,7 @@ import com.example.model.ParsedVoiceIntake
 import com.example.model.PendingMediaDraft
 import com.example.model.UserProfile
 import com.example.model.UserRole
+import com.example.model.UserStatus
 import com.example.model.WriteOutcome
 import com.example.model.buildNextUpdateHistory
 import com.example.model.sanitizeAnimalTags
@@ -199,6 +200,8 @@ class FakePawGuardRepository(
 
     var ensureUserProfileCalls: Int = 0
         private set
+    var observeAnimalsSubscriptions: Int = 0
+        private set
     val recordedActions = mutableListOf<ActivityAction>()
 
     private val queuedMutationIds = mutableSetOf<String>()
@@ -258,6 +261,7 @@ class FakePawGuardRepository(
         _profiles.map { it.values.toList() }
 
     override fun observeAnimals(): Flow<AnimalsSnapshotResult> = flow {
+        observeAnimalsSubscriptions++
         val error = animalsLoadError
         if (error != null) {
             throw error
@@ -281,7 +285,8 @@ class FakePawGuardRepository(
         animal: AnimalRecord,
         mediaDrafts: List<PendingMediaDraft>,
         actorRole: UserRole,
-        isOnline: Boolean
+        isOnline: Boolean,
+        createdByApprovedUser: Boolean
     ): Result<Pair<String, WriteOutcome>> {
         nextCreateFailure?.let { failure ->
             nextCreateFailure = null
@@ -307,6 +312,7 @@ class FakePawGuardRepository(
             tags = sanitizeAnimalTags(animal.tags),
             photoCount = photoCount.toLong(),
             videoCount = videoCount.toLong(),
+            createdByApprovedUser = createdByApprovedUser,
             createdByUid = actorUid,
             createdByName = actorName,
             updatedByUid = actorUid,
@@ -501,6 +507,59 @@ class FakePawGuardRepository(
         val updated = targetUser.copy(role = newRole.wireValue)
         _profiles.value = _profiles.value + (targetUser.uid to updated)
         appendLog(ActivityAction.ROLE_UPDATED, targetUser.uid, targetUser.displayName, newRole.wireValue, actorRole)
+        return Result.success(if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE)
+    }
+
+    override suspend fun approveUser(
+        targetUser: UserProfile,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> {
+        val nowTs = nowProvider()
+        val updated = targetUser.copy(
+            status = UserStatus.APPROVED.wireValue,
+            statusUpdatedBy = actorUid,
+            statusUpdatedAt = nowTs,
+            blockReason = ""
+        )
+        _profiles.value = _profiles.value + (targetUser.uid to updated)
+        appendLog(ActivityAction.USER_APPROVED, targetUser.uid, targetUser.displayName, "approved", actorRole)
+        return Result.success(if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE)
+    }
+
+    override suspend fun blockUser(
+        targetUser: UserProfile,
+        reason: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> {
+        val nowTs = nowProvider()
+        val cleanReason = reason.trim().take(300)
+        val updated = targetUser.copy(
+            status = UserStatus.BLOCKED.wireValue,
+            statusUpdatedBy = actorUid,
+            statusUpdatedAt = nowTs,
+            blockReason = cleanReason
+        )
+        _profiles.value = _profiles.value + (targetUser.uid to updated)
+        appendLog(ActivityAction.USER_BLOCKED, targetUser.uid, targetUser.displayName, cleanReason, actorRole)
+        return Result.success(if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE)
+    }
+
+    override suspend fun unblockUser(
+        targetUser: UserProfile,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> {
+        val nowTs = nowProvider()
+        val updated = targetUser.copy(
+            status = UserStatus.APPROVED.wireValue,
+            statusUpdatedBy = actorUid,
+            statusUpdatedAt = nowTs,
+            blockReason = ""
+        )
+        _profiles.value = _profiles.value + (targetUser.uid to updated)
+        appendLog(ActivityAction.USER_UNBLOCKED, targetUser.uid, targetUser.displayName, "approved", actorRole)
         return Result.success(if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE)
     }
 

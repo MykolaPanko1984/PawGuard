@@ -39,6 +39,7 @@ function validAnimalPayload(uid, overrides = {}) {
     videoCount: 1,
     createdByUid: uid,
     createdByName: "Olena Volunteer",
+    createdByApprovedUser: true,
     updatedByUid: uid,
     updatedByName: "Olena Volunteer",
     createdAt: now,
@@ -139,13 +140,28 @@ test("Users collection: PII isolation, no self-escalation, email spoofing blocke
     })
   );
 
-  // Regular user can register as volunteer
+  // Regular user cannot self-approve on create
+  await assertFails(
+    newDb.collection("users").doc(OTHER_UID).set({
+      uid: OTHER_UID,
+      displayName: "New Volunteer",
+      email: "new@example.com",
+      role: "volunteer",
+      status: "approved",
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Regular user can register as pending volunteer
   await assertSucceeds(
     newDb.collection("users").doc(OTHER_UID).set({
       uid: OTHER_UID,
       displayName: "New Volunteer",
       email: "new@example.com",
       role: "volunteer",
+      status: "pending",
       preferredLanguage: "uk",
       createdAt: now,
       updatedAt: now,
@@ -1354,6 +1370,487 @@ test("Custom tags & updateHistory: valid creates, full edits, quick status trans
     })
   );
 });
+
+test("RBAC: Dual bootstrapped admins (punkfranuk & testtraveler23), verified-email guard, self-heal, and legacy grandfathering", async () => {
+  const now = new Date(Date.now() - 3000);
+  const PUNK_UID = "punk_admin_uid";
+  const TRAVELER_UID = "traveler_admin_uid";
+  const LEGACY_UID = "legacy_user_uid";
+
+  // Seed legacy user doc WITHOUT status field (must be grandfathered as approved)
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(LEGACY_UID).set({
+      uid: LEGACY_UID,
+      displayName: "Legacy Volunteer",
+      email: "legacy@example.com",
+      role: "volunteer",
+      preferredLanguage: "en",
+      createdAt: now,
+      updatedAt: now,
+    });
+    // Seed stale traveler doc as pending volunteer to test self-heal
+    await db.collection("users").doc(TRAVELER_UID).set({
+      uid: TRAVELER_UID,
+      displayName: "Traveler Admin",
+      email: "testtraveler23@gmail.com",
+      role: "volunteer",
+      status: "pending",
+      preferredLanguage: "en",
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  // Unverified email spoofing testtraveler23@gmail.com as admin MUST fail
+  const spoofedTravelerDb = testEnv
+    .authenticatedContext("spoof_uid", {
+      email: "testtraveler23@gmail.com",
+      email_verified: false,
+    })
+    .firestore();
+  await assertFails(
+    spoofedTravelerDb.collection("users").doc("spoof_uid").set({
+      uid: "spoof_uid",
+      displayName: "Spoof",
+      email: "testtraveler23@gmail.com",
+      role: "admin",
+      status: "approved",
+      preferredLanguage: "en",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Verified punkfranuk@gmail.com auto-bootstraps as admin + approved
+  const punkDb = testEnv
+    .authenticatedContext(PUNK_UID, {
+      email: "punkfranuk@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+  await assertSucceeds(
+    punkDb.collection("users").doc(PUNK_UID).set({
+      uid: PUNK_UID,
+      displayName: "Permanent Admin",
+      email: "punkfranuk@gmail.com",
+      role: "admin",
+      status: "approved",
+      preferredLanguage: "en",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Verified testtraveler23@gmail.com self-heals stale volunteer/pending doc to admin/approved
+  const travelerDb = testEnv
+    .authenticatedContext(TRAVELER_UID, {
+      email: "testtraveler23@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+  await assertSucceeds(
+    travelerDb.collection("users").doc(TRAVELER_UID).update({
+      role: "admin",
+      status: "approved",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  // Both bootstrapped admins can list users
+  await assertSucceeds(punkDb.collection("users").get());
+  await assertSucceeds(travelerDb.collection("users").get());
+
+  // Legacy user missing status field is grandfathered as approved (can create + read animals)
+  const legacyDb = testEnv.authenticatedContext(LEGACY_UID, {
+    email: "legacy@example.com",
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(
+    legacyDb.collection("animals").doc("legacy_anm").set(validAnimalPayload(LEGACY_UID))
+  );
+  await assertSucceeds(
+    legacyDb.collection("animals").where("registryScope", "==", "public_rescue").get()
+  );
+});
+
+test("RBAC: Pending user blind drop (no reads/updates/deletes, create only with createdByApprovedUser=false)", async () => {
+  await seedRoles();
+  const PENDING_UID = "pending_vol_1";
+  const now = new Date(Date.now() - 3000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(PENDING_UID).set({
+      uid: PENDING_UID,
+      displayName: "Pending Volunteer",
+      email: "pending@example.com",
+      role: "volunteer",
+      status: "pending",
+      preferredLanguage: "en",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("animals").doc("existing_anm").set(
+      validAnimalPayload(VOLUNTEER_UID, { name: "Existing Dog" })
+    );
+    await db.collection("animals").doc("existing_anm").collection("media").doc("m1").set({
+      animalId: "existing_anm",
+      registryScope: "public_rescue",
+      mediaType: "PHOTO",
+      fileName: "m1.jpg",
+      mimeType: "image/jpeg",
+      dataBase64: "iVBORw0KGgo=",
+      uploadedByUid: VOLUNTEER_UID,
+      createdAt: now,
+    });
+  });
+
+  const pendingDb = testEnv.authenticatedContext(PENDING_UID, {
+    email: "pending@example.com",
+    email_verified: true,
+  }).firestore();
+
+  // Pending user CANNOT read/list animals or media (even scoped queries!)
+  await assertFails(pendingDb.collection("animals").doc("existing_anm").get());
+  await assertFails(
+    pendingDb.collection("animals").where("registryScope", "==", "public_rescue").get()
+  );
+  await assertFails(
+    pendingDb.collection("animals").doc("existing_anm").collection("media").doc("m1").get()
+  );
+  await assertFails(
+    pendingDb
+      .collection("animals")
+      .doc("existing_anm")
+      .collection("media")
+      .where("registryScope", "==", "public_rescue")
+      .get()
+  );
+
+  // Pending user CANNOT create animal pretending createdByApprovedUser == true
+  await assertFails(
+    pendingDb
+      .collection("animals")
+      .doc("pending_spoof_verified")
+      .set(validAnimalPayload(PENDING_UID, { createdByApprovedUser: true }))
+  );
+
+  // Pending user CAN atomically create animal (createdByApprovedUser: false) + media + activity_log
+  const batch = pendingDb.batch();
+  const animalRef = pendingDb.collection("animals").doc("pending_drop_1");
+  batch.set(
+    animalRef,
+    validAnimalPayload(PENDING_UID, {
+      name: "Stray Puppy",
+      createdByName: "Pending Volunteer",
+      updatedByName: "Pending Volunteer",
+      createdByApprovedUser: false,
+      photoCount: 1,
+      videoCount: 0,
+    })
+  );
+  batch.set(animalRef.collection("media").doc("p1"), {
+    animalId: "pending_drop_1",
+    registryScope: "public_rescue",
+    mediaType: "PHOTO",
+    fileName: "p1.jpg",
+    mimeType: "image/jpeg",
+    dataBase64: "iVBORw0KGgo=",
+    uploadedByUid: PENDING_UID,
+    createdAt: now,
+  });
+  batch.set(pendingDb.collection("activity_logs").doc("pending_log_1"), {
+    actorUid: PENDING_UID,
+    actorName: "Pending Volunteer",
+    actorRole: "volunteer",
+    action: "ANIMAL_CREATED",
+    targetId: "pending_drop_1",
+    targetName: "Stray Puppy",
+    details: "Blind drop submission",
+    createdAt: now,
+  });
+  await assertSucceeds(batch.commit());
+
+  // Pending user STILL cannot read, update, or delete even the animal they just submitted
+  await assertFails(animalRef.get());
+  await assertFails(
+    animalRef.update({
+      name: "Edited",
+      updatedByUid: PENDING_UID,
+      updatedByName: "Pending Volunteer",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(animalRef.delete());
+
+  // Pending user cannot self-approve
+  await assertFails(
+    pendingDb.collection("users").doc(PENDING_UID).update({
+      status: "approved",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+});
+
+test("RBAC: Blocked user total lockout across all collections except own profile get", async () => {
+  await seedRoles();
+  const BLOCKED_UID = "blocked_vol_1";
+  const now = new Date(Date.now() - 3000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(BLOCKED_UID).set({
+      uid: BLOCKED_UID,
+      displayName: "Blocked User",
+      email: "blocked@example.com",
+      role: "volunteer",
+      status: "blocked",
+      blockReason: "Repeated spam entries",
+      statusUpdatedBy: ADMIN_UID,
+      statusUpdatedAt: now,
+      preferredLanguage: "en",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("animals").doc("target_anm").set(validAnimalPayload(VOLUNTEER_UID));
+  });
+
+  const blockedDb = testEnv.authenticatedContext(BLOCKED_UID, {
+    email: "blocked@example.com",
+    email_verified: true,
+  }).firestore();
+
+  // Blocked user CAN read own user profile (to display blockReason on Blocked screen)
+  await assertSucceeds(blockedDb.collection("users").doc(BLOCKED_UID).get());
+
+  // Blocked user CANNOT update own profile, read/write animals, media, or activity_logs
+  await assertFails(
+    blockedDb.collection("users").doc(BLOCKED_UID).update({
+      preferredLanguage: "uk",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    blockedDb.collection("animals").where("registryScope", "==", "public_rescue").get()
+  );
+  await assertFails(
+    blockedDb
+      .collection("animals")
+      .doc("blocked_new")
+      .set(validAnimalPayload(BLOCKED_UID, { createdByApprovedUser: false }))
+  );
+  await assertFails(
+    blockedDb.collection("activity_logs").where("actorUid", "==", BLOCKED_UID).get()
+  );
+  await assertFails(
+    blockedDb.collection("activity_logs").doc("blocked_log").set({
+      actorUid: BLOCKED_UID,
+      actorName: "Blocked User",
+      actorRole: "volunteer",
+      action: "ANIMAL_CREATED",
+      targetId: "x",
+      targetName: "x",
+      details: "spam",
+      createdAt: now,
+    })
+  );
+});
+
+test("RBAC: Admin moderation (approve, block with reason, unblock, audit logs) + self-lockout & default-admin immunity", async () => {
+  await seedRoles();
+  const PENDING_UID = "mod_pending_1";
+  const SECOND_ADMIN_UID = "second_admin_2";
+  const TRAVELER_UID = "traveler_admin_3";
+  const now = new Date(Date.now() - 4000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(PENDING_UID).set({
+      uid: PENDING_UID,
+      displayName: "Pending User",
+      email: "modpending@example.com",
+      role: "volunteer",
+      status: "pending",
+      preferredLanguage: "en",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("users").doc(SECOND_ADMIN_UID).set({
+      uid: SECOND_ADMIN_UID,
+      displayName: "Promoted Admin",
+      email: "promoted@example.com",
+      role: "admin",
+      status: "approved",
+      preferredLanguage: "en",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("users").doc(TRAVELER_UID).set({
+      uid: TRAVELER_UID,
+      displayName: "Traveler Admin",
+      email: "testtraveler23@gmail.com",
+      role: "admin",
+      status: "approved",
+      preferredLanguage: "en",
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, {
+      email: "punkfranuk@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+  const secondAdminDb = testEnv
+    .authenticatedContext(SECOND_ADMIN_UID, {
+      email: "promoted@example.com",
+      email_verified: true,
+    })
+    .firestore();
+
+  // Cannot promote a pending user directly to admin without approving
+  await assertFails(
+    adminDb.collection("users").doc(PENDING_UID).update({
+      role: "admin",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Status transition without statusUpdatedBy / statusUpdatedAt MUST fail
+  await assertFails(
+    adminDb.collection("users").doc(PENDING_UID).update({
+      status: "approved",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Admin approves pending user with audit fields + USER_APPROVED log atomically
+  const approveTs = new Date(Date.now() - 900);
+  const approveBatch = adminDb.batch();
+  approveBatch.update(adminDb.collection("users").doc(PENDING_UID), {
+    status: "approved",
+    statusUpdatedBy: ADMIN_UID,
+    statusUpdatedAt: approveTs,
+    blockReason: "",
+    updatedAt: approveTs,
+  });
+  approveBatch.set(adminDb.collection("activity_logs").doc("log_approve_1"), {
+    actorUid: ADMIN_UID,
+    actorName: "Admin Lead",
+    actorRole: "admin",
+    action: "USER_APPROVED",
+    targetId: PENDING_UID,
+    targetName: "Pending User",
+    details: "Approved volunteer account",
+    createdAt: approveTs,
+  });
+  await assertSucceeds(approveBatch.commit());
+
+  // Admin blocks volunteer with reason + USER_BLOCKED log
+  const blockTs = new Date(Date.now() - 700);
+  const blockBatch = adminDb.batch();
+  blockBatch.update(adminDb.collection("users").doc(PENDING_UID), {
+    status: "blocked",
+    statusUpdatedBy: ADMIN_UID,
+    statusUpdatedAt: blockTs,
+    blockReason: "Violated rescue guidelines",
+    updatedAt: blockTs,
+  });
+  blockBatch.set(adminDb.collection("activity_logs").doc("log_block_1"), {
+    actorUid: ADMIN_UID,
+    actorName: "Admin Lead",
+    actorRole: "admin",
+    action: "USER_BLOCKED",
+    targetId: PENDING_UID,
+    targetName: "Pending User",
+    details: "Violated rescue guidelines",
+    createdAt: blockTs,
+  });
+  await assertSucceeds(blockBatch.commit());
+
+  // Admin unblocks volunteer + USER_UNBLOCKED log
+  const unblockTs = new Date(Date.now() - 500);
+  const unblockBatch = adminDb.batch();
+  unblockBatch.update(adminDb.collection("users").doc(PENDING_UID), {
+    status: "approved",
+    statusUpdatedBy: ADMIN_UID,
+    statusUpdatedAt: unblockTs,
+    blockReason: "",
+    updatedAt: unblockTs,
+  });
+  unblockBatch.set(adminDb.collection("activity_logs").doc("log_unblock_1"), {
+    actorUid: ADMIN_UID,
+    actorName: "Admin Lead",
+    actorRole: "admin",
+    action: "USER_UNBLOCKED",
+    targetId: PENDING_UID,
+    targetName: "Pending User",
+    details: "Restored volunteer access",
+    createdAt: unblockTs,
+  });
+  await assertSucceeds(unblockBatch.commit());
+
+  // Self-lockout protection: admin cannot demote or block themselves
+  await assertFails(
+    secondAdminDb.collection("users").doc(SECOND_ADMIN_UID).update({
+      role: "volunteer",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertFails(
+    secondAdminDb.collection("users").doc(SECOND_ADMIN_UID).update({
+      status: "blocked",
+      statusUpdatedBy: SECOND_ADMIN_UID,
+      statusUpdatedAt: new Date(Date.now() - 400),
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // Protected default admins (punkfranuk & testtraveler23) CANNOT be demoted, blocked, or deleted by another admin
+  await assertFails(
+    secondAdminDb.collection("users").doc(ADMIN_UID).update({
+      role: "volunteer",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertFails(
+    secondAdminDb.collection("users").doc(TRAVELER_UID).update({
+      role: "volunteer",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertFails(
+    secondAdminDb.collection("users").doc(TRAVELER_UID).update({
+      status: "blocked",
+      statusUpdatedBy: SECOND_ADMIN_UID,
+      statusUpdatedAt: new Date(Date.now() - 400),
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertFails(secondAdminDb.collection("users").doc(ADMIN_UID).delete());
+  await assertFails(secondAdminDb.collection("users").doc(TRAVELER_UID).delete());
+
+  // Admin cannot block another non-default admin directly without demoting first
+  await assertFails(
+    adminDb.collection("users").doc(SECOND_ADMIN_UID).update({
+      status: "blocked",
+      statusUpdatedBy: ADMIN_UID,
+      statusUpdatedAt: new Date(Date.now() - 300),
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+
+  // Admin CAN demote a non-default promoted admin back to volunteer
+  await assertSucceeds(
+    adminDb.collection("users").doc(SECOND_ADMIN_UID).update({
+      role: "volunteer",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+});
+
 
 
 

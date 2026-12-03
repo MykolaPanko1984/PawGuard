@@ -20,13 +20,13 @@ import com.example.localization.AppLanguage
 import com.example.localization.AppStrings
 import com.example.localization.stringsFor
 import java.util.Locale
+import com.example.model.AccountAccessState
 import com.example.model.ActivityAction
 import com.example.model.ActivityLog
 import com.example.model.AnimalMedia
 import com.example.model.AnimalRecord
 import com.example.model.AnimalSpecies
 import com.example.model.AnimalStatus
-import com.example.model.BOOTSTRAPPED_ADMIN_EMAIL
 import com.example.model.InAppNotification
 import com.example.model.MAX_PET_PHOTOS
 import com.example.model.MediaType
@@ -37,7 +37,10 @@ import com.example.model.SyncBadgeState
 import com.example.model.UiState
 import com.example.model.UserProfile
 import com.example.model.UserRole
+import com.example.model.UserStatus
 import com.example.model.WriteOutcome
+import com.example.model.isBootstrappedAdminEmail
+import com.example.model.isPermanentAdminEmail
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -83,12 +86,13 @@ data class AnimalFilters(
     val status: AnimalStatus? = null,
     val species: AnimalSpecies? = null,
     val urgentOnly: Boolean = false,
+    val unverifiedOnly: Boolean = false,
     val searchQuery: String = "",
     val searchScope: SearchScope = SearchScope.ALL,
     val selectedTag: String? = null
 ) {
     fun hasActiveFilters(): Boolean =
-        status != null || species != null || urgentOnly ||
+        status != null || species != null || urgentOnly || unverifiedOnly ||
             searchQuery.isNotBlank() || !selectedTag.isNullOrBlank()
 }
 
@@ -203,6 +207,42 @@ class PawGuardViewModel(
             }
         )
 
+    val accountStatus: StateFlow<AccountAccessState> = userProfile
+        .map { profile ->
+            val authUser = authIdentityProvider.currentUser()
+            resolveAccountAccessState(
+                profile = profile,
+                authEmail = authUser?.email,
+                isEmailVerified = authUser?.isEmailVerified == true
+            )
+        }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000L),
+            run {
+                val authUser = authIdentityProvider.currentUser()
+                resolveAccountAccessState(
+                    profile = null,
+                    authEmail = authUser?.email,
+                    isEmailVerified = authUser?.isEmailVerified == true
+                )
+            }
+        )
+
+    val isActiveAdmin: StateFlow<Boolean> = combine(
+        currentUserRole,
+        accountStatus
+    ) { role, status ->
+        role == UserRole.ADMIN && status == AccountAccessState.APPROVED
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        currentUserRole.value == UserRole.ADMIN && accountStatus.value == AccountAccessState.APPROVED
+    )
+
+    private fun hasActiveAdminAccess(): Boolean =
+        currentUserRole.value == UserRole.ADMIN && accountStatus.value == AccountAccessState.APPROVED
+
     private val _hasPendingWrites = MutableStateFlow(false)
     private val _isFromCache = MutableStateFlow(false)
     private val knownAnimalIds = mutableSetOf<String>()
@@ -219,23 +259,35 @@ class PawGuardViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), SyncBadgeState.ONLINE_SYNCED)
 
-    val animalsState: StateFlow<UiState<List<AnimalRecord>>> = _retryTrigger
-        .flatMapLatest {
-            repository.observeAnimals()
-                .map<com.example.data.AnimalsSnapshotResult, UiState<List<AnimalRecord>>> { snap ->
-                    _hasPendingWrites.value = snap.hasPendingWrites
-                    _isFromCache.value = snap.isFromCache
-                    detectNewEntriesForNotifications(snap.animals)
-                    resolvePendingDeepLink(snap.animals)
-                    UiState.Success(snap.animals)
+    // Blind-drop & lockout enforcement: only subscribe to /animals when accountStatus == APPROVED.
+    val animalsState: StateFlow<UiState<List<AnimalRecord>>> = combine(
+        _retryTrigger,
+        accountStatus
+    ) { _, status -> status }
+        .flatMapLatest { status ->
+            when (status) {
+                AccountAccessState.LOADING -> flowOf(UiState.Loading)
+                AccountAccessState.PENDING, AccountAccessState.BLOCKED -> {
+                    _hasPendingWrites.value = false
+                    _isFromCache.value = false
+                    flowOf(UiState.Success(emptyList()))
                 }
-                .catch { error ->
-                    val firestoreError = unwrapFirestoreError(error)
-                    if (firestoreError == null && error is CancellationException) throw error
-                    val root = firestoreError ?: error
-                    Log.w(TAG, "Error observing animals", root)
-                    emit(UiState.Error(root.message ?: "Failed to load animal registry"))
-                }
+                AccountAccessState.APPROVED -> repository.observeAnimals()
+                    .map<com.example.data.AnimalsSnapshotResult, UiState<List<AnimalRecord>>> { snap ->
+                        _hasPendingWrites.value = snap.hasPendingWrites
+                        _isFromCache.value = snap.isFromCache
+                        detectNewEntriesForNotifications(snap.animals)
+                        resolvePendingDeepLink(snap.animals)
+                        UiState.Success(snap.animals)
+                    }
+                    .catch { error ->
+                        val firestoreError = unwrapFirestoreError(error)
+                        if (firestoreError == null && error is CancellationException) throw error
+                        val root = firestoreError ?: error
+                        Log.w(TAG, "Error observing animals", root)
+                        emit(UiState.Error(root.message ?: "Failed to load animal registry"))
+                    }
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), UiState.Loading)
 
@@ -254,9 +306,12 @@ class PawGuardViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
-    val selectedAnimalMedia: StateFlow<List<AnimalMedia>> = _selectedAnimalId
-        .flatMapLatest { id ->
-            if (id.isNullOrBlank()) {
+    val selectedAnimalMedia: StateFlow<List<AnimalMedia>> = combine(
+        _selectedAnimalId,
+        accountStatus
+    ) { id, status -> id to status }
+        .flatMapLatest { (id, status) ->
+            if (status != AccountAccessState.APPROVED || id.isNullOrBlank()) {
                 flowOf(emptyList())
             } else {
                 repository.observeAnimalMedia(id).catch { error ->
@@ -269,9 +324,9 @@ class PawGuardViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
-    val teamUsers: StateFlow<List<UserProfile>> = currentUserRole
-        .flatMapLatest { role ->
-            if (role == UserRole.ADMIN) {
+    val teamUsers: StateFlow<List<UserProfile>> = isActiveAdmin
+        .flatMapLatest { activeAdmin ->
+            if (activeAdmin) {
                 repository.observeAllUsersForAdmin().catch { error ->
                     val firestoreError = unwrapFirestoreError(error)
                     if (firestoreError == null && error is CancellationException) throw error
@@ -284,16 +339,23 @@ class PawGuardViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
-    val activityLogs: StateFlow<List<ActivityLog>> = currentUserRole
-        .flatMapLatest { role ->
-            repository.observeActivityLogs(
-                isAdmin = role == UserRole.ADMIN,
-                currentUid = currentUserId
-            ).catch { error ->
-                val firestoreError = unwrapFirestoreError(error)
-                if (firestoreError == null && error is CancellationException) throw error
-                Log.w(TAG, "Error observing activity logs", firestoreError ?: error)
-                emit(emptyList())
+    val activityLogs: StateFlow<List<ActivityLog>> = combine(
+        currentUserRole,
+        accountStatus
+    ) { role, status -> role to status }
+        .flatMapLatest { (role, status) ->
+            if (status == AccountAccessState.BLOCKED || status == AccountAccessState.LOADING) {
+                flowOf(emptyList())
+            } else {
+                repository.observeActivityLogs(
+                    isAdmin = role == UserRole.ADMIN && status == AccountAccessState.APPROVED,
+                    currentUid = currentUserId
+                ).catch { error ->
+                    val firestoreError = unwrapFirestoreError(error)
+                    if (firestoreError == null && error is CancellationException) throw error
+                    Log.w(TAG, "Error observing activity logs", firestoreError ?: error)
+                    emit(emptyList())
+                }
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
@@ -303,6 +365,26 @@ class PawGuardViewModel(
         viewModelScope.launch {
             repository.ensureUserProfile(language.value.code)
         }
+        viewModelScope.launch {
+            accountStatus.collect { status ->
+                if (status == AccountAccessState.BLOCKED) {
+                    clearSessionState()
+                }
+            }
+        }
+    }
+
+    fun clearSessionState() {
+        clearEditorDrafts(deleteUnusedLocalFiles = true)
+        resetAiParseState()
+        resetVoiceParseState()
+        _selectedAnimalId.value = null
+        _subScreen.value = PawGuardSubScreen.None
+        _filters.value = AnimalFilters()
+        _notifications.value = emptyList()
+        _pendingDeepLinkAnimalId.value = null
+        knownAnimalIds.clear()
+        initialSnapshotLoaded = false
     }
 
     fun selectTab(tab: PawGuardTab) {
@@ -509,6 +591,10 @@ class PawGuardViewModel(
         _filters.value = _filters.value.copy(urgentOnly = !_filters.value.urgentOnly)
     }
 
+    fun toggleUnverifiedOnly() {
+        _filters.value = _filters.value.copy(unverifiedOnly = !_filters.value.unverifiedOnly)
+    }
+
     fun setSearchQuery(query: String) {
         _filters.value = _filters.value.copy(searchQuery = query)
     }
@@ -641,8 +727,17 @@ class PawGuardViewModel(
     ) {
         val strings = stringsFor(language.value)
         val role = currentUserRole.value
+        val status = accountStatus.value
+        if (status == AccountAccessState.BLOCKED) {
+            _snackbarMessages.tryEmit(strings.blockedAccountTitle)
+            return
+        }
         if (!role.canWrite()) {
             _snackbarMessages.tryEmit(strings.viewerReadOnlyNotice)
+            return
+        }
+        if (status == AccountAccessState.PENDING && existingAnimal != null) {
+            _snackbarMessages.tryEmit(strings.pendingApprovalSubtitle)
             return
         }
         if (existingAnimal != null &&
@@ -658,21 +753,28 @@ class PawGuardViewModel(
                 if (userProfile.value == null) {
                     repository.ensureUserProfile(language.value.code)
                 }
+                val isApprovedSubmitter = accountStatus.value == AccountAccessState.APPROVED
                 if (existingAnimal == null) {
                     val cappedDrafts = enforcePhotoDraftCap(newMediaDrafts, 0)
                     val res = repository.createAnimal(
                         animal = updatedRecord,
                         mediaDrafts = cappedDrafts,
                         actorRole = currentUserRole.value,
-                        isOnline = isOnline.value
+                        isOnline = isOnline.value,
+                        createdByApprovedUser = isApprovedSubmitter
                     )
                     res.fold(
                         onSuccess = { (id, outcome) ->
                             clearEditorDrafts(deleteUnusedLocalFiles = false)
-                            val msg = if (outcome == WriteOutcome.QUEUED_OFFLINE) {
-                                strings.savedOfflineMessage
-                            } else {
-                                strings.savedSyncedMessage
+                            val msg = when {
+                                !isApprovedSubmitter && outcome == WriteOutcome.QUEUED_OFFLINE ->
+                                    strings.savedOfflineMessage
+                                !isApprovedSubmitter ->
+                                    strings.pendingDropSavedMessage
+                                outcome == WriteOutcome.QUEUED_OFFLINE ->
+                                    strings.savedOfflineMessage
+                                else ->
+                                    strings.savedSyncedMessage
                             }
                             _snackbarMessages.tryEmit(msg)
                             onComplete(id)
@@ -753,6 +855,10 @@ class PawGuardViewModel(
         shelterName: String? = null
     ) {
         val strings = stringsFor(language.value)
+        if (accountStatus.value != AccountAccessState.APPROVED) {
+            _snackbarMessages.tryEmit(strings.pendingApprovalSubtitle)
+            return
+        }
         val role = currentUserRole.value
         if (!role.canWrite()) {
             _snackbarMessages.tryEmit(strings.viewerReadOnlyNotice)
@@ -804,6 +910,10 @@ class PawGuardViewModel(
 
     fun deleteAnimal(animal: AnimalRecord, onDeleted: () -> Unit) {
         val strings = stringsFor(language.value)
+        if (accountStatus.value != AccountAccessState.APPROVED) {
+            _snackbarMessages.tryEmit(strings.pendingApprovalSubtitle)
+            return
+        }
         val role = currentUserRole.value
         if (role != UserRole.ADMIN && !(role.canWrite() && animal.createdByUid == currentUserId)) {
             _snackbarMessages.tryEmit(strings.viewerReadOnlyNotice)
@@ -823,16 +933,96 @@ class PawGuardViewModel(
     }
 
     fun updateUserRole(targetUser: UserProfile, newRole: UserRole) {
-        if (currentUserRole.value != UserRole.ADMIN) return
+        if (!hasActiveAdminAccess()) return
+        val strings = stringsFor(language.value)
+        if (targetUser.uid == currentUserId) {
+            _snackbarMessages.tryEmit(strings.selfLockoutBlockedMessage)
+            return
+        }
+        if (targetUser.isProtectedAdmin()) {
+            _snackbarMessages.tryEmit(strings.protectedAdminLockedMessage)
+            return
+        }
+        if (newRole == UserRole.ADMIN && targetUser.resolvedStatus() != UserStatus.APPROVED) {
+            _snackbarMessages.tryEmit(strings.approveBeforePromoteMessage)
+            return
+        }
         viewModelScope.launch {
             val res = repository.updateUserRole(targetUser, newRole, currentUserRole.value, isOnline.value)
             res.fold(
                 onSuccess = {
-                    val strings = stringsFor(language.value)
                     _snackbarMessages.tryEmit("${targetUser.displayName}: ${newRole.label(strings)}")
                 },
                 onFailure = { e ->
                     _snackbarMessages.tryEmit(e.localizedMessage ?: "Role update failed")
+                }
+            )
+        }
+    }
+
+    fun approveUser(targetUser: UserProfile) {
+        if (!hasActiveAdminAccess()) return
+        val strings = stringsFor(language.value)
+        if (targetUser.uid == currentUserId) {
+            _snackbarMessages.tryEmit(strings.selfLockoutBlockedMessage)
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.approveUser(targetUser, currentUserRole.value, isOnline.value)
+            res.fold(
+                onSuccess = {
+                    _snackbarMessages.tryEmit("${targetUser.displayName.ifBlank { targetUser.email }}: ${strings.accountStatusApproved}")
+                },
+                onFailure = { e ->
+                    _snackbarMessages.tryEmit(e.localizedMessage ?: "Approve failed")
+                }
+            )
+        }
+    }
+
+    fun blockUser(targetUser: UserProfile, reason: String) {
+        if (!hasActiveAdminAccess()) return
+        val strings = stringsFor(language.value)
+        if (targetUser.uid == currentUserId) {
+            _snackbarMessages.tryEmit(strings.selfLockoutBlockedMessage)
+            return
+        }
+        if (targetUser.isProtectedAdmin()) {
+            _snackbarMessages.tryEmit(strings.protectedAdminLockedMessage)
+            return
+        }
+        if (targetUser.resolvedRole() != UserRole.VOLUNTEER) {
+            _snackbarMessages.tryEmit(strings.blockVolunteersOnlyMessage)
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.blockUser(targetUser, reason, currentUserRole.value, isOnline.value)
+            res.fold(
+                onSuccess = {
+                    _snackbarMessages.tryEmit("${targetUser.displayName.ifBlank { targetUser.email }}: ${strings.accountStatusBlocked}")
+                },
+                onFailure = { e ->
+                    _snackbarMessages.tryEmit(e.localizedMessage ?: "Block failed")
+                }
+            )
+        }
+    }
+
+    fun unblockUser(targetUser: UserProfile) {
+        if (!hasActiveAdminAccess()) return
+        val strings = stringsFor(language.value)
+        if (targetUser.uid == currentUserId) {
+            _snackbarMessages.tryEmit(strings.selfLockoutBlockedMessage)
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.unblockUser(targetUser, currentUserRole.value, isOnline.value)
+            res.fold(
+                onSuccess = {
+                    _snackbarMessages.tryEmit("${targetUser.displayName.ifBlank { targetUser.email }}: ${strings.accountStatusApproved}")
+                },
+                onFailure = { e ->
+                    _snackbarMessages.tryEmit(e.localizedMessage ?: "Unblock failed")
                 }
             )
         }
@@ -948,6 +1138,7 @@ class PawGuardViewModel(
                 val matchesStatus = filter.status == null || animal.resolvedStatus() == filter.status
                 val matchesSpecies = filter.species == null || animal.resolvedSpecies() == filter.species
                 val matchesUrgent = !filter.urgentOnly || animal.urgentAdoption
+                val matchesUnverified = !filter.unverifiedOnly || !animal.createdByApprovedUser
                 val matchesSelectedTag = selectedTagClean.isEmpty() ||
                     animal.tags.any { it.trim().trimStart('#').equals(selectedTagClean, ignoreCase = true) }
 
@@ -981,7 +1172,7 @@ class PawGuardViewModel(
                         SearchScope.ALL -> matchesName || matchesTag || matchesLocation || matchesNotes
                     }
                 }
-                matchesStatus && matchesSpecies && matchesUrgent && matchesSelectedTag && matchesQuery
+                matchesStatus && matchesSpecies && matchesUrgent && matchesUnverified && matchesSelectedTag && matchesQuery
             }
         }
 
@@ -1005,9 +1196,24 @@ class PawGuardViewModel(
             authEmail: String?,
             isEmailVerified: Boolean
         ): UserRole = when {
+            isEmailVerified && isPermanentAdminEmail(authEmail) -> UserRole.ADMIN
             profile != null -> profile.resolvedRole()
-            isEmailVerified && authEmail.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true) -> UserRole.ADMIN
+            isEmailVerified && isBootstrappedAdminEmail(authEmail) -> UserRole.ADMIN
             else -> UserRole.VIEWER
+        }
+
+        internal fun resolveAccountAccessState(
+            profile: UserProfile?,
+            authEmail: String?,
+            isEmailVerified: Boolean
+        ): AccountAccessState = when {
+            isEmailVerified && isBootstrappedAdminEmail(authEmail) -> AccountAccessState.APPROVED
+            profile == null -> AccountAccessState.LOADING
+            else -> when (profile.resolvedStatus()) {
+                UserStatus.APPROVED -> AccountAccessState.APPROVED
+                UserStatus.PENDING -> AccountAccessState.PENDING
+                UserStatus.BLOCKED -> AccountAccessState.BLOCKED
+            }
         }
     }
 }

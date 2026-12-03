@@ -1,6 +1,16 @@
 import React, { useState } from 'react';
-import { CloudUpload, RefreshCw, Share, Smartphone, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  CloudUpload,
+  Hourglass,
+  RefreshCw,
+  Share,
+  ShieldCheck,
+  Smartphone,
+  X
+} from 'lucide-react';
 import { PwaStrings } from '../i18n/strings';
+import { UserStatus } from '../types/models';
 import {
   dismissInstallBanner,
   isInstallBannerDismissed,
@@ -103,5 +113,69 @@ export const IosInstallBanner: React.FC<{
         <X className="h-4 w-4" />
       </button>
     </div>
+  );
+};
+
+export const PendingApprovalBanner: React.FC<{
+  strings: PwaStrings;
+  subtitle?: string;
+}> = ({ strings, subtitle }) => (
+  <div
+    role="status"
+    data-testid="pending_approval_banner"
+    className="flex items-start gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/15 p-3.5 text-left shadow-sm backdrop-blur-md"
+  >
+    <Hourglass
+      className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300"
+      aria-hidden="true"
+    />
+    <div className="min-w-0 flex-1">
+      <p className="font-display text-sm font-bold text-amber-900 dark:text-amber-200">
+        {strings.pendingApprovalTitle}
+      </p>
+      <p className="mt-0.5 text-xs leading-relaxed text-fg">
+        {subtitle ?? strings.pendingApprovalSubtitle}
+      </p>
+    </div>
+  </div>
+);
+
+export const UnverifiedSubmissionBadge: React.FC<{
+  strings: PwaStrings;
+}> = ({ strings }) => (
+  <span
+    data-testid="unverified_submission_badge"
+    className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200"
+  >
+    <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+    <span>{strings.unverifiedSubmissionBadge}</span>
+  </span>
+);
+
+export const AccountStatusPill: React.FC<{
+  status: UserStatus;
+  strings: PwaStrings;
+}> = ({ status, strings }) => {
+  const styles =
+    status === 'approved'
+      ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+      : status === 'blocked'
+        ? 'border-red-500/30 bg-red-500/15 text-red-700 dark:text-red-300'
+        : 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200';
+  const label =
+    status === 'approved'
+      ? strings.accountStatusApproved
+      : status === 'blocked'
+        ? strings.accountStatusBlocked
+        : strings.accountStatusPending;
+
+  return (
+    <span
+      data-testid={`account_status_pill_${status}`}
+      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${styles}`}
+    >
+      {status === 'approved' && <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden="true" />}
+      <span>{label}</span>
+    </span>
   );
 };

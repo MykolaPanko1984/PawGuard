@@ -5,14 +5,18 @@ import {
   browserLocalPersistence,
   browserPopupRedirectResolver,
   connectAuthEmulator,
+  createUserWithEmailAndPassword,
   getAuth,
   getRedirectResult,
   indexedDBLocalPersistence,
   initializeAuth,
+  sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
-  signOut as firebaseSignOut
+  signOut as firebaseSignOut,
+  updateProfile
 } from 'firebase/auth';
 import {
   Firestore,
@@ -252,6 +256,69 @@ export async function signInWithGoogleSmart(auth: Auth): Promise<void> {
     }
     throw err;
   }
+}
+
+export function mapEmailAuthError(err: unknown): string {
+  const code = (err as { code?: string })?.code ?? '';
+  switch (code) {
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Invalid email or password. Please check your credentials and try again.';
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists. Try signing in instead.';
+    case 'auth/weak-password':
+      return 'Password is too weak. Use at least 6 characters.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a few minutes and try again.';
+    case 'auth/operation-not-allowed':
+      return 'Email/Password sign-in is not yet enabled in Firebase Console (Authentication → Sign-in method).';
+    case 'auth/network-request-failed':
+      return 'Network error. Please check your internet connection.';
+    default:
+      return (err as { message?: string })?.message ?? 'Authentication failed. Please try again.';
+  }
+}
+
+export async function signInWithEmailPassword(
+  auth: Auth,
+  email: string,
+  password: string
+): Promise<void> {
+  const cleanEmail = email.trim();
+  if (!cleanEmail || !password) {
+    throw new Error('Please enter both email and password.');
+  }
+  await signInWithEmailAndPassword(auth, cleanEmail, password);
+}
+
+export async function signUpWithEmailPassword(
+  auth: Auth,
+  displayName: string,
+  email: string,
+  password: string
+): Promise<void> {
+  const cleanName = displayName.trim();
+  const cleanEmail = email.trim();
+  if (!cleanName) throw new Error('Please enter your name.');
+  if (!cleanEmail) throw new Error('Please enter a valid email address.');
+  if (password.length < 6) throw new Error('Password must be at least 6 characters.');
+
+  const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+  await updateProfile(cred.user, { displayName: cleanName.slice(0, 80) });
+  try {
+    await sendEmailVerification(cred.user);
+  } catch {
+    // Non-fatal if verification email cannot be sent immediately
+  }
+}
+
+export async function sendPasswordResetForEmail(auth: Auth, email: string): Promise<void> {
+  const cleanEmail = email.trim();
+  if (!cleanEmail) throw new Error('Please enter your email address first.');
+  await sendPasswordResetEmail(auth, cleanEmail);
 }
 
 /**

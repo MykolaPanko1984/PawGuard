@@ -93,6 +93,7 @@ import com.example.ui.components.FullScreenMediaViewer
 import com.example.ui.components.InteractiveRescueMap
 import com.example.ui.components.ShelterNameDialog
 import com.example.ui.components.StatusDropdownPill
+import com.example.ui.components.UnverifiedSubmissionBadge
 import com.example.ui.components.formatRecordDateTime
 import com.example.ui.components.isValidWebUrl
 import com.example.ui.components.openInExternalMaps
@@ -368,6 +369,10 @@ fun AnimalDetailScreen(
                                 },
                                 testTag = "detail_status_dropdown"
                             )
+                        }
+
+                        if (!animal.createdByApprovedUser) {
+                            UnverifiedSubmissionBadge()
                         }
 
                         if (animal.resolvedStatus() == AnimalStatus.PLACED && userRole != UserRole.ADMIN) {

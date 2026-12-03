@@ -1,11 +1,15 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,25 +21,38 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Vaccines
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,6 +79,8 @@ import com.example.model.AnimalSpecies
 import com.example.model.AnimalStatus
 import com.example.model.UserProfile
 import com.example.model.UserRole
+import com.example.model.UserStatus
+import com.example.ui.components.AccountStatusPill
 import com.example.ui.components.accentColor
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.StatusPlacedGreen
@@ -80,7 +99,10 @@ fun AdminDashboardScreen(
     isExporting: Boolean,
     onUpdateUserRole: (UserProfile, UserRole) -> Unit,
     onExportPdf: () -> Unit,
-    onExportCsv: () -> Unit
+    onExportCsv: () -> Unit,
+    onApproveUser: (UserProfile) -> Unit = {},
+    onBlockUser: (UserProfile, String) -> Unit = { _, _ -> },
+    onUnblockUser: (UserProfile) -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val total = animals.size
@@ -89,6 +111,36 @@ fun AdminDashboardScreen(
     val vaccinatedPct = if (total > 0) (vaccinatedCount * 100 / total) else 0
     val dogsCount = animals.count { it.resolvedSpecies() == AnimalSpecies.DOG }
     val catsCount = animals.count { it.resolvedSpecies() == AnimalSpecies.CAT }
+
+    var userSearchQuery by remember { mutableStateOf("") }
+    var userStatusFilter by remember { mutableStateOf<UserStatus?>(null) }
+    var pendingBlockUser by remember { mutableStateOf<UserProfile?>(null) }
+    var blockReasonDraft by remember { mutableStateOf("") }
+
+    val pendingUsersCount = remember(users) { users.count { it.resolvedStatus() == UserStatus.PENDING } }
+    val approvedUsersCount = remember(users) { users.count { it.resolvedStatus() == UserStatus.APPROVED } }
+    val blockedUsersCount = remember(users) { users.count { it.resolvedStatus() == UserStatus.BLOCKED } }
+    val filteredUsers = remember(users, userSearchQuery, userStatusFilter) {
+        val q = userSearchQuery.trim().lowercase()
+        users.filter { user ->
+            val matchesStatus = userStatusFilter == null || user.resolvedStatus() == userStatusFilter
+            val matchesQuery = q.isEmpty() ||
+                user.displayName.lowercase().contains(q) ||
+                user.email.lowercase().contains(q)
+            matchesStatus && matchesQuery
+        }.sortedWith(
+            compareBy<UserProfile>(
+                {
+                    when (it.resolvedStatus()) {
+                        UserStatus.PENDING -> 0
+                        UserStatus.APPROVED -> 1
+                        UserStatus.BLOCKED -> 2
+                    }
+                },
+                { it.displayName.lowercase() }
+            )
+        )
+    }
 
     val statusCounts = remember(animals) {
         AnimalStatus.entries.associateWith { st ->
@@ -348,13 +400,15 @@ fun AdminDashboardScreen(
             }
         }
 
-        // Team Role Management Section (Admin only)
+        // User Directory & Moderation Section (Admin only)
         item {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(20.dp),
                 tonalElevation = 1.dp,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("admin_user_directory_section")
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -369,7 +423,7 @@ fun AdminDashboardScreen(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary
                         )
-                        Text(strings.teamManagement, style = MaterialTheme.typography.titleMedium)
+                        Text(strings.userDirectoryTitle, style = MaterialTheme.typography.titleMedium)
                     }
 
                     if (currentUserRole != UserRole.ADMIN) {
@@ -378,19 +432,91 @@ fun AdminDashboardScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    } else if (users.isEmpty()) {
-                        Text(
-                            text = strings.noActivityYet,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     } else {
-                        users.forEach { user ->
-                            UserRoleRow(
-                                user = user,
-                                isSelf = user.uid == currentUserId,
-                                onRoleSelected = { newRole -> onUpdateUserRole(user, newRole) }
+                        OutlinedTextField(
+                            value = userSearchQuery,
+                            onValueChange = { userSearchQuery = it },
+                            placeholder = {
+                                Text(
+                                    text = strings.searchUsersPlaceholder,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                            trailingIcon = {
+                                if (userSearchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { userSearchQuery = "" }) {
+                                        Icon(Icons.Default.Close, contentDescription = strings.cancel)
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("admin_user_search_input")
+                        )
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                        ) {
+                            FilterChip(
+                                selected = userStatusFilter == null,
+                                onClick = { userStatusFilter = null },
+                                label = { Text("${strings.filterAllUsers} (${users.size})") },
+                                modifier = Modifier.testTag("admin_user_filter_all")
                             )
+                            FilterChip(
+                                selected = userStatusFilter == UserStatus.PENDING,
+                                onClick = {
+                                    userStatusFilter = if (userStatusFilter == UserStatus.PENDING) null else UserStatus.PENDING
+                                },
+                                label = { Text("${strings.filterPendingUsers} ($pendingUsersCount)") },
+                                modifier = Modifier.testTag("admin_user_filter_pending")
+                            )
+                            FilterChip(
+                                selected = userStatusFilter == UserStatus.APPROVED,
+                                onClick = {
+                                    userStatusFilter = if (userStatusFilter == UserStatus.APPROVED) null else UserStatus.APPROVED
+                                },
+                                label = { Text("${strings.filterApprovedUsers} ($approvedUsersCount)") },
+                                modifier = Modifier.testTag("admin_user_filter_approved")
+                            )
+                            FilterChip(
+                                selected = userStatusFilter == UserStatus.BLOCKED,
+                                onClick = {
+                                    userStatusFilter = if (userStatusFilter == UserStatus.BLOCKED) null else UserStatus.BLOCKED
+                                },
+                                label = { Text("${strings.filterBlockedUsers} ($blockedUsersCount)") },
+                                modifier = Modifier.testTag("admin_user_filter_blocked")
+                            )
+                        }
+
+                        if (filteredUsers.isEmpty()) {
+                            Text(
+                                text = strings.noUsersMatchFilter,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            filteredUsers.forEach { user ->
+                                UserModerationRow(
+                                    user = user,
+                                    isSelf = user.uid == currentUserId,
+                                    dateFormatter = dateFormatter,
+                                    onRoleSelected = { newRole -> onUpdateUserRole(user, newRole) },
+                                    onApprove = { onApproveUser(user) },
+                                    onRequestBlock = {
+                                        pendingBlockUser = user
+                                        blockReasonDraft = ""
+                                    },
+                                    onUnblock = { onUnblockUser(user) }
+                                )
+                            }
                         }
                     }
                 }
@@ -470,6 +596,58 @@ fun AdminDashboardScreen(
             }
         }
     }
+
+    pendingBlockUser?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingBlockUser = null },
+            title = { Text(strings.blockUserDialogTitle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "${target.displayName} (${target.email})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = strings.blockUserDialogBody,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = blockReasonDraft,
+                        onValueChange = { if (it.length <= 300) blockReasonDraft = it },
+                        placeholder = { Text(strings.blockReasonPlaceholder) },
+                        maxLines = 3,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("block_reason_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val reason = blockReasonDraft.trim()
+                        pendingBlockUser = null
+                        onBlockUser(target, reason)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.testTag("confirm_block_user_btn")
+                ) {
+                    Text(strings.blockAction)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingBlockUser = null }) {
+                    Text(strings.cancel)
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -508,74 +686,225 @@ private fun KpiCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun UserRoleRow(
+private fun UserModerationRow(
     user: UserProfile,
     isSelf: Boolean,
-    onRoleSelected: (UserRole) -> Unit
+    dateFormatter: SimpleDateFormat,
+    onRoleSelected: (UserRole) -> Unit,
+    onApprove: () -> Unit,
+    onRequestBlock: () -> Unit,
+    onUnblock: () -> Unit
 ) {
     val strings = LocalAppStrings.current
     var expanded by remember { mutableStateOf(false) }
     val currentRole = user.resolvedRole()
+    val currentStatus = user.resolvedStatus()
+    val isProtected = user.isProtectedAdmin()
+    val canChangeRole = !isSelf && !isProtected && currentStatus == UserStatus.APPROVED
+    val canBlock = !isSelf && !isProtected && currentRole == UserRole.VOLUNTEER && currentStatus != UserStatus.BLOCKED
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = Modifier.fillMaxWidth()
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("admin_user_card_${user.uid}")
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = user.displayName,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = user.email,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        Box {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(50),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(50))
-                    .clickable(enabled = !isSelf) { expanded = true }
-                    .testTag("user_role_dropdown_${user.uid}")
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
             ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = user.displayName.ifBlank { user.email },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (isSelf) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = strings.currentYouBadge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = user.email,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                AccountStatusPill(status = currentStatus)
+            }
+
+            if (isProtected) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    Icon(
+                        imageVector = Icons.Default.Shield,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
                     Text(
-                        text = currentRole.label(strings),
-                        style = MaterialTheme.typography.labelMedium,
+                        text = strings.protectedAdminBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
                     )
-                    if (!isSelf) {
-                        Icon(
-                            Icons.Default.ArrowDropDown,
-                            contentDescription = strings.accessLevelLabel,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
                 }
             }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                UserRole.entries.forEach { roleOpt ->
-                    DropdownMenuItem(
-                        text = { Text(roleOpt.label(strings)) },
-                        onClick = {
-                            expanded = false
-                            onRoleSelected(roleOpt)
+
+            if (!user.blockReason.isNullOrBlank()) {
+                Text(
+                    text = "${strings.blockedReasonLabel}: ${user.blockReason}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            user.statusUpdatedAt?.toDate()?.let { updatedDate ->
+                Text(
+                    text = "${strings.statusUpdatedByPrefix}: ${dateFormatter.format(updatedDate)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                // Role selector (enabled only for approved non-self, non-protected users)
+                Box {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(50))
+                            .clickable(enabled = canChangeRole) { expanded = true }
+                            .testTag("user_role_dropdown_${user.uid}")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = currentRole.label(strings),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (canChangeRole) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (canChangeRole) {
+                                Icon(
+                                    Icons.Default.ArrowDropDown,
+                                    contentDescription = strings.accessLevelLabel,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
-                    )
+                    }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        UserRole.entries.forEach { roleOpt ->
+                            DropdownMenuItem(
+                                text = { Text(roleOpt.label(strings)) },
+                                onClick = {
+                                    expanded = false
+                                    onRoleSelected(roleOpt)
+                                }
+                            )
+                        }
+                    }
+                }
+
+                if (currentStatus == UserStatus.PENDING && !isSelf && !isProtected) {
+                    Button(
+                        onClick = onApprove,
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = StatusPlacedGreen,
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("admin_approve_user_${user.uid}")
+                    ) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.approveAction, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+
+                if (canBlock) {
+                    OutlinedButton(
+                        onClick = onRequestBlock,
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("admin_block_user_${user.uid}")
+                    ) {
+                        Icon(Icons.Default.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.blockAction, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+
+                if (currentStatus == UserStatus.BLOCKED && !isSelf && !isProtected) {
+                    Button(
+                        onClick = onUnblock,
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("admin_unblock_user_${user.uid}")
+                    ) {
+                        Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.unblockAction, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
         }

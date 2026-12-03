@@ -78,6 +78,7 @@ import com.example.model.UserRole
 import com.example.ui.components.AnimalTagBadge
 import com.example.ui.components.Base64PhotoBox
 import com.example.ui.components.InteractiveRescueMap
+import com.example.ui.components.PendingApprovalBanner
 import com.example.ui.components.ShelterNameDialog
 import com.example.ui.components.StatusDropdownPill
 import com.example.ui.components.accentColor
@@ -113,7 +114,8 @@ fun RescueMapScreen(
     onSearchChange: (String) -> Unit = {},
     onSearchScopeChange: (SearchScope) -> Unit = {},
     onSelectedTagChange: (String?) -> Unit = {},
-    onClearFilters: () -> Unit = {}
+    onClearFilters: () -> Unit = {},
+    isPendingUser: Boolean = false
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -195,23 +197,41 @@ fun RescueMapScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         InteractiveRescueMap(
-            animals = animals,
-            selectedAnimalId = liveSelectedPin?.id,
+            animals = if (isPendingUser) emptyList() else animals,
+            selectedAnimalId = if (isPendingUser) null else liveSelectedPin?.id,
             centerLat = mapCenterLat,
             centerLon = mapCenterLon,
             onAnimalPinClick = { animal ->
-                selectedPinId = animal.id
-                mapCenterLat = animal.latitude
-                mapCenterLon = animal.longitude
+                if (!isPendingUser) {
+                    selectedPinId = animal.id
+                    mapCenterLat = animal.latitude
+                    mapCenterLon = animal.longitude
+                }
             },
-            onMapTap = { _, _ ->
-                selectedPinId = null
+            onMapTap = { lat, lon ->
+                if (isPendingUser && userRole.canWrite()) {
+                    mapCenterLat = lat
+                    mapCenterLon = lon
+                    onAddAnimalAtLocation(lat, lon)
+                } else {
+                    selectedPinId = null
+                }
             },
             onRequestMyLocation = { requestGpsCenter() },
             modifier = Modifier.fillMaxSize()
         )
 
-        // Top floating unified search + filter overlay
+        // Top floating unified search + filter overlay (or Pending Approval banner)
+        if (isPendingUser) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                PendingApprovalBanner(subtitle = strings.pendingEmptyMapSubtitle)
+            }
+        } else {
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
@@ -413,9 +433,10 @@ fun RescueMapScreen(
                 }
             }
         }
+        }
 
         // FAB to drop a new animal pin (for Admins & Volunteers)
-        if (userRole.canWrite() && liveSelectedPin == null) {
+        if (userRole.canWrite() && (isPendingUser || liveSelectedPin == null)) {
             FloatingActionButton(
                 onClick = { onAddAnimalAtLocation(mapCenterLat, mapCenterLon) },
                 containerColor = MaterialTheme.colorScheme.secondary,

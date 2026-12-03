@@ -13,223 +13,284 @@ enum class AppLanguage(val code: String, val nativeLabel: String) {
     }
 }
 
+/**
+ * Interface-backed string table (rather than a data class constructor) so adding
+ * localized strings never hits the JVM 255-parameter constructor descriptor limit.
+ */
 @Immutable
-data class AppStrings(
-    val language: AppLanguage,
-    val appName: String,
-    val tagline: String,
-    val authHeadline: String,
-    val authSubtitle: String,
-    val signInWithGoogle: String,
-    val signingIn: String,
-    val signInCancelledHint: String,
-    val featureMapBadge: String,
-    val featureAiBadge: String,
-    val featureOfflineBadge: String,
-    val navMap: String,
-    val navAnimals: String,
-    val navAdmin: String,
-    val navAlerts: String,
-    val statusAll: String,
-    val statusPlaced: String,
-    val statusInShelter: String,
-    val statusInFoster: String,
-    val statusOnStreet: String,
-    val speciesAll: String,
-    val speciesDog: String,
-    val speciesCat: String,
-    val sexMale: String,
-    val sexFemale: String,
-    val sexUnknown: String,
-    val roleAdmin: String,
-    val roleVolunteer: String,
-    val roleViewer: String,
-    val syncOnline: String,
-    val syncPending: String,
-    val syncOffline: String,
-    val offlineBannerMessage: String,
-    val searchPlaceholder: String,
-    val urgentOnly: String,
-    val urgentBadge: String,
-    val addAnimal: String,
-    val editAnimal: String,
-    val deleteAnimal: String,
-    val deleteConfirmTitle: String,
-    val deleteConfirmBody: String,
-    val cancel: String,
-    val confirm: String,
-    val save: String,
-    val saving: String,
-    val shareUrgent: String,
-    val openInMaps: String,
-    val viewDetails: String,
-    val noAnimalsTitle: String,
-    val noAnimalsSubtitle: String,
-    val tapMapToPinHint: String,
-    val useMyLocation: String,
-    val locatingGps: String,
-    val locationPermissionDenied: String,
-    val fieldName: String,
-    val fieldSpecies: String,
-    val fieldStatus: String,
-    val fieldShelterName: String,
-    val shelterNamePlaceholder: String,
-    val shelterLabelPrefix: String,
-    val shelterDialogTitle: String,
-    val shelterDialogHint: String,
-    val fieldAge: String,
-    val fieldSex: String,
-    val fieldTagNumber: String,
-    val fieldLocationLabel: String,
-    val fieldCoordinates: String,
-    val fieldHealthNotes: String,
-    val fieldVaccinations: String,
-    val addVaccinationHint: String,
-    val addBtn: String,
-    val fieldUrgentAdoption: String,
-    val fieldUrgentReason: String,
-    val sectionBasicInfo: String,
-    val sectionLocation: String,
-    val sectionHealthAndMedical: String,
-    val sectionMedia: String,
-    val medicalCardTitle: String,
-    val medicalCardSubtitle: String,
-    val uploadMedicalCard: String,
-    val parseWithAi: String,
-    val parsingMedicalCard: String,
-    val aiParsedSuccess: String,
-    val aiParseErrorPrefix: String,
-    val photosTitle: String,
-    val photosRecommendedHint: String,
-    val addPhotos: String,
-    val videosTitle: String,
-    val addVideo: String,
-    val videoLinkLabel: String,
-    val watchVideo: String,
-    val openVideoLink: String,
-    val videoLocalMissing: String,
-    val exportReport: String,
-    val exportCsv: String,
-    val exportPdf: String,
-    val exportSuccess: String,
-    val exportError: String,
-    val adminDashboardTitle: String,
-    val analyticsOverview: String,
-    val totalAnimals: String,
-    val urgentNeeds: String,
-    val vaccinatedRate: String,
-    val activeTeam: String,
-    val statusDistribution: String,
-    val speciesBreakdown: String,
-    val teamManagement: String,
-    val activityLogTitle: String,
-    val noActivityYet: String,
-    val viewerReadOnlyNotice: String,
-    val placedLockNotice: String,
-    val alertsCenterTitle: String,
-    val markAllRead: String,
-    val noAlertsYet: String,
-    val profileAndSettings: String,
-    val languageSetting: String,
-    val notificationsSetting: String,
-    val notificationsEnabled: String,
-    val enableNotifications: String,
-    val signOut: String,
-    val syncStatusCardTitle: String,
-    val createdByLabel: String,
-    val updatedByLabel: String,
-    val tagPrefix: String,
-    val photosCountSuffix: String,
-    val videosCountSuffix: String,
-    val nameRequiredError: String,
-    val savedOfflineMessage: String,
-    val savedSyncedMessage: String,
-    val retry: String,
-    val loadingData: String,
-    val shareTemplateHeader: String,
-    val shareTemplateLocation: String,
-    val shareTemplateHealth: String,
-    val shareTemplateTag: String,
-    val shareTemplateStatus: String,
-    val shareTemplateFooter: String,
-    val accessLevelLabel: String,
-    val adminOnlyHint: String,
-    val yourActivityTitle: String,
-    val locationUnavailable: String,
-    val invalidVideoUrlError: String,
-    val noAppToOpenError: String,
-    val shareTemplateNote: String,
-    val shareTemplateMap: String,
-    val notifNewAnimalPrefix: String,
-    val notifUrgentPrefix: String,
-    val actionAnimalCreated: String,
-    val actionAnimalUpdated: String,
-    val actionStatusChanged: String,
-    val actionAnimalDeleted: String,
-    val actionMedicalParsed: String,
-    val actionMediaAdded: String,
-    val actionRoleUpdated: String,
-    val actionReportExported: String,
-    val photoLimitReached: String,
-    val viewFullSize: String,
-    val openOriginalPdf: String,
-    val shareImage: String,
-    val resetZoom: String,
-    val viewerZoomHint: String,
-    val pagesCountSuffix: String,
-    val pageLabel: String,
-    val voiceModeTitle: String,
-    val voiceModeSubtitle: String,
-    val voiceModeButton: String,
-    val voiceListening: String,
-    val voiceTapToSpeak: String,
-    val voiceTapToStop: String,
-    val voiceTranscriptLabel: String,
-    val voiceTranscriptPlaceholder: String,
-    val voiceFillFormButton: String,
-    val voiceParsing: String,
-    val voiceParsedSuccess: String,
-    val voiceParseErrorPrefix: String,
-    val voicePermissionDenied: String,
-    val voiceNotAvailable: String,
-    val voiceNoSpeechDetected: String,
-    val voiceClearTranscript: String,
-    val voiceLanguageLabel: String,
-    val voiceEmptyTranscriptError: String,
-    val voiceNetworkError: String,
-    val voiceAudioError: String,
-    val voiceServiceBusy: String,
-    val deepLinkAnimalNotFound: String,
-    val mapSearchPlaceholder: String,
-    val searchScopeAll: String,
-    val searchScopeTag: String,
-    val searchScopeName: String,
-    val searchScopeLocation: String,
-    val fieldCustomTags: String,
-    val customTagPlaceholder: String,
-    val tagSuggestionsLabel: String,
-    val tagDuplicateError: String,
-    val tagLimitError: String,
-    val presetTags: List<String>,
-    val noSearchResultsTitle: String,
-    val noSearchResultsSubtitle: String,
-    val clearFilters: String,
-    val mapNoMatchesLabel: String,
-    val recordHistoryTitle: String,
-    val historyCreated: String,
-    val historyLatestUpdate: String,
-    val historyPreviousUpdate: String,
-    val historyShowAllPrefix: String,
-    val historyUpdatesSuffix: String,
-    val historyShowLess: String,
-    val cardDateUpdatedPrefix: String,
-    val cardDateAddedPrefix: String,
-    val historyDatePending: String,
-    val aiServiceBusyTitle: String,
-    val aiServiceBusyMessage: String,
-    val aiTimeoutMessage: String,
+interface AppStrings {
+    val language: AppLanguage
+    val appName: String
+    val tagline: String
+    val authHeadline: String
+    val authSubtitle: String
+    val signInWithGoogle: String
+    val signingIn: String
+    val signInCancelledHint: String
+    val featureMapBadge: String
+    val featureAiBadge: String
+    val featureOfflineBadge: String
+    val navMap: String
+    val navAnimals: String
+    val navAdmin: String
+    val navAlerts: String
+    val statusAll: String
+    val statusPlaced: String
+    val statusInShelter: String
+    val statusInFoster: String
+    val statusOnStreet: String
+    val speciesAll: String
+    val speciesDog: String
+    val speciesCat: String
+    val sexMale: String
+    val sexFemale: String
+    val sexUnknown: String
+    val roleAdmin: String
+    val roleVolunteer: String
+    val roleViewer: String
+    val syncOnline: String
+    val syncPending: String
+    val syncOffline: String
+    val offlineBannerMessage: String
+    val searchPlaceholder: String
+    val urgentOnly: String
+    val urgentBadge: String
+    val addAnimal: String
+    val editAnimal: String
+    val deleteAnimal: String
+    val deleteConfirmTitle: String
+    val deleteConfirmBody: String
+    val cancel: String
+    val confirm: String
+    val save: String
+    val saving: String
+    val shareUrgent: String
+    val openInMaps: String
+    val viewDetails: String
+    val noAnimalsTitle: String
+    val noAnimalsSubtitle: String
+    val tapMapToPinHint: String
+    val useMyLocation: String
+    val locatingGps: String
+    val locationPermissionDenied: String
+    val fieldName: String
+    val fieldSpecies: String
+    val fieldStatus: String
+    val fieldShelterName: String
+    val shelterNamePlaceholder: String
+    val shelterLabelPrefix: String
+    val shelterDialogTitle: String
+    val shelterDialogHint: String
+    val fieldAge: String
+    val fieldSex: String
+    val fieldTagNumber: String
+    val fieldLocationLabel: String
+    val fieldCoordinates: String
+    val fieldHealthNotes: String
+    val fieldVaccinations: String
+    val addVaccinationHint: String
+    val addBtn: String
+    val fieldUrgentAdoption: String
+    val fieldUrgentReason: String
+    val sectionBasicInfo: String
+    val sectionLocation: String
+    val sectionHealthAndMedical: String
+    val sectionMedia: String
+    val medicalCardTitle: String
+    val medicalCardSubtitle: String
+    val uploadMedicalCard: String
+    val parseWithAi: String
+    val parsingMedicalCard: String
+    val aiParsedSuccess: String
+    val aiParseErrorPrefix: String
+    val photosTitle: String
+    val photosRecommendedHint: String
+    val addPhotos: String
+    val videosTitle: String
+    val addVideo: String
+    val videoLinkLabel: String
+    val watchVideo: String
+    val openVideoLink: String
+    val videoLocalMissing: String
+    val exportReport: String
+    val exportCsv: String
+    val exportPdf: String
+    val exportSuccess: String
+    val exportError: String
+    val adminDashboardTitle: String
+    val analyticsOverview: String
+    val totalAnimals: String
+    val urgentNeeds: String
+    val vaccinatedRate: String
+    val activeTeam: String
+    val statusDistribution: String
+    val speciesBreakdown: String
+    val teamManagement: String
+    val activityLogTitle: String
+    val noActivityYet: String
+    val viewerReadOnlyNotice: String
+    val placedLockNotice: String
+    val alertsCenterTitle: String
+    val markAllRead: String
+    val noAlertsYet: String
+    val profileAndSettings: String
+    val languageSetting: String
+    val notificationsSetting: String
+    val notificationsEnabled: String
+    val enableNotifications: String
+    val signOut: String
+    val syncStatusCardTitle: String
+    val createdByLabel: String
+    val updatedByLabel: String
+    val tagPrefix: String
+    val photosCountSuffix: String
+    val videosCountSuffix: String
+    val nameRequiredError: String
+    val savedOfflineMessage: String
+    val savedSyncedMessage: String
+    val retry: String
+    val loadingData: String
+    val shareTemplateHeader: String
+    val shareTemplateLocation: String
+    val shareTemplateHealth: String
+    val shareTemplateTag: String
+    val shareTemplateStatus: String
+    val shareTemplateFooter: String
+    val accessLevelLabel: String
+    val adminOnlyHint: String
+    val yourActivityTitle: String
+    val locationUnavailable: String
+    val invalidVideoUrlError: String
+    val noAppToOpenError: String
+    val shareTemplateNote: String
+    val shareTemplateMap: String
+    val notifNewAnimalPrefix: String
+    val notifUrgentPrefix: String
+    val actionAnimalCreated: String
+    val actionAnimalUpdated: String
+    val actionStatusChanged: String
+    val actionAnimalDeleted: String
+    val actionMedicalParsed: String
+    val actionMediaAdded: String
+    val actionRoleUpdated: String
+    val actionReportExported: String
+    val photoLimitReached: String
+    val viewFullSize: String
+    val openOriginalPdf: String
+    val shareImage: String
+    val resetZoom: String
+    val viewerZoomHint: String
+    val pagesCountSuffix: String
+    val pageLabel: String
+    val voiceModeTitle: String
+    val voiceModeSubtitle: String
+    val voiceModeButton: String
+    val voiceListening: String
+    val voiceTapToSpeak: String
+    val voiceTapToStop: String
+    val voiceTranscriptLabel: String
+    val voiceTranscriptPlaceholder: String
+    val voiceFillFormButton: String
+    val voiceParsing: String
+    val voiceParsedSuccess: String
+    val voiceParseErrorPrefix: String
+    val voicePermissionDenied: String
+    val voiceNotAvailable: String
+    val voiceNoSpeechDetected: String
+    val voiceClearTranscript: String
+    val voiceLanguageLabel: String
+    val voiceEmptyTranscriptError: String
+    val voiceNetworkError: String
+    val voiceAudioError: String
+    val voiceServiceBusy: String
+    val deepLinkAnimalNotFound: String
+    val mapSearchPlaceholder: String
+    val searchScopeAll: String
+    val searchScopeTag: String
+    val searchScopeName: String
+    val searchScopeLocation: String
+    val fieldCustomTags: String
+    val customTagPlaceholder: String
+    val tagSuggestionsLabel: String
+    val tagDuplicateError: String
+    val tagLimitError: String
+    val presetTags: List<String>
+    val noSearchResultsTitle: String
+    val noSearchResultsSubtitle: String
+    val clearFilters: String
+    val mapNoMatchesLabel: String
+    val recordHistoryTitle: String
+    val historyCreated: String
+    val historyLatestUpdate: String
+    val historyPreviousUpdate: String
+    val historyShowAllPrefix: String
+    val historyUpdatesSuffix: String
+    val historyShowLess: String
+    val cardDateUpdatedPrefix: String
+    val cardDateAddedPrefix: String
+    val historyDatePending: String
+    val aiServiceBusyTitle: String
+    val aiServiceBusyMessage: String
+    val aiTimeoutMessage: String
     val aiNetworkErrorMessage: String
-) {
+    // RBAC, Moderation, Blind Drop & Email/Password Auth
+    val accountStatusPending: String
+    val accountStatusApproved: String
+    val accountStatusBlocked: String
+    val accountStatusLabel: String
+    val pendingApprovalTitle: String
+    val pendingApprovalSubtitle: String
+    val pendingEmptyListTitle: String
+    val pendingEmptyListSubtitle: String
+    val pendingEmptyMapSubtitle: String
+    val pendingSubmitPetCta: String
+    val pendingDropSavedMessage: String
+    val blockedAccountTitle: String
+    val blockedAccountSubtitle: String
+    val blockedReasonLabel: String
+    val blockedContactAdminHint: String
+    val unverifiedSubmissionBadge: String
+    val unverifiedOnlyFilter: String
+    val topBarLogoutLabel: String
+    val userDirectoryTitle: String
+    val searchUsersPlaceholder: String
+    val filterAllUsers: String
+    val filterPendingUsers: String
+    val filterApprovedUsers: String
+    val filterBlockedUsers: String
+    val approveAction: String
+    val blockAction: String
+    val unblockAction: String
+    val protectedAdminBadge: String
+    val currentYouBadge: String
+    val blockUserDialogTitle: String
+    val blockUserDialogBody: String
+    val blockReasonPlaceholder: String
+    val statusUpdatedByPrefix: String
+    val noUsersMatchFilter: String
+    val selfLockoutBlockedMessage: String
+    val protectedAdminLockedMessage: String
+    val approveBeforePromoteMessage: String
+    val blockVolunteersOnlyMessage: String
+    val actionUserApproved: String
+    val actionUserBlocked: String
+    val actionUserUnblocked: String
+    val authDividerOrEmail: String
+    val authTabSignIn: String
+    val authTabSignUp: String
+    val authFieldFullName: String
+    val authFieldEmail: String
+    val authFieldPassword: String
+    val authFieldConfirmPassword: String
+    val authSignInEmailButton: String
+    val authSignUpEmailButton: String
+    val authForgotPassword: String
+    val authResetPasswordSent: String
+    val authPasswordMismatchError: String
+    val authEmailPendingHint: String
+    val authShowPassword: String
+    val authHidePassword: String
+
     fun actionLabel(rawAction: String): String = when (rawAction.uppercase()) {
         "ANIMAL_CREATED" -> actionAnimalCreated
         "ANIMAL_UPDATED" -> actionAnimalUpdated
@@ -239,447 +300,564 @@ data class AppStrings(
         "MEDIA_ADDED" -> actionMediaAdded
         "ROLE_UPDATED" -> actionRoleUpdated
         "REPORT_EXPORTED" -> actionReportExported
+        "USER_APPROVED" -> actionUserApproved
+        "USER_BLOCKED" -> actionUserBlocked
+        "USER_UNBLOCKED" -> actionUserUnblocked
         else -> rawAction.replace('_', ' ')
     }
 }
 
-val EnStrings = AppStrings(
-    language = AppLanguage.EN,
-    appName = "PawGuard",
-    tagline = "Homeless Dog & Cat Rescue Tracker",
-    authHeadline = "Every stray deserves a safe home",
-    authSubtitle = "Map sightings, scan veterinary medical cards with AI, sync offline in the field, and coordinate urgent adoptions with your team.",
-    signInWithGoogle = "Sign in with Google",
-    signingIn = "Signing in...",
-    signInCancelledHint = "Sign-in was cancelled or blocked by Google Play services. Please select an account to try again. If you installed a release APK, ensure its signing SHA-1 is registered in Firebase.",
-    featureMapBadge = "Live Rescue Map",
-    featureAiBadge = "AI Medical PDF/Image Parser",
-    featureOfflineBadge = "Offline Field Sync",
-    navMap = "Map",
-    navAnimals = "Animals",
-    navAdmin = "Admin",
-    navAlerts = "Alerts",
-    statusAll = "All",
-    statusPlaced = "Placed",
-    statusInShelter = "In a shelter",
-    statusInFoster = "In foster care",
-    statusOnStreet = "On the street",
-    speciesAll = "All",
-    speciesDog = "Dog",
-    speciesCat = "Cat",
-    sexMale = "Male",
-    sexFemale = "Female",
-    sexUnknown = "Unknown",
-    roleAdmin = "Admin",
-    roleVolunteer = "Volunteer",
-    roleViewer = "Viewer",
-    syncOnline = "Synced",
-    syncPending = "Syncing...",
-    syncOffline = "Offline",
-    offlineBannerMessage = "Offline mode: edits are saved locally and will sync automatically when reconnected.",
-    searchPlaceholder = "Search by name, #tag, street...",
-    urgentOnly = "Urgent",
-    urgentBadge = "URGENT ADOPTION",
-    addAnimal = "Add Animal",
-    editAnimal = "Edit Animal",
-    deleteAnimal = "Delete Record",
-    deleteConfirmTitle = "Delete animal record?",
-    deleteConfirmBody = "This will permanently remove the animal profile and its synced media.",
-    cancel = "Cancel",
-    confirm = "Confirm",
-    save = "Save Record",
-    saving = "Saving...",
-    shareUrgent = "Share Urgent Need",
-    openInMaps = "Open in Maps",
-    viewDetails = "Full Profile",
-    noAnimalsTitle = "No animals tracked yet",
-    noAnimalsSubtitle = "Tap the + button to pin a homeless dog or cat on the rescue map or scan a veterinary medical card.",
-    tapMapToPinHint = "Tap map to set location pin",
-    useMyLocation = "Use My GPS",
-    locatingGps = "Locating...",
-    locationPermissionDenied = "Location permission denied. Tap the map to place a pin manually.",
-    fieldName = "Animal Name *",
-    fieldSpecies = "Species",
-    fieldStatus = "Status",
-    fieldShelterName = "Shelter name (optional)",
-    shelterNamePlaceholder = "e.g. Sirius Shelter, Kyiv",
-    shelterLabelPrefix = "Shelter",
-    shelterDialogTitle = "Which shelter?",
-    shelterDialogHint = "Optional — enter the shelter name or leave blank to save.",
-    fieldAge = "Estimated Age (e.g. 2 years)",
-    fieldSex = "Sex",
-    fieldTagNumber = "Tag / Microchip Number",
-    fieldLocationLabel = "Location / Street / District",
-    fieldCoordinates = "Coordinates",
-    fieldHealthNotes = "Health Condition & Clinical Notes",
-    fieldVaccinations = "Vaccinations",
-    addVaccinationHint = "Add vaccine (e.g. Rabies 2026-03)",
-    addBtn = "Add",
-    fieldUrgentAdoption = "Urgent Adoption Needed",
-    fieldUrgentReason = "Urgent adoption reason / foster note",
-    sectionBasicInfo = "Identity & Placement Status",
-    sectionLocation = "Sighting Location on Map",
-    sectionHealthAndMedical = "Health, Vaccinations & Medical Card",
-    sectionMedia = "Photos (up to 3) & Video",
-    medicalCardTitle = "Veterinary Medical Card (PDF / Image)",
-    medicalCardSubtitle = "Upload a PDF or photo of a vet card and parse name, age, sex, health & vaccinations with AI.",
-    uploadMedicalCard = "Pick PDF / Image",
-    parseWithAi = "Parse Card with AI",
-    parsingMedicalCard = "Analyzing medical card...",
-    aiParsedSuccess = "Medical card parsed! Review the auto-filled fields below.",
-    aiParseErrorPrefix = "AI parse failed: ",
-    photosTitle = "Photos",
-    photosRecommendedHint = "Up to 3 pet photos allowed (tap any photo to zoom)",
-    addPhotos = "Add Photos",
-    videosTitle = "Video Clip",
-    addVideo = "Pick Video",
-    videoLinkLabel = "Optional cloud video link (Drive / YouTube)",
-    watchVideo = "Play Video",
-    openVideoLink = "Open Video Link",
-    videoLocalMissing = "Video file is stored on the uploader's device. Open link if provided.",
-    exportReport = "Export Report",
-    exportCsv = "Export CSV (Excel / Sheets)",
-    exportPdf = "Export PDF Report",
-    exportSuccess = "Report ready to share",
-    exportError = "Failed to export report: ",
-    adminDashboardTitle = "Admin & Analytics",
-    analyticsOverview = "Rescue Analytics",
-    totalAnimals = "Total Tracked",
-    urgentNeeds = "Urgent Needs",
-    vaccinatedRate = "Vaccinated",
-    activeTeam = "Team Members",
-    statusDistribution = "Status Distribution",
-    speciesBreakdown = "Dogs vs Cats",
-    teamManagement = "User Access Levels",
-    activityLogTitle = "User Activity Audit Log",
-    noActivityYet = "No activity recorded yet.",
-    viewerReadOnlyNotice = "Viewer access: you have read-only permissions. Contact an admin to request Volunteer access.",
-    placedLockNotice = "Placed records are finalized. Only an Admin can edit finalized Placed entries.",
-    alertsCenterTitle = "Alerts & Profile",
-    markAllRead = "Mark all read",
-    noAlertsYet = "New animal entries and urgent adoption alerts will appear here in real time.",
-    profileAndSettings = "Account & Settings",
-    languageSetting = "App Language",
-    notificationsSetting = "New Entry Notifications",
-    notificationsEnabled = "Notifications active",
-    enableNotifications = "Enable Alerts",
-    signOut = "Sign Out",
-    syncStatusCardTitle = "Cloud & Offline Sync",
-    createdByLabel = "Added by",
-    updatedByLabel = "Updated by",
-    tagPrefix = "Tag #",
-    photosCountSuffix = "photos",
-    videosCountSuffix = "video",
-    nameRequiredError = "Please enter the animal's name.",
-    savedOfflineMessage = "Saved offline — will sync automatically when reconnected.",
-    savedSyncedMessage = "Saved and synced to cloud.",
-    retry = "Retry",
-    loadingData = "Loading rescue registry...",
-    shareTemplateHeader = "URGENT ADOPTION NEEDED",
-    shareTemplateLocation = "Location",
-    shareTemplateHealth = "Health",
-    shareTemplateTag = "Tag #",
-    shareTemplateStatus = "Status",
-    shareTemplateFooter = "Shared via PawGuard Rescue Tracker",
-    accessLevelLabel = "Access Level",
-    adminOnlyHint = "Team role management & full audit logs require Admin access.",
-    yourActivityTitle = "Your Recent Activity",
-    locationUnavailable = "Could not determine GPS location right now. Tap the map to place a pin manually.",
-    invalidVideoUrlError = "Video link must start with http:// or https://",
-    noAppToOpenError = "No app installed to open this link or file.",
-    shareTemplateNote = "Note",
-    shareTemplateMap = "Map",
-    notifNewAnimalPrefix = "New rescue entry",
-    notifUrgentPrefix = "Urgent adoption",
-    actionAnimalCreated = "Animal added",
-    actionAnimalUpdated = "Profile updated",
-    actionStatusChanged = "Status changed",
-    actionAnimalDeleted = "Record deleted",
-    actionMedicalParsed = "Medical card parsed",
-    actionMediaAdded = "Media attached",
-    actionRoleUpdated = "Role updated",
-    actionReportExported = "Report exported",
-    photoLimitReached = "Maximum 3 pet photos allowed. Remove a photo to add another.",
-    viewFullSize = "Open Full Size",
-    openOriginalPdf = "Open Original PDF",
-    shareImage = "Share",
-    resetZoom = "Reset zoom",
-    viewerZoomHint = "Pinch or double-tap to zoom • Swipe to switch",
-    pagesCountSuffix = "pages",
-    pageLabel = "Page",
-    voiceModeTitle = "Voice Intake Mode (EN / UK)",
-    voiceModeSubtitle = "Speak details like \"5 years dog, male, bleeding laceration and limping\" — AI fills the form for you to review.",
-    voiceModeButton = "Start Voice Mode",
-    voiceListening = "Listening... tap Stop when finished",
-    voiceTapToSpeak = "Tap microphone to dictate",
-    voiceTapToStop = "Tap to stop listening",
-    voiceTranscriptLabel = "Spoken description (editable)",
-    voiceTranscriptPlaceholder = "e.g. 5 year old dog, male, bleeding laceration on front paw and limping...",
-    voiceFillFormButton = "Fill Form with AI",
-    voiceParsing = "Extracting details...",
-    voiceParsedSuccess = "Voice details extracted! Review the auto-filled fields below and tap Save.",
-    voiceParseErrorPrefix = "Voice AI parse failed: ",
-    voicePermissionDenied = "Microphone permission denied. You can still type or paste a description below.",
-    voiceNotAvailable = "Speech recognition is unavailable on this device. Type your description below and tap Fill Form with AI.",
-    voiceNoSpeechDetected = "No speech detected. Try speaking closer to the mic or type below.",
-    voiceClearTranscript = "Clear",
-    voiceLanguageLabel = "Dictation language",
-    voiceEmptyTranscriptError = "Please dictate or enter a description first.",
-    voiceNetworkError = "Speech service had a connection issue. Check your internet or type below.",
-    voiceAudioError = "Could not capture microphone audio. Close other audio apps or type below.",
-    voiceServiceBusy = "Voice dictation paused. Tap the microphone to continue speaking.",
-    deepLinkAnimalNotFound = "Animal record not found or was deleted.",
-    mapSearchPlaceholder = "Search map: name, #tag, street...",
-    searchScopeAll = "All",
-    searchScopeTag = "Tag",
-    searchScopeName = "Name",
-    searchScopeLocation = "Location",
-    fieldCustomTags = "Custom Tags",
-    customTagPlaceholder = "Add tag (e.g. injured, friendly)",
-    tagSuggestionsLabel = "Quick tags:",
-    tagDuplicateError = "This tag is already added.",
-    tagLimitError = "Maximum 15 tags per pet.",
-    presetTags = listOf("sterilized", "vaccinated", "injured", "friendly", "needs-foster", "puppy/kitten"),
-    noSearchResultsTitle = "No matching pets found",
-    noSearchResultsSubtitle = "Try another name, #tag, street, or clear active filters.",
-    clearFilters = "Clear filters",
-    mapNoMatchesLabel = "No pets match active filters",
-    recordHistoryTitle = "Record History",
-    historyCreated = "Created",
-    historyLatestUpdate = "Last updated",
-    historyPreviousUpdate = "Previous update",
-    historyShowAllPrefix = "Show all",
-    historyUpdatesSuffix = "previous updates",
-    historyShowLess = "Show less",
-    cardDateUpdatedPrefix = "Updated",
-    cardDateAddedPrefix = "Added",
-    historyDatePending = "Syncing date...",
-    aiServiceBusyTitle = "AI service is temporarily busy",
-    aiServiceBusyMessage = "High demand right now — please wait a few seconds and tap Retry, or fill the fields manually.",
-    aiTimeoutMessage = "AI took too long to respond. Please check your connection and try again.",
-    aiNetworkErrorMessage = "Could not reach the AI service. Check your internet connection and try again."
-)
+@Immutable
+object EnStrings : AppStrings {
+    override val language = AppLanguage.EN
+    override val appName = "PawGuard"
+    override val tagline = "Homeless Dog & Cat Rescue Tracker"
+    override val authHeadline = "Every stray deserves a safe home"
+    override val authSubtitle = "Map sightings, scan veterinary medical cards with AI, sync offline in the field, and coordinate urgent adoptions with your team."
+    override val signInWithGoogle = "Sign in with Google"
+    override val signingIn = "Signing in..."
+    override val signInCancelledHint = "Sign-in was cancelled or blocked by Google Play services. Please select an account to try again. If you installed a release APK, ensure its signing SHA-1 is registered in Firebase."
+    override val featureMapBadge = "Live Rescue Map"
+    override val featureAiBadge = "AI Medical PDF/Image Parser"
+    override val featureOfflineBadge = "Offline Field Sync"
+    override val navMap = "Map"
+    override val navAnimals = "Animals"
+    override val navAdmin = "Admin"
+    override val navAlerts = "Alerts"
+    override val statusAll = "All"
+    override val statusPlaced = "Placed"
+    override val statusInShelter = "In a shelter"
+    override val statusInFoster = "In foster care"
+    override val statusOnStreet = "On the street"
+    override val speciesAll = "All"
+    override val speciesDog = "Dog"
+    override val speciesCat = "Cat"
+    override val sexMale = "Male"
+    override val sexFemale = "Female"
+    override val sexUnknown = "Unknown"
+    override val roleAdmin = "Admin"
+    override val roleVolunteer = "Volunteer"
+    override val roleViewer = "Viewer"
+    override val syncOnline = "Synced"
+    override val syncPending = "Syncing..."
+    override val syncOffline = "Offline"
+    override val offlineBannerMessage = "Offline mode: edits are saved locally and will sync automatically when reconnected."
+    override val searchPlaceholder = "Search by name, #tag, street..."
+    override val urgentOnly = "Urgent"
+    override val urgentBadge = "URGENT ADOPTION"
+    override val addAnimal = "Add Animal"
+    override val editAnimal = "Edit Animal"
+    override val deleteAnimal = "Delete Record"
+    override val deleteConfirmTitle = "Delete animal record?"
+    override val deleteConfirmBody = "This will permanently remove the animal profile and its synced media."
+    override val cancel = "Cancel"
+    override val confirm = "Confirm"
+    override val save = "Save Record"
+    override val saving = "Saving..."
+    override val shareUrgent = "Share Urgent Need"
+    override val openInMaps = "Open in Maps"
+    override val viewDetails = "Full Profile"
+    override val noAnimalsTitle = "No animals tracked yet"
+    override val noAnimalsSubtitle = "Tap the + button to pin a homeless dog or cat on the rescue map or scan a veterinary medical card."
+    override val tapMapToPinHint = "Tap map to set location pin"
+    override val useMyLocation = "Use My GPS"
+    override val locatingGps = "Locating..."
+    override val locationPermissionDenied = "Location permission denied. Tap the map to place a pin manually."
+    override val fieldName = "Animal Name *"
+    override val fieldSpecies = "Species"
+    override val fieldStatus = "Status"
+    override val fieldShelterName = "Shelter name (optional)"
+    override val shelterNamePlaceholder = "e.g. Sirius Shelter, Kyiv"
+    override val shelterLabelPrefix = "Shelter"
+    override val shelterDialogTitle = "Which shelter?"
+    override val shelterDialogHint = "Optional — enter the shelter name or leave blank to save."
+    override val fieldAge = "Estimated Age (e.g. 2 years)"
+    override val fieldSex = "Sex"
+    override val fieldTagNumber = "Tag / Microchip Number"
+    override val fieldLocationLabel = "Location / Street / District"
+    override val fieldCoordinates = "Coordinates"
+    override val fieldHealthNotes = "Health Condition & Clinical Notes"
+    override val fieldVaccinations = "Vaccinations"
+    override val addVaccinationHint = "Add vaccine (e.g. Rabies 2026-03)"
+    override val addBtn = "Add"
+    override val fieldUrgentAdoption = "Urgent Adoption Needed"
+    override val fieldUrgentReason = "Urgent adoption reason / foster note"
+    override val sectionBasicInfo = "Identity & Placement Status"
+    override val sectionLocation = "Sighting Location on Map"
+    override val sectionHealthAndMedical = "Health, Vaccinations & Medical Card"
+    override val sectionMedia = "Photos (up to 3) & Video"
+    override val medicalCardTitle = "Veterinary Medical Card (PDF / Image)"
+    override val medicalCardSubtitle = "Upload a PDF or photo of a vet card and parse name, age, sex, health & vaccinations with AI."
+    override val uploadMedicalCard = "Pick PDF / Image"
+    override val parseWithAi = "Parse Card with AI"
+    override val parsingMedicalCard = "Analyzing medical card..."
+    override val aiParsedSuccess = "Medical card parsed! Review the auto-filled fields below."
+    override val aiParseErrorPrefix = "AI parse failed: "
+    override val photosTitle = "Photos"
+    override val photosRecommendedHint = "Up to 3 pet photos allowed (tap any photo to zoom)"
+    override val addPhotos = "Add Photos"
+    override val videosTitle = "Video Clip"
+    override val addVideo = "Pick Video"
+    override val videoLinkLabel = "Optional cloud video link (Drive / YouTube)"
+    override val watchVideo = "Play Video"
+    override val openVideoLink = "Open Video Link"
+    override val videoLocalMissing = "Video file is stored on the uploader's device. Open link if provided."
+    override val exportReport = "Export Report"
+    override val exportCsv = "Export CSV (Excel / Sheets)"
+    override val exportPdf = "Export PDF Report"
+    override val exportSuccess = "Report ready to share"
+    override val exportError = "Failed to export report: "
+    override val adminDashboardTitle = "Admin & Analytics"
+    override val analyticsOverview = "Rescue Analytics"
+    override val totalAnimals = "Total Tracked"
+    override val urgentNeeds = "Urgent Needs"
+    override val vaccinatedRate = "Vaccinated"
+    override val activeTeam = "Team Members"
+    override val statusDistribution = "Status Distribution"
+    override val speciesBreakdown = "Dogs vs Cats"
+    override val teamManagement = "User Access Levels"
+    override val activityLogTitle = "User Activity Audit Log"
+    override val noActivityYet = "No activity recorded yet."
+    override val viewerReadOnlyNotice = "Viewer access: you have read-only permissions. Contact an admin to request Volunteer access."
+    override val placedLockNotice = "Placed records are finalized. Only an Admin can edit finalized Placed entries."
+    override val alertsCenterTitle = "Alerts & Profile"
+    override val markAllRead = "Mark all read"
+    override val noAlertsYet = "New animal entries and urgent adoption alerts will appear here in real time."
+    override val profileAndSettings = "Account & Settings"
+    override val languageSetting = "App Language"
+    override val notificationsSetting = "New Entry Notifications"
+    override val notificationsEnabled = "Notifications active"
+    override val enableNotifications = "Enable Alerts"
+    override val signOut = "Sign Out"
+    override val syncStatusCardTitle = "Cloud & Offline Sync"
+    override val createdByLabel = "Added by"
+    override val updatedByLabel = "Updated by"
+    override val tagPrefix = "Tag #"
+    override val photosCountSuffix = "photos"
+    override val videosCountSuffix = "video"
+    override val nameRequiredError = "Please enter the animal's name."
+    override val savedOfflineMessage = "Saved offline — will sync automatically when reconnected."
+    override val savedSyncedMessage = "Saved and synced to cloud."
+    override val retry = "Retry"
+    override val loadingData = "Loading rescue registry..."
+    override val shareTemplateHeader = "URGENT ADOPTION NEEDED"
+    override val shareTemplateLocation = "Location"
+    override val shareTemplateHealth = "Health"
+    override val shareTemplateTag = "Tag #"
+    override val shareTemplateStatus = "Status"
+    override val shareTemplateFooter = "Shared via PawGuard Rescue Tracker"
+    override val accessLevelLabel = "Access Level"
+    override val adminOnlyHint = "Team role management & full audit logs require Admin access."
+    override val yourActivityTitle = "Your Recent Activity"
+    override val locationUnavailable = "Could not determine GPS location right now. Tap the map to place a pin manually."
+    override val invalidVideoUrlError = "Video link must start with http:// or https://"
+    override val noAppToOpenError = "No app installed to open this link or file."
+    override val shareTemplateNote = "Note"
+    override val shareTemplateMap = "Map"
+    override val notifNewAnimalPrefix = "New rescue entry"
+    override val notifUrgentPrefix = "Urgent adoption"
+    override val actionAnimalCreated = "Animal added"
+    override val actionAnimalUpdated = "Profile updated"
+    override val actionStatusChanged = "Status changed"
+    override val actionAnimalDeleted = "Record deleted"
+    override val actionMedicalParsed = "Medical card parsed"
+    override val actionMediaAdded = "Media attached"
+    override val actionRoleUpdated = "Role updated"
+    override val actionReportExported = "Report exported"
+    override val photoLimitReached = "Maximum 3 pet photos allowed. Remove a photo to add another."
+    override val viewFullSize = "Open Full Size"
+    override val openOriginalPdf = "Open Original PDF"
+    override val shareImage = "Share"
+    override val resetZoom = "Reset zoom"
+    override val viewerZoomHint = "Pinch or double-tap to zoom • Swipe to switch"
+    override val pagesCountSuffix = "pages"
+    override val pageLabel = "Page"
+    override val voiceModeTitle = "Voice Intake Mode (EN / UK)"
+    override val voiceModeSubtitle = "Speak details like \"5 years dog, male, bleeding laceration and limping\" — AI fills the form for you to review."
+    override val voiceModeButton = "Start Voice Mode"
+    override val voiceListening = "Listening... tap Stop when finished"
+    override val voiceTapToSpeak = "Tap microphone to dictate"
+    override val voiceTapToStop = "Tap to stop listening"
+    override val voiceTranscriptLabel = "Spoken description (editable)"
+    override val voiceTranscriptPlaceholder = "e.g. 5 year old dog, male, bleeding laceration on front paw and limping..."
+    override val voiceFillFormButton = "Fill Form with AI"
+    override val voiceParsing = "Extracting details..."
+    override val voiceParsedSuccess = "Voice details extracted! Review the auto-filled fields below and tap Save."
+    override val voiceParseErrorPrefix = "Voice AI parse failed: "
+    override val voicePermissionDenied = "Microphone permission denied. You can still type or paste a description below."
+    override val voiceNotAvailable = "Speech recognition is unavailable on this device. Type your description below and tap Fill Form with AI."
+    override val voiceNoSpeechDetected = "No speech detected. Try speaking closer to the mic or type below."
+    override val voiceClearTranscript = "Clear"
+    override val voiceLanguageLabel = "Dictation language"
+    override val voiceEmptyTranscriptError = "Please dictate or enter a description first."
+    override val voiceNetworkError = "Speech service had a connection issue. Check your internet or type below."
+    override val voiceAudioError = "Could not capture microphone audio. Close other audio apps or type below."
+    override val voiceServiceBusy = "Voice dictation paused. Tap the microphone to continue speaking."
+    override val deepLinkAnimalNotFound = "Animal record not found or was deleted."
+    override val mapSearchPlaceholder = "Search map: name, #tag, street..."
+    override val searchScopeAll = "All"
+    override val searchScopeTag = "Tag"
+    override val searchScopeName = "Name"
+    override val searchScopeLocation = "Location"
+    override val fieldCustomTags = "Custom Tags"
+    override val customTagPlaceholder = "Add tag (e.g. injured, friendly)"
+    override val tagSuggestionsLabel = "Quick tags:"
+    override val tagDuplicateError = "This tag is already added."
+    override val tagLimitError = "Maximum 15 tags per pet."
+    override val presetTags = listOf("sterilized", "vaccinated", "injured", "friendly", "needs-foster", "puppy/kitten")
+    override val noSearchResultsTitle = "No matching pets found"
+    override val noSearchResultsSubtitle = "Try another name, #tag, street, or clear active filters."
+    override val clearFilters = "Clear filters"
+    override val mapNoMatchesLabel = "No pets match active filters"
+    override val recordHistoryTitle = "Record History"
+    override val historyCreated = "Created"
+    override val historyLatestUpdate = "Last updated"
+    override val historyPreviousUpdate = "Previous update"
+    override val historyShowAllPrefix = "Show all"
+    override val historyUpdatesSuffix = "previous updates"
+    override val historyShowLess = "Show less"
+    override val cardDateUpdatedPrefix = "Updated"
+    override val cardDateAddedPrefix = "Added"
+    override val historyDatePending = "Syncing date..."
+    override val aiServiceBusyTitle = "AI service is temporarily busy"
+    override val aiServiceBusyMessage = "High demand right now — please wait a few seconds and tap Retry, or fill the fields manually."
+    override val aiTimeoutMessage = "AI took too long to respond. Please check your connection and try again."
+    override val aiNetworkErrorMessage = "Could not reach the AI service. Check your internet connection and try again."
+    override val accountStatusPending = "Pending Approval"
+    override val accountStatusApproved = "Approved"
+    override val accountStatusBlocked = "Blocked"
+    override val accountStatusLabel = "Account Status"
+    override val pendingApprovalTitle = "Account Pending Admin Approval"
+    override val pendingApprovalSubtitle = "You can submit new homeless pet reports right now. Full catalog and map access unlocks once an admin approves your account."
+    override val pendingEmptyListTitle = "Catalog locked until approved"
+    override val pendingEmptyListSubtitle = "Your submissions are safely sent to admins for verification, while existing rescue records stay private until your account is approved."
+    override val pendingEmptyMapSubtitle = "Tap anywhere on the map or tap + to submit a new stray sighting. Existing rescue pins will appear once an admin approves your account."
+    override val pendingSubmitPetCta = "Submit New Pet Report"
+    override val pendingDropSavedMessage = "Pet submitted for review! Full catalog access unlocks after admin approval."
+    override val blockedAccountTitle = "Account Access Restricted"
+    override val blockedAccountSubtitle = "Your PawGuard account has been blocked by an administrator and can no longer view or submit rescue records."
+    override val blockedReasonLabel = "Reason provided by administrator"
+    override val blockedContactAdminHint = "If you believe this was a mistake, please contact your rescue coordinator."
+    override val unverifiedSubmissionBadge = "Unverified Submission"
+    override val unverifiedOnlyFilter = "Unverified"
+    override val topBarLogoutLabel = "Log out"
+    override val userDirectoryTitle = "User Directory & Approvals"
+    override val searchUsersPlaceholder = "Search users by name or email..."
+    override val filterAllUsers = "All"
+    override val filterPendingUsers = "Pending"
+    override val filterApprovedUsers = "Approved"
+    override val filterBlockedUsers = "Blocked"
+    override val approveAction = "Approve"
+    override val blockAction = "Block"
+    override val unblockAction = "Unblock"
+    override val protectedAdminBadge = "Protected Admin"
+    override val currentYouBadge = "You"
+    override val blockUserDialogTitle = "Block volunteer account?"
+    override val blockUserDialogBody = "This user will immediately lose access to the rescue registry and see the Blocked Account screen."
+    override val blockReasonPlaceholder = "Optional reason (e.g. duplicate spam reports)"
+    override val statusUpdatedByPrefix = "Moderated"
+    override val noUsersMatchFilter = "No users match this filter."
+    override val selfLockoutBlockedMessage = "You cannot modify or block your own account."
+    override val protectedAdminLockedMessage = "Default admin accounts are permanently protected."
+    override val approveBeforePromoteMessage = "Approve this user before promoting to Admin."
+    override val blockVolunteersOnlyMessage = "Only volunteer accounts can be blocked. Demote an admin first."
+    override val actionUserApproved = "User approved"
+    override val actionUserBlocked = "User blocked"
+    override val actionUserUnblocked = "User unblocked"
+    override val authDividerOrEmail = "or continue with email"
+    override val authTabSignIn = "Sign In"
+    override val authTabSignUp = "Create Account"
+    override val authFieldFullName = "Full Name"
+    override val authFieldEmail = "Email Address"
+    override val authFieldPassword = "Password"
+    override val authFieldConfirmPassword = "Confirm Password"
+    override val authSignInEmailButton = "Sign In with Email"
+    override val authSignUpEmailButton = "Create Account"
+    override val authForgotPassword = "Forgot password?"
+    override val authResetPasswordSent = "Password reset link sent to your email."
+    override val authPasswordMismatchError = "Passwords do not match."
+    override val authEmailPendingHint = "New volunteer accounts start as Pending Approval until verified by an admin."
+    override val authShowPassword = "Show password"
+    override val authHidePassword = "Hide password"
+}
 
-val UkStrings = AppStrings(
-    language = AppLanguage.UK,
-    appName = "PawGuard",
-    tagline = "Облік безпритульних собак і котів",
-    authHeadline = "Кожна тварина заслуговує на дім",
-    authSubtitle = "Позначайте локації на мапі, розпізнавайте ветеринарні медкарти за допомогою ШІ, працюйте офлайн і поширюйте термінові запити на прилаштування.",
-    signInWithGoogle = "Увійти через Google",
-    signingIn = "Вхід...",
-    signInCancelledHint = "Вхід скасовано або заблоковано сервісами Google Play. Оберіть обліковий запис і спробуйте ще раз. Якщо встановлено release APK, переконайтеся, що його SHA-1 додано у Firebase.",
-    featureMapBadge = "Інтерактивна мапа",
-    featureAiBadge = "ШІ-розпізнавання PDF/фото",
-    featureOfflineBadge = "Офлайн-синхронізація",
-    navMap = "Мапа",
-    navAnimals = "Тварини",
-    navAdmin = "Адмін",
-    navAlerts = "Сповіщення",
-    statusAll = "Усі",
-    statusPlaced = "Прилаштовано",
-    statusInShelter = "У притулку",
-    statusInFoster = "На перетримці",
-    statusOnStreet = "На вулиці",
-    speciesAll = "Усі",
-    speciesDog = "Собака",
-    speciesCat = "Кіт",
-    sexMale = "Самець",
-    sexFemale = "Самка",
-    sexUnknown = "Невідомо",
-    roleAdmin = "Адмін",
-    roleVolunteer = "Волонтер",
-    roleViewer = "Спостерігач",
-    syncOnline = "Синхронізовано",
-    syncPending = "Синхронізація...",
-    syncOffline = "Офлайн",
-    offlineBannerMessage = "Офлайн-режим: зміни збережено локально та буде синхронізовано автоматично після підключення.",
-    searchPlaceholder = "Пошук за ім'ям, #тегом, вулицею...",
-    urgentOnly = "Терміново",
-    urgentBadge = "ТЕРМІНОВЕ ПРИЛАШТУВАННЯ",
-    addAnimal = "Додати тварину",
-    editAnimal = "Редагувати",
-    deleteAnimal = "Видалити запис",
-    deleteConfirmTitle = "Видалити картку тварини?",
-    deleteConfirmBody = "Профіль тварини та всі синхронізовані медіафайли буде видалено назавжди.",
-    cancel = "Скасувати",
-    confirm = "Підтвердити",
-    save = "Зберегти",
-    saving = "Збереження...",
-    shareUrgent = "Поширити терміново",
-    openInMaps = "Відкрити на мапі",
-    viewDetails = "Детальніше",
-    noAnimalsTitle = "Тварин ще не додано",
-    noAnimalsSubtitle = "Натисніть +, щоб позначити безпритульного собаку чи кота на мапі або відсканувати медкартку.",
-    tapMapToPinHint = "Торкніться мапи, щоб поставити мітку",
-    useMyLocation = "Моя GPS-локація",
-    locatingGps = "Визначення...",
-    locationPermissionDenied = "Доступ до геолокації відхилено. Поставте мітку на мапі вручну.",
-    fieldName = "Кличка / Ім'я *",
-    fieldSpecies = "Вид",
-    fieldStatus = "Статус",
-    fieldShelterName = "Назва притулку (необов'язково)",
-    shelterNamePlaceholder = "напр. Притулок Сіріус, Київ",
-    shelterLabelPrefix = "Притулок",
-    shelterDialogTitle = "У якому притулку?",
-    shelterDialogHint = "Необов'язково — введіть назву притулку або залиште порожнім.",
-    fieldAge = "Орієнтовний вік (напр. 2 роки)",
-    fieldSex = "Стать",
-    fieldTagNumber = "Номер бірки / мікрочіпа",
-    fieldLocationLabel = "Локація / Вулиця / Район",
-    fieldCoordinates = "Координати",
-    fieldHealthNotes = "Стан здоров'я та клінічні нотатки",
-    fieldVaccinations = "Вакцинації",
-    addVaccinationHint = "Додати щеплення (напр. Сказ 2026-03)",
-    addBtn = "Додати",
-    fieldUrgentAdoption = "Потребує термінового прилаштування",
-    fieldUrgentReason = "Причина терміновості / коментар",
-    sectionBasicInfo = "Основні дані та статус",
-    sectionLocation = "Місцезнаходження на мапі",
-    sectionHealthAndMedical = "Здоров'я, щеплення та медкарта",
-    sectionMedia = "Фото (до 3) та відео",
-    medicalCardTitle = "Ветеринарна медкарта (PDF / Фото)",
-    medicalCardSubtitle = "Завантажте PDF або фото медкарти — ШІ автоматично витягне ім'я, вік, стать, стан здоров'я та вакцинації.",
-    uploadMedicalCard = "Обрати PDF / Фото",
-    parseWithAi = "Розпізнати через ШІ",
-    parsingMedicalCard = "Аналіз медкарти...",
-    aiParsedSuccess = "Медкарту розпізнано! Перевірте заповнені поля нижче.",
-    aiParseErrorPrefix = "Помилка розпізнавання: ",
-    photosTitle = "Фотографії",
-    photosRecommendedHint = "Максимум 3 фото тварини (торкніться для збільшення)",
-    addPhotos = "Додати фото",
-    videosTitle = "Відеокліп",
-    addVideo = "Обрати відео",
-    videoLinkLabel = "Посилання на відео (Google Drive / YouTube)",
-    watchVideo = "Дивитись відео",
-    openVideoLink = "Відкрити посилання",
-    videoLocalMissing = "Відеофайл збережено на пристрої автора. Відкрийте посилання, якщо воно додане.",
-    exportReport = "Експорт звіту",
-    exportCsv = "Експорт CSV (Excel / Таблиці)",
-    exportPdf = "Експорт PDF-звіту",
-    exportSuccess = "Звіт готовий до поширення",
-    exportError = "Помилка експорту: ",
-    adminDashboardTitle = "Адмін та аналітика",
-    analyticsOverview = "Аналітика порятунку",
-    totalAnimals = "Усього на обліку",
-    urgentNeeds = "Термінові",
-    vaccinatedRate = "Вакциновані",
-    activeTeam = "Команда",
-    statusDistribution = "Розподіл за статусами",
-    speciesBreakdown = "Собаки та коти",
-    teamManagement = "Рівні доступу користувачів",
-    activityLogTitle = "Журнал активності команди",
-    noActivityYet = "Подій ще не зафіксовано.",
-    viewerReadOnlyNotice = "Рівень «Спостерігач»: лише перегляд. Зверніться до адміністратора для ролі Волонтера.",
-    placedLockNotice = "Записи зі статусом «Прилаштовано» зафіксовані. Редагувати їх може лише Адміністратор.",
-    alertsCenterTitle = "Сповіщення та профіль",
-    markAllRead = "Позначити прочитаними",
-    noAlertsYet = "Сповіщення про нових тварин та термінові потреби з'являтимуться тут у реальному часі.",
-    profileAndSettings = "Обліковий запис і налаштування",
-    languageSetting = "Мова застосунку",
-    notificationsSetting = "Сповіщення про нові записи",
-    notificationsEnabled = "Сповіщення активні",
-    enableNotifications = "Увімкнути сповіщення",
-    signOut = "Вийти",
-    syncStatusCardTitle = "Хмарна та офлайн-синхронізація",
-    createdByLabel = "Додав(ла)",
-    updatedByLabel = "Оновив(ла)",
-    tagPrefix = "Бірка №",
-    photosCountSuffix = "фото",
-    videosCountSuffix = "відео",
-    nameRequiredError = "Будь ласка, вкажіть ім'я або кличку тварини.",
-    savedOfflineMessage = "Збережено офлайн — буде синхронізовано після відновлення зв'язку.",
-    savedSyncedMessage = "Збережено та синхронізовано у хмарі.",
-    retry = "Повторити",
-    loadingData = "Завантаження реєстру...",
-    shareTemplateHeader = "ТЕРМІНОВЕ ПРИЛАШТУВАННЯ",
-    shareTemplateLocation = "Локація",
-    shareTemplateHealth = "Стан здоров'я",
-    shareTemplateTag = "Бірка №",
-    shareTemplateStatus = "Статус",
-    shareTemplateFooter = "Поширено через PawGuard",
-    accessLevelLabel = "Рівень доступу",
-    adminOnlyHint = "Керування ролями та повний журнал доступні лише Адміністраторам.",
-    yourActivityTitle = "Ваша остання активність",
-    locationUnavailable = "Не вдалося визначити GPS-локацію. Поставте мітку на мапі вручну.",
-    invalidVideoUrlError = "Посилання на відео має починатися з http:// або https://",
-    noAppToOpenError = "На пристрої немає застосунку для відкриття цього посилання чи файлу.",
-    shareTemplateNote = "Примітка",
-    shareTemplateMap = "Мапа",
-    notifNewAnimalPrefix = "Новий запис",
-    notifUrgentPrefix = "Термінове прилаштування",
-    actionAnimalCreated = "Додано тварину",
-    actionAnimalUpdated = "Оновлено профіль",
-    actionStatusChanged = "Змінено статус",
-    actionAnimalDeleted = "Видалено запис",
-    actionMedicalParsed = "Розпізнано медкарту",
-    actionMediaAdded = "Додано медіа",
-    actionRoleUpdated = "Оновлено роль",
-    actionReportExported = "Експортовано звіт",
-    photoLimitReached = "Дозволено максимум 3 фото тварини. Видаліть одне фото, щоб додати нове.",
-    viewFullSize = "Відкрити повний розмір",
-    openOriginalPdf = "Відкрити оригінал PDF",
-    shareImage = "Поширити",
-    resetZoom = "Скинути масштаб",
-    viewerZoomHint = "Зводьте пальці або двічі торкніться для зуму • Гортайте сторінки",
-    pagesCountSuffix = "стор.",
-    pageLabel = "Сторінка",
-    voiceModeTitle = "Голосовий ввід (УКР / EN)",
-    voiceModeSubtitle = "Продиктуйте опис, напр. «собака, 5 років, самець, кровотеча та кульгає» — ШІ заповнить форму для перевірки.",
-    voiceModeButton = "Голосовий режим",
-    voiceListening = "Слухаю... натисніть Стоп, коли завершите",
-    voiceTapToSpeak = "Натисніть мікрофон, щоб диктувати",
-    voiceTapToStop = "Натисніть, щоб зупинити",
-    voiceTranscriptLabel = "Розпізнаний текст (можна редагувати)",
-    voiceTranscriptPlaceholder = "напр. Собака, самець, 5 років, рвана рана з кровотечею та кульгає на лапу...",
-    voiceFillFormButton = "Заповнити форму через ШІ",
-    voiceParsing = "Обробка опису...",
-    voiceParsedSuccess = "Дані з голосу заповнено! Перевірте поля нижче та натисніть «Зберегти».",
-    voiceParseErrorPrefix = "Помилка голосового ШІ: ",
-    voicePermissionDenied = "Доступ до мікрофона відхилено. Ви все одно можете ввести опис нижче вручну.",
-    voiceNotAvailable = "Розпізнавання голосу недоступне на цьому пристрої. Введіть опис нижче та натисніть «Заповнити форму через ШІ».",
-    voiceNoSpeechDetected = "Мовлення не розпізнано. Спробуйте говорити ближче до мікрофона або введіть текст нижче.",
-    voiceClearTranscript = "Очистити",
-    voiceLanguageLabel = "Мова диктування",
-    voiceEmptyTranscriptError = "Спочатку продиктуйте або введіть опис тварини.",
-    voiceNetworkError = "Помилка з'єднання сервісу розпізнавання мовлення. Перевірте інтернет або введіть текст нижче.",
-    voiceAudioError = "Не вдалося отримати звук із мікрофона. Закрийте інші програми запису або введіть текст нижче.",
-    voiceServiceBusy = "Диктування призупинено. Натисніть мікрофон, щоб продовжити.",
-    deepLinkAnimalNotFound = "Запис тварини не знайдено або його видалено.",
-    mapSearchPlaceholder = "Пошук на мапі: ім'я, #тег, вулиця...",
-    searchScopeAll = "Усе",
-    searchScopeTag = "Тег",
-    searchScopeName = "Ім'я",
-    searchScopeLocation = "Локація",
-    fieldCustomTags = "Теги",
-    customTagPlaceholder = "Додати тег (напр. поранено, дружній)",
-    tagSuggestionsLabel = "Швидкі теги:",
-    tagDuplicateError = "Цей тег уже додано.",
-    tagLimitError = "Максимум 15 тегів на тварину.",
-    presetTags = listOf("стерилізовано", "вакциновано", "поранено", "дружній", "потрібна-перетримка", "цуценя/кошеня"),
-    noSearchResultsTitle = "Тварин за запитом не знайдено",
-    noSearchResultsSubtitle = "Спробуйте інше ім'я, #тег, вулицю або скиньте активні фільтри.",
-    clearFilters = "Скинути фільтри",
-    mapNoMatchesLabel = "Немає тварин за фільтрами",
-    recordHistoryTitle = "Історія запису",
-    historyCreated = "Створено",
-    historyLatestUpdate = "Останнє оновлення",
-    historyPreviousUpdate = "Попереднє оновлення",
-    historyShowAllPrefix = "Показати всі",
-    historyUpdatesSuffix = "попередніх оновлень",
-    historyShowLess = "Згорнути",
-    cardDateUpdatedPrefix = "Оновлено",
-    cardDateAddedPrefix = "Додано",
-    historyDatePending = "Синхронізація дати...",
-    aiServiceBusyTitle = "ШІ-сервіс тимчасово перевантажений",
-    aiServiceBusyMessage = "Зараз багато запитів — зачекайте кілька секунд і натисніть «Повторити» або заповніть поля вручну.",
-    aiTimeoutMessage = "ШІ відповідав занадто довго. Перевірте інтернет-з'єднання та спробуйте ще раз.",
-    aiNetworkErrorMessage = "Не вдалося зв'язатися з ШІ-сервісом. Перевірте підключення до інтернету та спробуйте ще раз."
-)
+@Immutable
+object UkStrings : AppStrings {
+    override val language = AppLanguage.UK
+    override val appName = "PawGuard"
+    override val tagline = "Облік безпритульних собак і котів"
+    override val authHeadline = "Кожна тварина заслуговує на дім"
+    override val authSubtitle = "Позначайте локації на мапі, розпізнавайте ветеринарні медкарти за допомогою ШІ, працюйте офлайн і поширюйте термінові запити на прилаштування."
+    override val signInWithGoogle = "Увійти через Google"
+    override val signingIn = "Вхід..."
+    override val signInCancelledHint = "Вхід скасовано або заблоковано сервісами Google Play. Оберіть обліковий запис і спробуйте ще раз. Якщо встановлено release APK, переконайтеся, що його SHA-1 додано у Firebase."
+    override val featureMapBadge = "Інтерактивна мапа"
+    override val featureAiBadge = "ШІ-розпізнавання PDF/фото"
+    override val featureOfflineBadge = "Офлайн-синхронізація"
+    override val navMap = "Мапа"
+    override val navAnimals = "Тварини"
+    override val navAdmin = "Адмін"
+    override val navAlerts = "Сповіщення"
+    override val statusAll = "Усі"
+    override val statusPlaced = "Прилаштовано"
+    override val statusInShelter = "У притулку"
+    override val statusInFoster = "На перетримці"
+    override val statusOnStreet = "На вулиці"
+    override val speciesAll = "Усі"
+    override val speciesDog = "Собака"
+    override val speciesCat = "Кіт"
+    override val sexMale = "Самець"
+    override val sexFemale = "Самка"
+    override val sexUnknown = "Невідомо"
+    override val roleAdmin = "Адмін"
+    override val roleVolunteer = "Волонтер"
+    override val roleViewer = "Спостерігач"
+    override val syncOnline = "Синхронізовано"
+    override val syncPending = "Синхронізація..."
+    override val syncOffline = "Офлайн"
+    override val offlineBannerMessage = "Офлайн-режим: зміни збережено локально та буде синхронізовано автоматично після підключення."
+    override val searchPlaceholder = "Пошук за ім'ям, #тегом, вулицею..."
+    override val urgentOnly = "Терміново"
+    override val urgentBadge = "ТЕРМІНОВЕ ПРИЛАШТУВАННЯ"
+    override val addAnimal = "Додати тварину"
+    override val editAnimal = "Редагувати"
+    override val deleteAnimal = "Видалити запис"
+    override val deleteConfirmTitle = "Видалити картку тварини?"
+    override val deleteConfirmBody = "Профіль тварини та всі синхронізовані медіафайли буде видалено назавжди."
+    override val cancel = "Скасувати"
+    override val confirm = "Підтвердити"
+    override val save = "Зберегти"
+    override val saving = "Збереження..."
+    override val shareUrgent = "Поширити терміново"
+    override val openInMaps = "Відкрити на мапі"
+    override val viewDetails = "Детальніше"
+    override val noAnimalsTitle = "Тварин ще не додано"
+    override val noAnimalsSubtitle = "Натисніть +, щоб позначити безпритульного собаку чи кота на мапі або відсканувати медкартку."
+    override val tapMapToPinHint = "Торкніться мапи, щоб поставити мітку"
+    override val useMyLocation = "Моя GPS-локація"
+    override val locatingGps = "Визначення..."
+    override val locationPermissionDenied = "Доступ до геолокації відхилено. Поставте мітку на мапі вручну."
+    override val fieldName = "Кличка / Ім'я *"
+    override val fieldSpecies = "Вид"
+    override val fieldStatus = "Статус"
+    override val fieldShelterName = "Назва притулку (необов'язково)"
+    override val shelterNamePlaceholder = "напр. Притулок Сіріус, Київ"
+    override val shelterLabelPrefix = "Притулок"
+    override val shelterDialogTitle = "У якому притулку?"
+    override val shelterDialogHint = "Необов'язково — введіть назву притулку або залиште порожнім."
+    override val fieldAge = "Орієнтовний вік (напр. 2 роки)"
+    override val fieldSex = "Стать"
+    override val fieldTagNumber = "Номер бірки / мікрочіпа"
+    override val fieldLocationLabel = "Локація / Вулиця / Район"
+    override val fieldCoordinates = "Координати"
+    override val fieldHealthNotes = "Стан здоров'я та клінічні нотатки"
+    override val fieldVaccinations = "Вакцинації"
+    override val addVaccinationHint = "Додати щеплення (напр. Сказ 2026-03)"
+    override val addBtn = "Додати"
+    override val fieldUrgentAdoption = "Потребує термінового прилаштування"
+    override val fieldUrgentReason = "Причина терміновості / коментар"
+    override val sectionBasicInfo = "Основні дані та статус"
+    override val sectionLocation = "Місцезнаходження на мапі"
+    override val sectionHealthAndMedical = "Здоров'я, щеплення та медкарта"
+    override val sectionMedia = "Фото (до 3) та відео"
+    override val medicalCardTitle = "Ветеринарна медкарта (PDF / Фото)"
+    override val medicalCardSubtitle = "Завантажте PDF або фото медкарти — ШІ автоматично витягне ім'я, вік, стать, стан здоров'я та вакцинації."
+    override val uploadMedicalCard = "Обрати PDF / Фото"
+    override val parseWithAi = "Розпізнати через ШІ"
+    override val parsingMedicalCard = "Аналіз медкарти..."
+    override val aiParsedSuccess = "Медкарту розпізнано! Перевірте заповнені поля нижче."
+    override val aiParseErrorPrefix = "Помилка розпізнавання: "
+    override val photosTitle = "Фотографії"
+    override val photosRecommendedHint = "Максимум 3 фото тварини (торкніться для збільшення)"
+    override val addPhotos = "Додати фото"
+    override val videosTitle = "Відеокліп"
+    override val addVideo = "Обрати відео"
+    override val videoLinkLabel = "Посилання на відео (Google Drive / YouTube)"
+    override val watchVideo = "Дивитись відео"
+    override val openVideoLink = "Відкрити посилання"
+    override val videoLocalMissing = "Відеофайл збережено на пристрої автора. Відкрийте посилання, якщо воно додане."
+    override val exportReport = "Експорт звіту"
+    override val exportCsv = "Експорт CSV (Excel / Таблиці)"
+    override val exportPdf = "Експорт PDF-звіту"
+    override val exportSuccess = "Звіт готовий до поширення"
+    override val exportError = "Помилка експорту: "
+    override val adminDashboardTitle = "Адмін та аналітика"
+    override val analyticsOverview = "Аналітика порятунку"
+    override val totalAnimals = "Усього на обліку"
+    override val urgentNeeds = "Термінові"
+    override val vaccinatedRate = "Вакциновані"
+    override val activeTeam = "Команда"
+    override val statusDistribution = "Розподіл за статусами"
+    override val speciesBreakdown = "Собаки та коти"
+    override val teamManagement = "Рівні доступу користувачів"
+    override val activityLogTitle = "Журнал активності команди"
+    override val noActivityYet = "Подій ще не зафіксовано."
+    override val viewerReadOnlyNotice = "Рівень «Спостерігач»: лише перегляд. Зверніться до адміністратора для ролі Волонтера."
+    override val placedLockNotice = "Записи зі статусом «Прилаштовано» зафіксовані. Редагувати їх може лише Адміністратор."
+    override val alertsCenterTitle = "Сповіщення та профіль"
+    override val markAllRead = "Позначити прочитаними"
+    override val noAlertsYet = "Сповіщення про нових тварин та термінові потреби з'являтимуться тут у реальному часі."
+    override val profileAndSettings = "Обліковий запис і налаштування"
+    override val languageSetting = "Мова застосунку"
+    override val notificationsSetting = "Сповіщення про нові записи"
+    override val notificationsEnabled = "Сповіщення активні"
+    override val enableNotifications = "Увімкнути сповіщення"
+    override val signOut = "Вийти"
+    override val syncStatusCardTitle = "Хмарна та офлайн-синхронізація"
+    override val createdByLabel = "Додав(ла)"
+    override val updatedByLabel = "Оновив(ла)"
+    override val tagPrefix = "Бірка №"
+    override val photosCountSuffix = "фото"
+    override val videosCountSuffix = "відео"
+    override val nameRequiredError = "Будь ласка, вкажіть ім'я або кличку тварини."
+    override val savedOfflineMessage = "Збережено офлайн — буде синхронізовано після відновлення зв'язку."
+    override val savedSyncedMessage = "Збережено та синхронізовано у хмарі."
+    override val retry = "Повторити"
+    override val loadingData = "Завантаження реєстру..."
+    override val shareTemplateHeader = "ТЕРМІНОВЕ ПРИЛАШТУВАННЯ"
+    override val shareTemplateLocation = "Локація"
+    override val shareTemplateHealth = "Стан здоров'я"
+    override val shareTemplateTag = "Бірка №"
+    override val shareTemplateStatus = "Статус"
+    override val shareTemplateFooter = "Поширено через PawGuard"
+    override val accessLevelLabel = "Рівень доступу"
+    override val adminOnlyHint = "Керування ролями та повний журнал доступні лише Адміністраторам."
+    override val yourActivityTitle = "Ваша остання активність"
+    override val locationUnavailable = "Не вдалося визначити GPS-локацію. Поставте мітку на мапі вручну."
+    override val invalidVideoUrlError = "Посилання на відео має починатися з http:// або https://"
+    override val noAppToOpenError = "На пристрої немає застосунку для відкриття цього посилання чи файлу."
+    override val shareTemplateNote = "Примітка"
+    override val shareTemplateMap = "Мапа"
+    override val notifNewAnimalPrefix = "Новий запис"
+    override val notifUrgentPrefix = "Термінове прилаштування"
+    override val actionAnimalCreated = "Додано тварину"
+    override val actionAnimalUpdated = "Оновлено профіль"
+    override val actionStatusChanged = "Змінено статус"
+    override val actionAnimalDeleted = "Видалено запис"
+    override val actionMedicalParsed = "Розпізнано медкарту"
+    override val actionMediaAdded = "Додано медіа"
+    override val actionRoleUpdated = "Оновлено роль"
+    override val actionReportExported = "Експортовано звіт"
+    override val photoLimitReached = "Дозволено максимум 3 фото тварини. Видаліть одне фото, щоб додати нове."
+    override val viewFullSize = "Відкрити повний розмір"
+    override val openOriginalPdf = "Відкрити оригінал PDF"
+    override val shareImage = "Поширити"
+    override val resetZoom = "Скинути масштаб"
+    override val viewerZoomHint = "Зводьте пальці або двічі торкніться для зуму • Гортайте сторінки"
+    override val pagesCountSuffix = "стор."
+    override val pageLabel = "Сторінка"
+    override val voiceModeTitle = "Голосовий ввід (УКР / EN)"
+    override val voiceModeSubtitle = "Продиктуйте опис, напр. «собака, 5 років, самець, кровотеча та кульгає» — ШІ заповнить форму для перевірки."
+    override val voiceModeButton = "Голосовий режим"
+    override val voiceListening = "Слухаю... натисніть Стоп, коли завершите"
+    override val voiceTapToSpeak = "Натисніть мікрофон, щоб диктувати"
+    override val voiceTapToStop = "Натисніть, щоб зупинити"
+    override val voiceTranscriptLabel = "Розпізнаний текст (можна редагувати)"
+    override val voiceTranscriptPlaceholder = "напр. Собака, самець, 5 років, рвана рана з кровотечею та кульгає на лапу..."
+    override val voiceFillFormButton = "Заповнити форму через ШІ"
+    override val voiceParsing = "Обробка опису..."
+    override val voiceParsedSuccess = "Дані з голосу заповнено! Перевірте поля нижче та натисніть «Зберегти»."
+    override val voiceParseErrorPrefix = "Помилка голосового ШІ: "
+    override val voicePermissionDenied = "Доступ до мікрофона відхилено. Ви все одно можете ввести опис нижче вручну."
+    override val voiceNotAvailable = "Розпізнавання голосу недоступне на цьому пристрої. Введіть опис нижче та натисніть «Заповнити форму через ШІ»."
+    override val voiceNoSpeechDetected = "Мовлення не розпізнано. Спробуйте говорити ближче до мікрофона або введіть текст нижче."
+    override val voiceClearTranscript = "Очистити"
+    override val voiceLanguageLabel = "Мова диктування"
+    override val voiceEmptyTranscriptError = "Спочатку продиктуйте або введіть опис тварини."
+    override val voiceNetworkError = "Помилка з'єднання сервісу розпізнавання мовлення. Перевірте інтернет або введіть текст нижче."
+    override val voiceAudioError = "Не вдалося отримати звук із мікрофона. Закрийте інші програми запису або введіть текст нижче."
+    override val voiceServiceBusy = "Диктування призупинено. Натисніть мікрофон, щоб продовжити."
+    override val deepLinkAnimalNotFound = "Запис тварини не знайдено або його видалено."
+    override val mapSearchPlaceholder = "Пошук на мапі: ім'я, #тег, вулиця..."
+    override val searchScopeAll = "Усе"
+    override val searchScopeTag = "Тег"
+    override val searchScopeName = "Ім'я"
+    override val searchScopeLocation = "Локація"
+    override val fieldCustomTags = "Теги"
+    override val customTagPlaceholder = "Додати тег (напр. поранено, дружній)"
+    override val tagSuggestionsLabel = "Швидкі теги:"
+    override val tagDuplicateError = "Цей тег уже додано."
+    override val tagLimitError = "Максимум 15 тегів на тварину."
+    override val presetTags = listOf("стерилізовано", "вакциновано", "поранено", "дружній", "потрібна-перетримка", "цуценя/кошеня")
+    override val noSearchResultsTitle = "Тварин за запитом не знайдено"
+    override val noSearchResultsSubtitle = "Спробуйте інше ім'я, #тег, вулицю або скиньте активні фільтри."
+    override val clearFilters = "Скинути фільтри"
+    override val mapNoMatchesLabel = "Немає тварин за фільтрами"
+    override val recordHistoryTitle = "Історія запису"
+    override val historyCreated = "Створено"
+    override val historyLatestUpdate = "Останнє оновлення"
+    override val historyPreviousUpdate = "Попереднє оновлення"
+    override val historyShowAllPrefix = "Показати всі"
+    override val historyUpdatesSuffix = "попередніх оновлень"
+    override val historyShowLess = "Згорнути"
+    override val cardDateUpdatedPrefix = "Оновлено"
+    override val cardDateAddedPrefix = "Додано"
+    override val historyDatePending = "Синхронізація дати..."
+    override val aiServiceBusyTitle = "ШІ-сервіс тимчасово перевантажений"
+    override val aiServiceBusyMessage = "Зараз багато запитів — зачекайте кілька секунд і натисніть «Повторити» або заповніть поля вручну."
+    override val aiTimeoutMessage = "ШІ відповідав занадто довго. Перевірте інтернет-з'єднання та спробуйте ще раз."
+    override val aiNetworkErrorMessage = "Не вдалося зв'язатися з ШІ-сервісом. Перевірте підключення до інтернету та спробуйте ще раз."
+    override val accountStatusPending = "Очікує схвалення"
+    override val accountStatusApproved = "Схвалено"
+    override val accountStatusBlocked = "Заблоковано"
+    override val accountStatusLabel = "Статус акаунта"
+    override val pendingApprovalTitle = "Акаунт очікує схвалення адміністратора"
+    override val pendingApprovalSubtitle = "Ви вже можете додавати нові записи про безпритульних тварин. Повний доступ до каталогу та мапи відкриється після схвалення адміністратором."
+    override val pendingEmptyListTitle = "Каталог відкриється після схвалення"
+    override val pendingEmptyListSubtitle = "Ваші заявки надійно передаються адміністраторам на перевірку, а існуючий реєстр тварин залишається прихованим до схвалення акаунта."
+    override val pendingEmptyMapSubtitle = "Торкніться мапи або натисніть +, щоб додати нову тварину. Існуючі мітки з'являться після схвалення акаунта адміністратором."
+    override val pendingSubmitPetCta = "Додати звіт про тварину"
+    override val pendingDropSavedMessage = "Запис надіслано на перевірку! Повний каталог відкриється після схвалення адміністратором."
+    override val blockedAccountTitle = "Доступ до акаунта обмежено"
+    override val blockedAccountSubtitle = "Ваш акаунт PawGuard заблоковано адміністратором. Перегляд і додавання записів недоступні."
+    override val blockedReasonLabel = "Причина від адміністратора"
+    override val blockedContactAdminHint = "Якщо ви вважаєте, що це помилка, зверніться до координатора волонтерів."
+    override val unverifiedSubmissionBadge = "Неперевірена заявка"
+    override val unverifiedOnlyFilter = "Неперевірені"
+    override val topBarLogoutLabel = "Вийти"
+    override val userDirectoryTitle = "Користувачі та схвалення"
+    override val searchUsersPlaceholder = "Пошук за ім'ям або email..."
+    override val filterAllUsers = "Усі"
+    override val filterPendingUsers = "Очікують"
+    override val filterApprovedUsers = "Схвалені"
+    override val filterBlockedUsers = "Заблоковані"
+    override val approveAction = "Схвалити"
+    override val blockAction = "Заблокувати"
+    override val unblockAction = "Розблокувати"
+    override val protectedAdminBadge = "Захищений адмін"
+    override val currentYouBadge = "Ви"
+    override val blockUserDialogTitle = "Заблокувати акаунт волонтера?"
+    override val blockUserDialogBody = "Користувач негайно втратить доступ до реєстру та побачить екран блокування."
+    override val blockReasonPlaceholder = "Необов'язкова причина (напр. спам-записи)"
+    override val statusUpdatedByPrefix = "Змінено"
+    override val noUsersMatchFilter = "Користувачів за цим фільтром не знайдено."
+    override val selfLockoutBlockedMessage = "Неможливо змінити або заблокувати власний акаунт."
+    override val protectedAdminLockedMessage = "Акаунти основних адміністраторів захищені назавжди."
+    override val approveBeforePromoteMessage = "Спочатку схваліть користувача, перш ніж призначити Адміном."
+    override val blockVolunteersOnlyMessage = "Блокувати можна лише волонтерів. Спочатку зніміть роль адміна."
+    override val actionUserApproved = "Користувача схвалено"
+    override val actionUserBlocked = "Користувача заблоковано"
+    override val actionUserUnblocked = "Користувача розблоковано"
+    override val authDividerOrEmail = "або через email і пароль"
+    override val authTabSignIn = "Вхід"
+    override val authTabSignUp = "Реєстрація"
+    override val authFieldFullName = "Повне ім'я"
+    override val authFieldEmail = "Електронна пошта"
+    override val authFieldPassword = "Пароль"
+    override val authFieldConfirmPassword = "Підтвердіть пароль"
+    override val authSignInEmailButton = "Увійти через Email"
+    override val authSignUpEmailButton = "Створити акаунт"
+    override val authForgotPassword = "Забули пароль?"
+    override val authResetPasswordSent = "Посилання для скидання пароля надіслано на пошту."
+    override val authPasswordMismatchError = "Паролі не збігаються."
+    override val authEmailPendingHint = "Нові акаунти волонтерів починають зі статусом «Очікує схвалення» до підтвердження адміном."
+    override val authShowPassword = "Показати пароль"
+    override val authHidePassword = "Сховати пароль"
+}
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {
     AppLanguage.EN -> EnStrings
     AppLanguage.UK -> UkStrings
 }
 
-val LocalAppStrings = staticCompositionLocalOf { EnStrings }
+val LocalAppStrings = staticCompositionLocalOf<AppStrings> { EnStrings }

@@ -46,6 +46,7 @@ function makeAnimal(overrides: Partial<AnimalRecord> = {}): AnimalRecord {
     videoLink: null,
     createdByUid: 'uid_creator',
     createdByName: 'Olena',
+    createdByApprovedUser: true,
     updatedByUid: 'uid_creator',
     updatedByName: 'Olena',
     createdAt: Timestamp.fromMillis(1_700_000_000_000),
@@ -61,6 +62,8 @@ describe('Schema contract & firestore.rules parity', () => {
     expect(resolveInitialSignupRole('punkfranuk@gmail.com', false)).toBe('volunteer');
     expect(resolveInitialSignupRole('punkfranuk@gmail.com', true)).toBe('admin');
     expect(resolveInitialSignupRole('PUNKFRANUK@GMAIL.COM', true)).toBe('admin');
+    expect(resolveInitialSignupRole('testtraveler23@gmail.com', true)).toBe('admin');
+    expect(resolveInitialSignupRole('testtraveler23@gmail.com', false)).toBe('volunteer');
   });
 
   it('sanitizes tags: strips #, deduplicates case-insensitively, caps length at 32 and count at 15', () => {

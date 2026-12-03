@@ -37,7 +37,8 @@ interface PawGuardRepositoryContract {
         animal: AnimalRecord,
         mediaDrafts: List<PendingMediaDraft>,
         actorRole: UserRole,
-        isOnline: Boolean
+        isOnline: Boolean,
+        createdByApprovedUser: Boolean = true
     ): Result<Pair<String, WriteOutcome>>
 
     suspend fun updateAnimal(
@@ -70,6 +71,25 @@ interface PawGuardRepositoryContract {
     suspend fun updateUserRole(
         targetUser: UserProfile,
         newRole: UserRole,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome>
+
+    suspend fun approveUser(
+        targetUser: UserProfile,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome>
+
+    suspend fun blockUser(
+        targetUser: UserProfile,
+        reason: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome>
+
+    suspend fun unblockUser(
+        targetUser: UserProfile,
         actorRole: UserRole,
         isOnline: Boolean
     ): Result<WriteOutcome>

@@ -54,7 +54,10 @@ import com.example.model.InAppNotification
 import com.example.model.SyncBadgeState
 import com.example.model.UserProfile
 import com.example.model.UserRole
+import com.example.model.UserStatus
+import com.example.ui.components.AccountStatusPill
 import com.example.ui.components.LanguageTogglePill
+import com.example.ui.components.PendingApprovalBanner
 import com.example.ui.components.SyncStatusChip
 import com.example.ui.theme.StatusPlacedGreen
 import com.example.ui.theme.StatusStreetBg
@@ -73,7 +76,8 @@ fun AlertsProfileScreen(
     onLanguageChange: (AppLanguage) -> Unit,
     onMarkAllRead: () -> Unit,
     onNotificationClick: (InAppNotification) -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    isPendingUser: Boolean = false
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -144,20 +148,33 @@ fun AlertsProfileScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.testTag("profile_user_email")
                             )
-                            Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier.padding(top = 4.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(top = 6.dp)
                             ) {
-                                Text(
-                                    text = "${strings.accessLevelLabel}: ${userRole.label(strings)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        text = "${strings.accessLevelLabel}: ${userRole.label(strings)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                                AccountStatusPill(
+                                    status = userProfile?.resolvedStatus()
+                                        ?: if (isPendingUser) UserStatus.PENDING else UserStatus.APPROVED
                                 )
                             }
                         }
+                    }
+
+                    if (isPendingUser) {
+                        PendingApprovalBanner()
                     }
 
                     // Language Switcher Row

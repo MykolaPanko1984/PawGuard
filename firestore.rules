@@ -23,36 +23,99 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    // punkfranuk@gmail.com is permanent always-admin; testtraveler23@gmail.com is default bootstrapped admin.
+    function isPermanentAdminEmail(email) {
+      return email is string && email.lower() == 'punkfranuk@gmail.com';
+    }
+
+    function isBootstrappedAdminEmail(email) {
+      return isPermanentAdminEmail(email) ||
+        (email is string && email.lower() == 'testtraveler23@gmail.com');
+    }
+
+    // Verified Firebase Auth email claim prevents unverified Email/Password spoofing.
     function isBootstrappedAdmin() {
       return isSignedIn() &&
         'email_verified' in request.auth.token &&
         request.auth.token.email_verified == true &&
         'email' in request.auth.token &&
-        request.auth.token.email == 'punkfranuk@gmail.com';
+        isBootstrappedAdminEmail(request.auth.token.email);
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function currentUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // Grandfather legacy /users/{uid} docs without `status` as `approved`.
+    function effectiveUserStatus(data) {
+      return ('status' in data && data.status != null) ? data.status : 'approved';
+    }
+
+    function isBlockedUser() {
+      return isSignedIn() &&
+        !isBootstrappedAdmin() &&
+        hasUserDoc() &&
+        effectiveUserStatus(currentUserData()) == 'blocked';
+    }
+
+    function isApprovedUser() {
+      return isBootstrappedAdmin() || (
+        hasUserDoc() &&
+        effectiveUserStatus(currentUserData()) == 'approved'
+      );
+    }
+
+    function isPendingUser() {
+      return isSignedIn() &&
+        !isBootstrappedAdmin() &&
+        hasUserDoc() &&
+        effectiveUserStatus(currentUserData()) == 'pending';
     }
 
     function isAdmin() {
       return isBootstrappedAdmin() || (
-        isSignedIn() &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+        hasUserDoc() &&
+        effectiveUserStatus(currentUserData()) == 'approved' &&
+        currentUserData().role == 'admin'
       );
     }
 
     function canWriteAnimals() {
       return isBootstrappedAdmin() || (
-        isSignedIn() &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'volunteer']
+        hasUserDoc() &&
+        effectiveUserStatus(currentUserData()) == 'approved' &&
+        currentUserData().role in ['admin', 'volunteer']
       );
     }
 
+    function canCreateAnimalsAsPending() {
+      return isPendingUser() && currentUserData().role == 'volunteer';
+    }
+
     // --- VALIDATION BLUEPRINTS ---
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] == null ||
+        (data[field] is timestamp && data[field] <= request.time);
+    }
+
     function isValidUser(data) {
       return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
         data.email is string && data.email.size() <= 150 &&
         data.role in ['admin', 'volunteer', 'viewer'] &&
+        (!('status' in data) || data.status in ['pending', 'approved', 'blocked']) &&
+        isOptionalString(data, 'statusUpdatedBy', 128) &&
+        isOptionalTimestamp(data, 'statusUpdatedAt') &&
+        isOptionalString(data, 'blockReason', 300) &&
         data.preferredLanguage in ['en', 'uk'] &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
@@ -93,11 +156,6 @@ service cloud.firestore {
       );
     }
 
-    function isOptionalString(data, field, maxLen) {
-      return !(field in data) || data[field] == null ||
-        (data[field] is string && data[field].size() <= maxLen);
-    }
-
     function isValidAnimal(data) {
       let d = data;
       return d.registryScope == 'public_rescue' &&
@@ -124,6 +182,7 @@ service cloud.firestore {
         d.photoCount is int && d.photoCount >= 0 && d.photoCount <= 20 &&
         d.videoCount is int && d.videoCount >= 0 && d.videoCount <= 10 &&
         isOptionalString(d, 'videoLink', 500) &&
+        (!('createdByApprovedUser' in d) || d.createdByApprovedUser is bool) &&
         d.createdByUid is string && d.createdByUid.size() >= 1 && d.createdByUid.size() <= 128 &&
         d.createdByName is string && d.createdByName.size() >= 1 && d.createdByName.size() <= 80 &&
         d.updatedByUid is string && d.updatedByUid.size() >= 1 && d.updatedByUid.size() <= 128 &&
@@ -163,7 +222,10 @@ service cloud.firestore {
           'MEDICAL_PARSED',
           'MEDIA_ADDED',
           'ROLE_UPDATED',
-          'REPORT_EXPORTED'
+          'REPORT_EXPORTED',
+          'USER_APPROVED',
+          'USER_BLOCKED',
+          'USER_UNBLOCKED'
         ] &&
         data.targetId is string && data.targetId.size() <= 128 &&
         data.targetName is string && data.targetName.size() <= 120 &&
@@ -171,8 +233,34 @@ service cloud.firestore {
         data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
+    function canAdminUpdateUser(userId) {
+      let inc = incoming();
+      let cur = existing();
+      let statusChanged = effectiveUserStatus(inc) != effectiveUserStatus(cur);
+      let targetProtected = isBootstrappedAdminEmail(cur.email);
+      return isAdmin() &&
+        request.auth.uid != userId &&
+        inc.email == cur.email &&
+        inc.diff(cur).affectedKeys().hasOnly([
+          'role', 'status', 'statusUpdatedBy', 'statusUpdatedAt', 'blockReason',
+          'displayName', 'preferredLanguage', 'updatedAt'
+        ]) &&
+        // Protected default admins (punkfranuk@gmail.com, testtraveler23@gmail.com) cannot be blocked or demoted
+        (!targetProtected || (inc.role == 'admin' && effectiveUserStatus(inc) == 'approved')) &&
+        // Admins must always be approved (prevents pending/blocked admin states)
+        (inc.role != 'admin' || effectiveUserStatus(inc) == 'approved') &&
+        // Blocking is restricted to volunteer accounts
+        (effectiveUserStatus(inc) != 'blocked' || (cur.role == 'volunteer' && inc.role == 'volunteer')) &&
+        // Status transitions must record audit metadata
+        (!statusChanged || (
+          'statusUpdatedBy' in inc && inc.statusUpdatedBy == request.auth.uid &&
+          'statusUpdatedAt' in inc && inc.statusUpdatedAt is timestamp && inc.statusUpdatedAt <= request.time
+        ));
+    }
+
     // --- COLLECTION: USERS (PII isolated to owner or admin) ---
     match /users/{userId} {
+      // Blocked and pending users may still get their own profile so the client can render status & blockReason.
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
       allow list: if isAdmin();
 
@@ -181,9 +269,12 @@ service cloud.firestore {
         request.auth.uid == userId &&
         isValidUser(incoming()) &&
         incoming().uid == userId &&
-        incoming().keys().hasAll(['uid', 'displayName', 'email', 'role', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['uid', 'displayName', 'email', 'role', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
-        (incoming().role == 'volunteer' || (incoming().role == 'admin' && isBootstrappedAdmin()));
+        incoming().keys().hasAll(['uid', 'displayName', 'email', 'role', 'status', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'displayName', 'email', 'role', 'status', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+        (
+          (incoming().role == 'volunteer' && incoming().status == 'pending') ||
+          (incoming().role == 'admin' && incoming().status == 'approved' && isBootstrappedAdmin())
+        );
 
       allow update: if isSignedIn() &&
         isValidId(userId) &&
@@ -191,26 +282,37 @@ service cloud.firestore {
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
         (
-          (isAdmin() &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'preferredLanguage', 'updatedAt'])) ||
+          canAdminUpdateUser(userId) ||
+          // Bootstrapped admin self-healing upgrade if an older doc existed as volunteer/pending
           (request.auth.uid == userId &&
+            isBootstrappedAdmin() &&
+            incoming().role == 'admin' &&
+            incoming().status == 'approved' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'displayName', 'email', 'preferredLanguage', 'updatedAt'])) ||
+          // Non-blocked self preference update (cannot alter role, status, or audit metadata)
+          (request.auth.uid == userId &&
+            !isBlockedUser() &&
             incoming().role == existing().role &&
+            effectiveUserStatus(incoming()) == effectiveUserStatus(existing()) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLanguage', 'updatedAt']))
         );
 
-      allow delete: if isAdmin() && isValidId(userId);
+      allow delete: if isAdmin() &&
+        isValidId(userId) &&
+        request.auth.uid != userId &&
+        !isBootstrappedAdminEmail(existing().email);
     }
 
     function hasOnlyAnimalKeys(data) {
-      return data.keys().toSet().hasOnly([
+      return data.keys().hasOnly([
         'registryScope', 'name', 'species', 'status', 'shelterName', 'age', 'sex', 'tagNumber', 'tags',
         'healthNotes', 'vaccinations', 'urgentAdoption', 'urgentReason',
         'latitude', 'longitude', 'locationLabel', 'medicalCardName',
         'medicalCardMimeType', 'medicalCardSummary', 'coverPhotoBase64',
-        'photoCount', 'videoCount', 'videoLink',
+        'photoCount', 'videoCount', 'videoLink', 'createdByApprovedUser',
         'createdByUid', 'createdByName', 'updatedByUid', 'updatedByName',
         'createdAt', 'updatedAt', 'updateHistory'
-      ].toSet());
+      ]);
     }
 
     function canUpdateAnimal(animalId) {
@@ -218,12 +320,12 @@ service cloud.firestore {
       let cur = resource.data;
       return isSignedIn() &&
         isValidId(animalId) &&
-        canWriteAnimals() &&
-        (cur.status != 'PLACED' || isAdmin()) &&
+        (cur.status == 'PLACED' ? isAdmin() : canWriteAnimals()) &&
         inc.registryScope == cur.registryScope &&
         inc.createdByUid == cur.createdByUid &&
         inc.createdByName == cur.createdByName &&
         inc.createdAt == cur.createdAt &&
+        (!('createdByApprovedUser' in cur) || inc.createdByApprovedUser == cur.createdByApprovedUser) &&
         inc.updatedByUid == request.auth.uid &&
         hasOnlyAnimalKeys(inc) &&
         isValidAnimal(inc);
@@ -231,34 +333,38 @@ service cloud.firestore {
 
     // --- COLLECTION: ANIMALS ---
     match /animals/{animalId} {
-      allow get: if isSignedIn() && isValidId(animalId) && existing().registryScope == 'public_rescue';
-      allow list: if isSignedIn() && resource.data.registryScope == 'public_rescue';
+      // Blind-drop & lockout enforcement: only approved users (and bootstrapped admins) can read or list pets.
+      allow get: if isApprovedUser() && isValidId(animalId) && existing().registryScope == 'public_rescue';
+      allow list: if isApprovedUser() && resource.data.registryScope == 'public_rescue';
 
       allow create: if isSignedIn() &&
         isValidId(animalId) &&
-        canWriteAnimals() &&
+        (
+          (canWriteAnimals() && request.resource.data.createdByApprovedUser == true) ||
+          (canCreateAnimalsAsPending() && request.resource.data.createdByApprovedUser == false)
+        ) &&
         request.resource.data.createdByUid == request.auth.uid &&
         request.resource.data.updatedByUid == request.auth.uid &&
-        request.resource.data.keys().toSet().hasAll([
+        request.resource.data.keys().hasAll([
           'registryScope', 'name', 'species', 'status', 'age', 'sex', 'tagNumber',
           'healthNotes', 'vaccinations', 'urgentAdoption', 'urgentReason',
           'latitude', 'longitude', 'locationLabel', 'photoCount', 'videoCount',
-          'createdByUid', 'createdByName', 'updatedByUid', 'updatedByName',
+          'createdByApprovedUser', 'createdByUid', 'createdByName', 'updatedByUid', 'updatedByName',
           'createdAt', 'updatedAt'
-        ].toSet()) &&
+        ]) &&
         hasOnlyAnimalKeys(request.resource.data) &&
         isValidAnimal(request.resource.data);
 
       allow update: if canUpdateAnimal(animalId);
 
-      allow delete: if isSignedIn() &&
+      allow delete: if isApprovedUser() &&
         isValidId(animalId) &&
         (isAdmin() || (canWriteAnimals() && existing().createdByUid == request.auth.uid));
 
       // --- SUBCOLLECTION: ANIMAL MEDIA ---
       match /media/{mediaId} {
-        allow get: if isSignedIn() && isValidId(animalId) && isValidId(mediaId) && existing().registryScope == 'public_rescue';
-        allow list: if isSignedIn() && resource.data.registryScope == 'public_rescue';
+        allow get: if isApprovedUser() && isValidId(animalId) && isValidId(mediaId) && existing().registryScope == 'public_rescue';
+        allow list: if isApprovedUser() && resource.data.registryScope == 'public_rescue';
 
         allow create: if isSignedIn() &&
           isValidId(animalId) &&
@@ -268,12 +374,12 @@ service cloud.firestore {
           incoming().uploadedByUid == request.auth.uid &&
           incoming().keys().hasAll(['animalId', 'registryScope', 'mediaType', 'fileName', 'mimeType', 'uploadedByUid', 'createdAt']) &&
           incoming().keys().hasOnly(['animalId', 'registryScope', 'mediaType', 'fileName', 'mimeType', 'dataBase64', 'externalUrl', 'localUri', 'durationSec', 'uploadedByUid', 'createdAt']) &&
-          canWriteAnimals() &&
+          (canWriteAnimals() || canCreateAnimalsAsPending()) &&
           existsAfter(/databases/$(database)/documents/animals/$(animalId));
 
         allow update: if false;
 
-        allow delete: if isSignedIn() &&
+        allow delete: if isApprovedUser() &&
           isValidId(animalId) &&
           isValidId(mediaId) &&
           (
@@ -289,10 +395,11 @@ service cloud.firestore {
 
     // --- COLLECTION: ACTIVITY LOGS (Append-only audit trail) ---
     match /activity_logs/{logId} {
-      allow get: if isSignedIn() && isValidId(logId) && (isAdmin() || existing().actorUid == request.auth.uid);
-      allow list: if isSignedIn() && (isAdmin() || resource.data.actorUid == request.auth.uid);
+      allow get: if isSignedIn() && isValidId(logId) && (isAdmin() || (!isBlockedUser() && existing().actorUid == request.auth.uid));
+      allow list: if isSignedIn() && (isAdmin() || (!isBlockedUser() && resource.data.actorUid == request.auth.uid));
 
       allow create: if isSignedIn() &&
+        !isBlockedUser() &&
         isValidId(logId) &&
         isValidActivityLog(incoming()) &&
         incoming().actorUid == request.auth.uid &&

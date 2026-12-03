@@ -6,12 +6,14 @@ import {
   CloudOff,
   CloudUpload,
   List,
+  LogOut,
   Map as MapIcon,
   Shield
 } from 'lucide-react';
 import { AppProvider, AppTab, useApp } from './context/AppContext';
 import { AnimalMedia, AnimalRecord } from './types/models';
 import { AuthScreen } from './components/AuthScreen';
+import { BlockedAccountView } from './components/BlockedAccountView';
 import {
   IosInstallBanner,
   PendingWritesWarningBanner,
@@ -35,7 +37,11 @@ const PawGuardShell: React.FC = () => {
   const {
     authReady,
     user,
+    accountStatus,
+    isPending,
+    isBlocked,
     isAdmin,
+    signOut,
     activeTab,
     setActiveTab,
     animals,
@@ -45,7 +51,8 @@ const PawGuardShell: React.FC = () => {
     isFromCache,
     hasPendingWrites,
     strings,
-    toastMessage
+    toastMessage,
+    showToast
   } = useApp();
 
   const {
@@ -95,6 +102,25 @@ const PawGuardShell: React.FC = () => {
         <AuthScreen />
       </>
     );
+  }
+
+  if (accountStatus === 'loading') {
+    return (
+      <div className="app-shell-dvh flex items-center justify-center bg-bg">
+        <div className="flex flex-col items-center gap-3">
+          <img
+            src="/icon-192.png"
+            alt="PawGuard"
+            className="h-16 w-16 animate-pulse rounded-2xl"
+          />
+          <p className="font-display text-sm font-bold text-primary">{strings.appName}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (isBlocked) {
+    return <BlockedAccountView />;
   }
 
   const navItems: Array<{ id: AppTab; label: string; icon: React.ReactNode; badge?: number }> = [
@@ -180,18 +206,31 @@ const PawGuardShell: React.FC = () => {
               </span>
             </div>
 
-            <div
-              data-testid="sync_status_pill"
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
-                !isOnline
-                  ? 'bg-amber-500/15 text-amber-800 dark:text-amber-200'
-                  : hasPendingWrites
-                    ? 'bg-secondary/15 text-secondary'
-                    : 'bg-primary-container/80 text-primary'
-              }`}
-            >
-              <SyncIcon className="h-3.5 w-3.5" />
-              <span>{syncLabel}</span>
+            <div className="flex items-center gap-2">
+              <div
+                data-testid="sync_status_pill"
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+                  !isOnline
+                    ? 'bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                    : hasPendingWrites
+                      ? 'bg-secondary/15 text-secondary'
+                      : 'bg-primary-container/80 text-primary'
+                }`}
+              >
+                <SyncIcon className="h-3.5 w-3.5" />
+                <span>{syncLabel}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                data-testid="topbar_logout_button"
+                aria-label={strings.topBarLogoutLabel}
+                title={strings.topBarLogoutLabel}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-border bg-bg px-2.5 text-xs font-semibold text-fg transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-700 active:scale-95 dark:hover:text-red-300"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">{strings.topBarLogoutLabel}</span>
+              </button>
             </div>
           </div>
 
@@ -272,8 +311,8 @@ const PawGuardShell: React.FC = () => {
         </nav>
       </div>
 
-      {/* Animal Detail Overlay */}
-      {selectedAnimal && !editorSession && (
+      {/* Animal Detail Overlay (approved users only) */}
+      {!isPending && selectedAnimal && !editorSession && (
         <AnimalDetailView
           animal={selectedAnimal}
           onClose={() => setSelectedAnimalId(null)}
@@ -293,7 +332,12 @@ const PawGuardShell: React.FC = () => {
           onClose={() => setEditorSession(null)}
           onSaved={(savedId) => {
             setEditorSession(null);
-            setSelectedAnimalId(savedId);
+            if (isPending) {
+              setSelectedAnimalId(null);
+              showToast(strings.pendingDropSavedMessage);
+            } else {
+              setSelectedAnimalId(savedId);
+            }
           }}
         />
       )}

@@ -1,13 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import {
+  AccountAccessState,
   ActivityLog,
   AnimalFilterState,
   AnimalRecord,
   AppLanguage,
   INITIAL_FILTER_STATE,
   UserProfile,
-  canRoleWrite,
+  canUserWriteAnimals,
+  isActiveAdmin,
   matchesAnimalFilter
 } from '../types/models';
 import {
@@ -15,17 +17,24 @@ import {
   consumePendingRedirectResult,
   getFirebaseBundle,
   isEmulatorModeEnabled,
+  mapEmailAuthError,
   resolveFirebaseBundleAsync,
+  sendPasswordResetForEmail,
+  signInWithEmailPassword,
   signInWithEmulatorEmailPassword,
   signInWithGoogleSmart,
-  signOutUser
+  signOutUser,
+  signUpWithEmailPassword
 } from '../firebase/config';
 import {
+  approveUser as approveUserRepo,
+  blockUser as blockUserRepo,
   ensureUserProfile,
   observeActivityLogs,
   observeAllUsersForAdmin,
   observeAnimals,
   observeUserProfile,
+  unblockUser as unblockUserRepo,
   updateUserLanguage
 } from '../firebase/repository';
 import { PwaStrings, getStrings } from '../i18n/strings';
@@ -39,8 +48,13 @@ interface AppContextValue {
   authReady: boolean;
   signingIn: boolean;
   authError: string | null;
+  clearAuthError: () => void;
   user: User | null;
   profile: UserProfile | null;
+  accountStatus: AccountAccessState;
+  isPending: boolean;
+  isBlocked: boolean;
+  isApproved: boolean;
   canWrite: boolean;
   isAdmin: boolean;
   language: AppLanguage;
@@ -48,8 +62,14 @@ interface AppContextValue {
   setLanguage: (lang: AppLanguage) => Promise<void>;
   isEmulatorMode: boolean;
   signIn: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (displayName: string, email: string, password: string) => Promise<void>;
+  resetPassword: (email: string) => Promise<boolean>;
   signInWithEmulator: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  approveUser: (target: UserProfile) => Promise<void>;
+  blockUser: (target: UserProfile, reason: string) => Promise<void>;
+  unblockUser: (target: UserProfile) => Promise<void>;
   activeTab: AppTab;
   setActiveTab: (tab: AppTab) => void;
   animals: AnimalRecord[];
@@ -120,8 +140,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const strings = useMemo(() => getStrings(language), [language]);
-  const isAdmin = profile?.role === 'admin';
-  const canWrite = canRoleWrite(profile?.role);
+  const accountStatus: AccountAccessState = useMemo(() => {
+    if (!user) return 'loading';
+    if (!profile || profile.uid !== user.uid) return 'loading';
+    return profile.status;
+  }, [user, profile]);
+  const isPending = accountStatus === 'pending';
+  const isBlocked = accountStatus === 'blocked';
+  const isApproved = accountStatus === 'approved';
+  const isAdmin = useMemo(() => isActiveAdmin(profile), [profile]);
+  const canWrite = useMemo(() => canUserWriteAnimals(profile), [profile]);
+
+  const clearAuthError = useCallback(() => setAuthError(null), []);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -229,9 +259,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firebase, user?.uid]);
 
-  // Live animals listener with offline metadata tracking
+  // Live animals listener — STRICTLY gated to approved users only (pending/blocked never read /animals)
   useEffect(() => {
-    if (!firebase || !user) return;
+    if (!firebase || !user || accountStatus !== 'approved') {
+      setAnimals([]);
+      setAnimalsLoading(false);
+      setAnimalsError(null);
+      if (accountStatus === 'blocked' || accountStatus === 'pending') {
+        setSelectedAnimalIdState(null);
+      }
+      return;
+    }
     setAnimalsLoading(true);
     setAnimalsError(null);
     const unsub = observeAnimals(
@@ -249,24 +287,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     );
     return unsub;
-  }, [firebase, user]);
+  }, [firebase, user, accountStatus]);
 
-  // Role-scoped activity logs listener
+  // Role-scoped activity logs listener (blocked users detach immediately)
   useEffect(() => {
-    if (!firebase || !user || !profile) return;
+    if (!firebase || !user || !profile || accountStatus === 'blocked' || accountStatus === 'loading') {
+      setActivityLogs([]);
+      return;
+    }
     const unsub = observeActivityLogs(
       firebase.db,
       user.uid,
-      profile.role === 'admin',
+      isAdmin,
       setActivityLogs,
       (err) => console.warn('Activity logs listener warning:', err)
     );
     return unsub;
-  }, [firebase, user, profile]);
+  }, [firebase, user, profile, accountStatus, isAdmin]);
 
-  // Admin-only team users listener (never runs for volunteers/viewers)
+  // Admin-only team users listener (never runs for volunteers/viewers/pending/blocked)
   useEffect(() => {
-    if (!firebase || !user || profile?.role !== 'admin') {
+    if (!firebase || !user || !isAdmin) {
       setAllUsers([]);
       return;
     }
@@ -274,7 +315,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       console.warn('Admin users listener warning:', err)
     );
     return unsub;
-  }, [firebase, user, profile?.role]);
+  }, [firebase, user, isAdmin]);
+
+  // If an active admin loses admin tab eligibility, switch back to map
+  useEffect(() => {
+    if (activeTab === 'admin' && !isAdmin) {
+      setActiveTab('map');
+    }
+  }, [activeTab, isAdmin]);
 
   const setLanguage = useCallback(
     async (lang: AppLanguage) => {
@@ -310,6 +358,57 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [firebase]);
 
+  const signInWithEmail = useCallback(
+    async (email: string, password: string) => {
+      if (!firebase) return;
+      setSigningIn(true);
+      setAuthError(null);
+      try {
+        await signInWithEmailPassword(firebase.auth, email, password);
+      } catch (err: unknown) {
+        setAuthError(mapEmailAuthError(err));
+      } finally {
+        setSigningIn(false);
+      }
+    },
+    [firebase]
+  );
+
+  const signUpWithEmail = useCallback(
+    async (displayName: string, email: string, password: string) => {
+      if (!firebase) return;
+      setSigningIn(true);
+      setAuthError(null);
+      try {
+        await signUpWithEmailPassword(firebase.auth, displayName, email, password);
+      } catch (err: unknown) {
+        setAuthError(mapEmailAuthError(err));
+      } finally {
+        setSigningIn(false);
+      }
+    },
+    [firebase]
+  );
+
+  const resetPassword = useCallback(
+    async (email: string): Promise<boolean> => {
+      if (!firebase) return false;
+      setSigningIn(true);
+      setAuthError(null);
+      try {
+        await sendPasswordResetForEmail(firebase.auth, email);
+        showToast(strings.authResetPasswordSent);
+        return true;
+      } catch (err: unknown) {
+        setAuthError(mapEmailAuthError(err));
+        return false;
+      } finally {
+        setSigningIn(false);
+      }
+    },
+    [firebase, showToast, strings.authResetPasswordSent]
+  );
+
   const signInWithEmulator = useCallback(
     async (email: string, password: string) => {
       if (!firebase || !isEmulatorMode) return;
@@ -329,8 +428,47 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const signOut = useCallback(async () => {
     if (!firebase) return;
     await signOutUser(firebase.auth);
+    setProfile(null);
+    setAnimals([]);
+    setActivityLogs([]);
+    setAllUsers([]);
+    setFilter(INITIAL_FILTER_STATE);
     setSelectedAnimalIdState(null);
+    setActiveTab('map');
+    setAuthError(null);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('animal');
+      window.history.replaceState({}, '', url.toString());
+    }
   }, [firebase]);
+
+  const approveUser = useCallback(
+    async (target: UserProfile) => {
+      if (!firebase || !profile || !isAdmin) return;
+      await approveUserRepo(firebase.db, profile, target);
+      showToast(`${target.displayName} → ${strings.accountStatusApproved}`);
+    },
+    [firebase, profile, isAdmin, showToast, strings.accountStatusApproved]
+  );
+
+  const blockUser = useCallback(
+    async (target: UserProfile, reason: string) => {
+      if (!firebase || !profile || !isAdmin) return;
+      await blockUserRepo(firebase.db, profile, target, reason);
+      showToast(`${target.displayName} → ${strings.accountStatusBlocked}`);
+    },
+    [firebase, profile, isAdmin, showToast, strings.accountStatusBlocked]
+  );
+
+  const unblockUser = useCallback(
+    async (target: UserProfile) => {
+      if (!firebase || !profile || !isAdmin) return;
+      await unblockUserRepo(firebase.db, profile, target);
+      showToast(`${target.displayName} → ${strings.accountStatusApproved}`);
+    },
+    [firebase, profile, isAdmin, showToast, strings.accountStatusApproved]
+  );
 
   const setSelectedAnimalId = useCallback((id: string | null) => {
     setSelectedAnimalIdState(id);
@@ -373,8 +511,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     authReady,
     signingIn,
     authError,
+    clearAuthError,
     user,
     profile,
+    accountStatus,
+    isPending,
+    isBlocked,
+    isApproved,
     canWrite,
     isAdmin,
     language,
@@ -382,8 +525,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setLanguage,
     isEmulatorMode,
     signIn,
+    signInWithEmail,
+    signUpWithEmail,
+    resetPassword,
     signInWithEmulator,
     signOut,
+    approveUser,
+    blockUser,
+    unblockUser,
     activeTab,
     setActiveTab,
     animals,

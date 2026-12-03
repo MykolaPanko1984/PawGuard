@@ -1,7 +1,12 @@
 import { Timestamp } from 'firebase/firestore';
 
 export const REGISTRY_SCOPE_PUBLIC = 'public_rescue';
-export const BOOTSTRAPPED_ADMIN_EMAIL = 'punkfranuk@gmail.com';
+export const PERMANENT_ADMIN_EMAIL = 'punkfranuk@gmail.com';
+export const BOOTSTRAPPED_ADMIN_EMAIL = PERMANENT_ADMIN_EMAIL;
+export const BOOTSTRAPPED_ADMIN_EMAILS: readonly string[] = [
+  PERMANENT_ADMIN_EMAIL,
+  'testtraveler23@gmail.com'
+] as const;
 export const DEFAULT_FIRESTORE_DATABASE_ID =
   'ai-studio-android-pawguard-3e0ccb54-f0ca-49d5-a00d-a019f3acfb8e';
 export const DEFAULT_LAT = 50.4501;
@@ -20,6 +25,8 @@ export type AnimalSpecies = 'DOG' | 'CAT';
 export type AnimalStatus = 'ON_STREET' | 'IN_SHELTER' | 'IN_FOSTER' | 'PLACED';
 export type AnimalSex = 'MALE' | 'FEMALE' | 'UNKNOWN';
 export type UserRole = 'admin' | 'volunteer' | 'viewer';
+export type UserStatus = 'pending' | 'approved' | 'blocked';
+export type AccountAccessState = 'loading' | 'pending' | 'approved' | 'blocked';
 export type AppLanguage = 'en' | 'uk';
 export type MediaType = 'PHOTO' | 'VIDEO' | 'MEDICAL_CARD';
 export type SearchScope = 'ALL' | 'TAG' | 'NAME' | 'LOCATION';
@@ -33,7 +40,10 @@ export type ActivityAction =
   | 'MEDICAL_PARSED'
   | 'MEDIA_ADDED'
   | 'ROLE_UPDATED'
-  | 'REPORT_EXPORTED';
+  | 'REPORT_EXPORTED'
+  | 'USER_APPROVED'
+  | 'USER_BLOCKED'
+  | 'USER_UNBLOCKED';
 
 export const PRESET_TAGS: readonly string[] = [
   'friendly',
@@ -59,6 +69,10 @@ export interface UserProfile {
   displayName: string;
   email: string;
   role: UserRole;
+  status: UserStatus;
+  statusUpdatedBy: string | null;
+  statusUpdatedAt: Timestamp | null;
+  blockReason: string | null;
   preferredLanguage: AppLanguage;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
@@ -98,6 +112,7 @@ export interface AnimalRecord {
   videoLink: string | null;
   createdByUid: string;
   createdByName: string;
+  createdByApprovedUser: boolean;
   updatedByUid: string;
   updatedByName: string;
   createdAt: Timestamp | null;
@@ -147,6 +162,7 @@ export interface AnimalFilterState {
   status: AnimalStatus | 'ALL';
   species: AnimalSpecies | 'ALL';
   urgentOnly: boolean;
+  unverifiedOnly: boolean;
 }
 
 export const INITIAL_FILTER_STATE: AnimalFilterState = {
@@ -155,7 +171,8 @@ export const INITIAL_FILTER_STATE: AnimalFilterState = {
   selectedTag: null,
   status: 'ALL',
   species: 'ALL',
-  urgentOnly: false
+  urgentOnly: false,
+  unverifiedOnly: false
 };
 
 export interface ParsedVoiceIntake {
@@ -178,26 +195,66 @@ export function canRoleWrite(role: UserRole | null | undefined): boolean {
   return role === 'admin' || role === 'volunteer';
 }
 
+export function isPermanentAdminEmail(email: string | null | undefined): boolean {
+  return Boolean(email) && email!.trim().toLowerCase() === PERMANENT_ADMIN_EMAIL;
+}
+
+export function isProtectedAdminEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  return BOOTSTRAPPED_ADMIN_EMAILS.includes(normalized);
+}
+
 export function isBootstrappedAdminEmail(
   email: string | null | undefined,
   emailVerified: boolean
 ): boolean {
-  return (
-    emailVerified &&
-    Boolean(email) &&
-    email!.trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL
-  );
+  return emailVerified && isProtectedAdminEmail(email);
+}
+
+export function isProtectedAdminProfile(profile: Pick<UserProfile, 'email'> | null | undefined): boolean {
+  return isProtectedAdminEmail(profile?.email);
+}
+
+export function resolveUserStatus(rawStatus: unknown, email?: string | null): UserStatus {
+  if (isProtectedAdminEmail(email)) return 'approved';
+  const normalized = String(rawStatus ?? '').trim().toLowerCase();
+  if (normalized === 'pending') return 'pending';
+  if (normalized === 'blocked') return 'blocked';
+  // Legacy user records without a status field are grandfathered as approved
+  return 'approved';
+}
+
+export function isActiveAdmin(profile: UserProfile | null | undefined): boolean {
+  if (!profile) return false;
+  if (isProtectedAdminEmail(profile.email)) return true;
+  return profile.role === 'admin' && profile.status === 'approved';
+}
+
+export function canUserWriteAnimals(profile: UserProfile | null | undefined): boolean {
+  if (!profile) return false;
+  if (isProtectedAdminEmail(profile.email)) return true;
+  if (profile.status === 'blocked') return false;
+  if (profile.status === 'pending') return true; // Blind-drop create allowed
+  return canRoleWrite(profile.role);
 }
 
 /**
- * Computes initial role on first login strictly matching firestore.rules line 186:
- * new users must be created with role == 'volunteer' (or 'admin' for bootstrapped admin).
+ * Computes initial role on first login strictly matching firestore.rules:
+ * new users must be created with role == 'volunteer' (or 'admin' for bootstrapped admin emails).
  */
 export function resolveInitialSignupRole(
   email: string | null | undefined,
   emailVerified: boolean
 ): UserRole {
   return isBootstrappedAdminEmail(email, emailVerified) ? 'admin' : 'volunteer';
+}
+
+export function resolveInitialSignupStatus(
+  email: string | null | undefined,
+  emailVerified: boolean
+): UserStatus {
+  return isBootstrappedAdminEmail(email, emailVerified) ? 'approved' : 'pending';
 }
 
 export function normalizeSingleTag(raw: string): string {
@@ -400,6 +457,7 @@ export function matchesAnimalFilter(animal: AnimalRecord, filter: AnimalFilterSt
   if (filter.status !== 'ALL' && animal.status !== filter.status) return false;
   if (filter.species !== 'ALL' && animal.species !== filter.species) return false;
   if (filter.urgentOnly && !animal.urgentAdoption) return false;
+  if (filter.unverifiedOnly && animal.createdByApprovedUser) return false;
 
   if (filter.selectedTag) {
     const wanted = filter.selectedTag.trim().toLowerCase();

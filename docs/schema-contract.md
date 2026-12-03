@@ -11,7 +11,8 @@ This document is the **single source of truth** shared by the **PawGuard Android
 | Firebase Project ID | `gen-lang-client-0542576536` |
 | Firestore Database ID *(non-default!)* | `ai-studio-android-pawguard-3e0ccb54-f0ca-49d5-a00d-a019f3acfb8e` |
 | Public Registry Scope Constant | `public_rescue` |
-| Bootstrapped Admin Email | `punkfranuk@gmail.com` |
+| Permanent Always-Admin Email | `punkfranuk@gmail.com` |
+| Bootstrapped Default Admin Emails | `punkfranuk@gmail.com`, `testtraveler23@gmail.com` |
 
 > **CRITICAL:** Both clients **must** connect explicitly to the named Firestore database ID above—never the `(default)` database.
 
@@ -30,23 +31,29 @@ Every document ID across all collections must satisfy `isValidId(id)`:
 
 ### 3.1 `/users/{uid}` (`UserProfile`)
 
-**Allowed Keys (exact set on create):** `uid`, `displayName`, `email`, `role`, `preferredLanguage`, `createdAt`, `updatedAt`
+**Allowed Keys (exact set on create):** `uid`, `displayName`, `email`, `role`, `status`, `preferredLanguage`, `createdAt`, `updatedAt`
+
+**Optional Audit Keys (set on admin status updates):** `statusUpdatedBy`, `statusUpdatedAt`, `blockReason`
 
 | Field | Type | Constraints |
 | :--- | :--- | :--- |
 | `uid` | `string` | `1..128` chars; must equal `{uid}` path param and `request.auth.uid` on create; immutable on update. |
 | `displayName` | `string` | `1..80` chars. |
 | `email` | `string` | `0..150` chars. |
-| `role` | `string` | Enum: `"admin" \| "volunteer" \| "viewer"`. **On create:** must be `"volunteer"` (or `"admin"` only when `email_verified == true` and `email == "punkfranuk@gmail.com"`). Creating a user with `"viewer"` is rejected by `firestore.rules`. |
+| `role` | `string` | Enum: `"admin" \| "volunteer" \| "viewer"`. **On create:** must be `"volunteer"` (or `"admin"` only when `email_verified == true` and email is `punkfranuk@gmail.com` or `testtraveler23@gmail.com`). |
+| `status` | `string` | Enum: `"pending" \| "approved" \| "blocked"`. **On create:** must be `"pending"` (or `"approved"` for verified bootstrapped admins). Legacy docs without `status` are grandfathered as `"approved"`. |
+| `statusUpdatedBy` | `string?` | Optional (`1..128` chars); required to equal `request.auth.uid` whenever an admin changes `status`. |
+| `statusUpdatedAt` | `Timestamp?` | Optional (`<= request.time`); required via `serverTimestamp()` whenever an admin changes `status`. |
+| `blockReason` | `string?` | Optional (`0..300` chars); set when blocking, cleared to `null`/empty when unblocking. |
 | `preferredLanguage` | `string` | Enum: `"en" \| "uk"`. |
 | `createdAt` | `Timestamp` | `serverTimestamp()`, `<= request.time`, immutable on update. |
 | `updatedAt` | `Timestamp` | `serverTimestamp()`, `<= request.time`. |
 
 **Access Rules:**
-- `get`: owner (`request.auth.uid == userId`) or `admin`.
-- `list`: **`admin` only** — non-admin clients must never subscribe to `/users`.
-- `update`: owner may only update `displayName`, `preferredLanguage`, `updatedAt` (cannot change `role`); `admin` may also update `role`.
-- `delete`: `admin` only.
+- `get`: owner (`request.auth.uid == userId`, including pending/blocked users so the client can render status/blockReason) or active `admin`.
+- `list`: **active `admin` only** — non-admin clients must never subscribe to `/users`.
+- `update`: non-blocked owner may only update `displayName`, `preferredLanguage`, `updatedAt`; verified bootstrapped admins may self-heal their own `role`/`status` to `admin`/`approved`; active `admin` may update another user's `role`/`status`/audit fields (cannot self-demote/self-block, cannot demote/block default admin emails, cannot promote unapproved users to `admin`, and blocking is restricted to `volunteer` accounts).
+- `delete`: active `admin` only (cannot delete self or protected default admin emails).
 
 ---
 
@@ -81,6 +88,7 @@ Every document ID across all collections must satisfy `isValidId(id)`:
 | `photoCount` | `int` | `0..20` (app UI caps pet photos at **3**). |
 | `videoCount` | `int` | `0..10`. |
 | `videoLink` | `string?` | Optional, `<= 500` chars. |
+| `createdByApprovedUser` | `boolean` | Required on new creates (`true` for approved users/admins, `false` for `pending` blind-drop submissions); optional on legacy docs (defaults to `true`). |
 | `createdByUid` / `createdByName` | `string` | `1..128` / `1..80` chars; **immutable on update**. |
 | `updatedByUid` / `updatedByName` | `string` | `1..128` / `1..80` chars; `updatedByUid` must equal `request.auth.uid` on write. |
 | `createdAt` | `Timestamp` | `serverTimestamp()`, `<= request.time`, **immutable on update**. |
@@ -88,9 +96,10 @@ Every document ID across all collections must satisfy `isValidId(id)`:
 | `updateHistory` | `RecordDateEntry[]?` | **Max 50 entries**. Each entry has **exact 4 keys**: `{ timestamp: Timestamp, updatedByUid: string(1..128), updatedByName: string(1..80), action: "CREATED" \| "UPDATED" \| "STATUS_CHANGED" }`. Before updating `updatedAt`, archive the prior `updatedAt` (or `createdAt`) and prior editor into `updateHistory`. |
 
 **Access Rules:**
-- `get` / `list`: any signed-in user where `registryScope == "public_rescue"`.
-- `create` / `update`: `admin` or `volunteer` (`PLACED` updates restricted to `admin`).
-- `delete`: `admin`, or `volunteer` who originally created the record (`createdByUid == request.auth.uid`).
+- `get` / `list`: **approved** signed-in users (or bootstrapped admins) where `registryScope == "public_rescue"`. Both `pending` and `blocked` users are denied reads at the rules level.
+- `create`: approved `admin`/`volunteer` (must set `createdByApprovedUser: true`), OR `pending` `volunteer` (blind drop — must set `createdByApprovedUser: false`).
+- `update`: approved `admin` or `volunteer` (`PLACED` updates restricted to `admin`).
+- `delete`: approved `admin`, or approved `volunteer` who originally created the record (`createdByUid == request.auth.uid`).
 
 ---
 
@@ -128,14 +137,14 @@ Every document ID across all collections must satisfy `isValidId(id)`:
 | `actorUid` | `string` | Must equal `request.auth.uid` (`1..128` chars). |
 | `actorName` | `string` | `1..80` chars. |
 | `actorRole` | `string` | Enum: `"admin" \| "volunteer" \| "viewer"`. |
-| `action` | `string` | Exact enum: `"ANIMAL_CREATED" \| "ANIMAL_UPDATED" \| "STATUS_CHANGED" \| "ANIMAL_DELETED" \| "MEDICAL_PARSED" \| "MEDIA_ADDED" \| "ROLE_UPDATED" \| "REPORT_EXPORTED"`. |
+| `action` | `string` | Exact enum: `"ANIMAL_CREATED" \| "ANIMAL_UPDATED" \| "STATUS_CHANGED" \| "ANIMAL_DELETED" \| "MEDICAL_PARSED" \| "MEDIA_ADDED" \| "ROLE_UPDATED" \| "REPORT_EXPORTED" \| "USER_APPROVED" \| "USER_BLOCKED" \| "USER_UNBLOCKED"`. |
 | `targetId` | `string` | `0..128` chars. |
 | `targetName` | `string` | `0..120` chars. |
 | `details` | `string` | `0..500` chars. |
 | `createdAt` | `Timestamp` | `serverTimestamp()`, `<= request.time`. |
 
 **Access Rules:**
-- `list`: `admin` may list all logs; **non-admins MUST query with `where("actorUid", "==", request.auth.uid)`** or Firestore will reject the query.
+- `list`: active `admin` may list all logs; non-blocked non-admins MUST query with `where("actorUid", "==", request.auth.uid)`. Blocked users are denied all access.
 - `update` / `delete`: always `false`.
 
 ---

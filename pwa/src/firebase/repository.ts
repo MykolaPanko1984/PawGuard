@@ -37,9 +37,14 @@ import {
   RecordDateEntry,
   UserProfile,
   UserRole,
+  UserStatus,
   buildNextUpdateHistory,
+  isBootstrappedAdminEmail,
+  isProtectedAdminEmail,
   normalizeRecordHistoryAction,
   resolveInitialSignupRole,
+  resolveInitialSignupStatus,
+  resolveUserStatus,
   safeLat,
   safeLng,
   sanitizeAnimalTags
@@ -103,16 +108,24 @@ function parseTimestamp(value: unknown): Timestamp | null {
 
 function parseUserDoc(snap: DocumentSnapshot<DocumentData>): UserProfile {
   const d = snap.data({ serverTimestamps: 'estimate' }) ?? {};
-  const rawRole = String(d.role ?? 'viewer').toLowerCase();
-  const role: UserRole =
-    rawRole === 'admin' || rawRole === 'volunteer' || rawRole === 'viewer' ? rawRole : 'viewer';
+  const email = String(d.email ?? '');
+  const isProtected = isProtectedAdminEmail(email);
+  const rawRole = String(d.role ?? 'volunteer').toLowerCase();
+  const parsedRole: UserRole =
+    rawRole === 'admin' || rawRole === 'volunteer' || rawRole === 'viewer' ? rawRole : 'volunteer';
+  const role: UserRole = isProtected ? 'admin' : parsedRole;
+  const status: UserStatus = resolveUserStatus(d.status, email);
   const lang: AppLanguage = d.preferredLanguage === 'uk' ? 'uk' : 'en';
   return {
     id: snap.id,
     uid: String(d.uid ?? snap.id),
     displayName: String(d.displayName ?? 'Rescuer'),
-    email: String(d.email ?? ''),
+    email,
     role,
+    status,
+    statusUpdatedBy: typeof d.statusUpdatedBy === 'string' ? d.statusUpdatedBy : null,
+    statusUpdatedAt: parseTimestamp(d.statusUpdatedAt),
+    blockReason: typeof d.blockReason === 'string' ? d.blockReason : null,
     preferredLanguage: lang,
     createdAt: parseTimestamp(d.createdAt),
     updatedAt: parseTimestamp(d.updatedAt)
@@ -168,6 +181,7 @@ function parseAnimalDoc(snap: QueryDocumentSnapshot<DocumentData> | DocumentSnap
     videoLink: typeof d.videoLink === 'string' ? d.videoLink : null,
     createdByUid: String(d.createdByUid ?? ''),
     createdByName: String(d.createdByName ?? ''),
+    createdByApprovedUser: d.createdByApprovedUser !== false,
     updatedByUid: String(d.updatedByUid ?? ''),
     updatedByName: String(d.updatedByName ?? ''),
     createdAt: parseTimestamp(d.createdAt),
@@ -215,8 +229,11 @@ function parseActivityDoc(snap: QueryDocumentSnapshot<DocumentData>): ActivityLo
 }
 
 /**
- * Ensures /users/{uid} exists matching firestore.rules line 186:
- * new users must be created with role == 'volunteer' (or 'admin' for bootstrapped admin email).
+ * Ensures /users/{uid} exists matching firestore.rules:
+ * - Bootstrapped admin emails (punkfranuk@gmail.com, testtraveler23@gmail.com) with verified email
+ *   get role='admin' + status='approved' (and self-heal if stale).
+ * - All other new users start as role='volunteer' + status='pending'.
+ * - Legacy docs missing `status` are grandfathered as 'approved' in parseUserDoc.
  */
 export async function ensureUserProfile(
   db: Firestore,
@@ -225,11 +242,34 @@ export async function ensureUserProfile(
 ): Promise<UserProfile> {
   const ref = doc(db, 'users', user.uid);
   const snap = await getDoc(ref);
+  const isBootstrapped = isBootstrappedAdminEmail(user.email, user.emailVerified);
+
   if (snap.exists()) {
-    return parseUserDoc(snap);
+    const raw = snap.data() ?? {};
+    const parsed = parseUserDoc(snap);
+    if (isBootstrapped && (raw.role !== 'admin' || raw.status !== 'approved')) {
+      try {
+        await updateDoc(ref, {
+          role: 'admin',
+          status: 'approved',
+          blockReason: null,
+          updatedAt: serverTimestamp()
+        });
+      } catch {
+        // Non-fatal if offline; parseUserDoc already resolves protected admin role/status
+      }
+      return {
+        ...parsed,
+        role: 'admin',
+        status: 'approved',
+        blockReason: null
+      };
+    }
+    return parsed;
   }
 
   const initialRole = resolveInitialSignupRole(user.email, user.emailVerified);
+  const initialStatus = resolveInitialSignupStatus(user.email, user.emailVerified);
   const displayName = resolveDisplayName(user);
   const email = (user.email ?? '').slice(0, 150);
   const lang: AppLanguage = preferredLanguage === 'uk' ? 'uk' : 'en';
@@ -239,6 +279,10 @@ export async function ensureUserProfile(
     displayName,
     email,
     role: initialRole,
+    status: initialStatus,
+    statusUpdatedBy: null,
+    statusUpdatedAt: null,
+    blockReason: null,
     preferredLanguage: lang,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
@@ -250,6 +294,10 @@ export async function ensureUserProfile(
     displayName,
     email,
     role: initialRole,
+    status: initialStatus,
+    statusUpdatedBy: null,
+    statusUpdatedAt: null,
+    blockReason: null,
     preferredLanguage: lang,
     createdAt: Timestamp.now(),
     updatedAt: Timestamp.now()
@@ -457,6 +505,7 @@ export async function createAnimalWithMedia(
     videoLink: payload.videoLink?.trim() ? payload.videoLink.trim().slice(0, 500) : null,
     createdByUid: actor.uid,
     createdByName: actor.displayName.slice(0, 80),
+    createdByApprovedUser: actor.status === 'approved',
     updatedByUid: actor.uid,
     updatedByName: actor.displayName.slice(0, 80),
     createdAt: serverTimestamp(),
@@ -656,6 +705,15 @@ export async function updateUserRole(
   targetUser: UserProfile,
   newRole: UserRole
 ): Promise<void> {
+  if (targetUser.uid === adminActor.uid) {
+    throw new Error('You cannot change your own role.');
+  }
+  if (isProtectedAdminEmail(targetUser.email)) {
+    throw new Error('Default admin accounts are permanently protected.');
+  }
+  if (targetUser.status !== 'approved') {
+    throw new Error('Approve this user before changing their role.');
+  }
   const batch = writeBatch(db);
   batch.update(doc(db, 'users', targetUser.uid), {
     role: newRole,
@@ -669,6 +727,107 @@ export async function updateUserRole(
     targetId: targetUser.uid,
     targetName: targetUser.displayName.slice(0, 120),
     details: `Role ${targetUser.role} -> ${newRole}`.slice(0, 500),
+    createdAt: serverTimestamp()
+  });
+  await batch.commit();
+}
+
+export async function approveUser(
+  db: Firestore,
+  adminActor: UserProfile,
+  targetUser: UserProfile
+): Promise<void> {
+  if (targetUser.uid === adminActor.uid) {
+    throw new Error('You cannot modify your own account status.');
+  }
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', targetUser.uid), {
+    status: 'approved',
+    statusUpdatedBy: adminActor.uid,
+    statusUpdatedAt: serverTimestamp(),
+    blockReason: null,
+    updatedAt: serverTimestamp()
+  });
+  batch.set(doc(db, 'activity_logs', generateDocId('log')), {
+    actorUid: adminActor.uid,
+    actorName: adminActor.displayName.slice(0, 80),
+    actorRole: adminActor.role,
+    action: 'USER_APPROVED',
+    targetId: targetUser.uid,
+    targetName: targetUser.displayName.slice(0, 120),
+    details: `Approved ${targetUser.email}`.slice(0, 500),
+    createdAt: serverTimestamp()
+  });
+  await batch.commit();
+}
+
+export async function blockUser(
+  db: Firestore,
+  adminActor: UserProfile,
+  targetUser: UserProfile,
+  reason: string
+): Promise<void> {
+  if (targetUser.uid === adminActor.uid) {
+    throw new Error('You cannot block your own account.');
+  }
+  if (isProtectedAdminEmail(targetUser.email)) {
+    throw new Error('Default admin accounts are permanently protected.');
+  }
+  if (targetUser.role !== 'volunteer') {
+    throw new Error('Only volunteer accounts can be blocked. Demote an admin first.');
+  }
+  const cleanReason = reason.trim().slice(0, 300);
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', targetUser.uid), {
+    status: 'blocked',
+    statusUpdatedBy: adminActor.uid,
+    statusUpdatedAt: serverTimestamp(),
+    blockReason: cleanReason || null,
+    updatedAt: serverTimestamp()
+  });
+  batch.set(doc(db, 'activity_logs', generateDocId('log')), {
+    actorUid: adminActor.uid,
+    actorName: adminActor.displayName.slice(0, 80),
+    actorRole: adminActor.role,
+    action: 'USER_BLOCKED',
+    targetId: targetUser.uid,
+    targetName: targetUser.displayName.slice(0, 120),
+    details: (cleanReason ? `Blocked ${targetUser.email}: ${cleanReason}` : `Blocked ${targetUser.email}`).slice(
+      0,
+      500
+    ),
+    createdAt: serverTimestamp()
+  });
+  await batch.commit();
+}
+
+export async function unblockUser(
+  db: Firestore,
+  adminActor: UserProfile,
+  targetUser: UserProfile
+): Promise<void> {
+  if (targetUser.uid === adminActor.uid) {
+    throw new Error('You cannot modify your own account status.');
+  }
+  if (isProtectedAdminEmail(targetUser.email)) {
+    throw new Error('Default admin accounts are permanently protected.');
+  }
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', targetUser.uid), {
+    status: 'approved',
+    statusUpdatedBy: adminActor.uid,
+    statusUpdatedAt: serverTimestamp(),
+    blockReason: null,
+    updatedAt: serverTimestamp()
+  });
+  batch.set(doc(db, 'activity_logs', generateDocId('log')), {
+    actorUid: adminActor.uid,
+    actorName: adminActor.displayName.slice(0, 80),
+    actorRole: adminActor.role,
+    action: 'USER_UNBLOCKED',
+    targetId: targetUser.uid,
+    targetName: targetUser.displayName.slice(0, 120),
+    details: `Unblocked ${targetUser.email}`.slice(0, 500),
     createdAt: serverTimestamp()
   });
   await batch.commit();

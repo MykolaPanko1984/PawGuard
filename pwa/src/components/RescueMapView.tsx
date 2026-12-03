@@ -16,6 +16,7 @@ import {
   DEFAULT_LNG,
   STATUS_COLORS
 } from '../types/models';
+import { PendingApprovalBanner } from './Banners';
 import { SearchFilterBar } from './SearchFilterBar';
 import { BlobImage } from './BlobImage';
 import { buildExternalMapsUrl } from '../utils/ios';
@@ -118,6 +119,7 @@ export const RescueMapView: React.FC<{
 }> = ({ onCreateAtLocation }) => {
   const {
     filteredAnimals,
+    isPending,
     canWrite,
     isOnline,
     setSelectedAnimalId,
@@ -196,7 +198,7 @@ export const RescueMapView: React.FC<{
     const map = mapRef.current;
     if (!map) return;
     const onClick = (e: L.LeafletMouseEvent) => {
-      if (pinMode && canWrite) {
+      if ((pinMode || isPending) && canWrite) {
         setPinMode(false);
         onCreateAtLocation(e.latlng.lat, e.latlng.lng);
       } else {
@@ -207,11 +209,11 @@ export const RescueMapView: React.FC<{
     return () => {
       map.off('click', onClick);
     };
-  }, [pinMode, canWrite, onCreateAtLocation]);
+  }, [pinMode, isPending, canWrite, onCreateAtLocation]);
 
   const clusters = useMemo(
-    () => clusterAnimalsByZoom(filteredAnimals, zoom),
-    [filteredAnimals, zoom]
+    () => (isPending ? [] : clusterAnimalsByZoom(filteredAnimals, zoom)),
+    [filteredAnimals, isPending, zoom]
   );
 
   // Sync clustered markers
@@ -300,11 +302,15 @@ export const RescueMapView: React.FC<{
 
   return (
     <div className="relative isolate flex h-full w-full flex-col overflow-hidden">
-      {/* Floating unified search bar + tap-to-pin pill stacked cleanly without overlap */}
+      {/* Floating unified search bar (or Pending Approval banner) */}
       <div className="pointer-events-none absolute inset-x-3 top-3 z-[420]">
         <div className="mx-auto flex max-w-xl flex-col items-center gap-2">
           <div className="pointer-events-auto w-full">
-            <SearchFilterBar compact searchInputTestId="map_search_input" />
+            {isPending ? (
+              <PendingApprovalBanner strings={strings} subtitle={strings.pendingEmptyMapSubtitle} />
+            ) : (
+              <SearchFilterBar compact searchInputTestId="map_search_input" />
+            )}
           </div>
           {pinMode && (
             <div className="pointer-events-auto rounded-full bg-primary px-4 py-2 text-xs font-semibold text-on-primary shadow-lg">
@@ -322,7 +328,7 @@ export const RescueMapView: React.FC<{
         <OfflineMapFallbackOverlay
           lat={center.lat}
           lng={center.lng}
-          animals={filteredAnimals}
+          animals={isPending ? [] : filteredAnimals}
           onSelectAnimal={setSelectedAnimalId}
           strings={strings}
         />

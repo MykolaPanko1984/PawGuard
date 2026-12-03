@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -80,11 +82,14 @@ import com.example.model.AnimalStatus
 import com.example.model.UserRole
 import com.example.ui.components.AnimalTagBadge
 import com.example.ui.components.Base64PhotoBox
+import com.example.ui.components.PendingApprovalBanner
 import com.example.ui.components.ShelterNameDialog
 import com.example.ui.components.StatusDropdownPill
+import com.example.ui.components.UnverifiedSubmissionBadge
 import com.example.ui.components.accentColor
 import com.example.ui.components.formatRecordShortDate
 import com.example.ui.components.shareUrgentAnimalIntent
+import com.example.ui.theme.StatusShelterBg
 import com.example.ui.theme.StatusShelterYellow
 import com.example.ui.theme.StatusStreetBg
 import com.example.ui.theme.StatusStreetRed
@@ -114,7 +119,9 @@ fun AnimalsListScreen(
     availableTags: List<String> = emptyList(),
     onSearchScopeChange: (SearchScope) -> Unit = {},
     onSelectedTagChange: (String?) -> Unit = {},
-    onClearFilters: () -> Unit = {}
+    onClearFilters: () -> Unit = {},
+    isPendingUser: Boolean = false,
+    onToggleUnverifiedOnly: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -122,6 +129,62 @@ fun AnimalsListScreen(
     var pendingShelterAnimal by remember { mutableStateOf<AnimalRecord?>(null) }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        if (isPendingUser) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("pending_animals_empty_state")
+            ) {
+                PendingApprovalBanner()
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 24.dp)
+                ) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(R.drawable.img_empty_animals_1796036960946)
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = strings.pendingEmptyListTitle,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(width = 210.dp, height = 156.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = strings.pendingEmptyListTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = strings.pendingEmptyListSubtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(20.dp))
+                    Button(
+                        onClick = onAddAnimal,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .height(50.dp)
+                            .testTag("pending_submit_pet_cta")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.pendingSubmitPetCta, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        } else {
         Column(modifier = Modifier.fillMaxSize()) {
             // Search bar + Export button row
             Row(
@@ -335,6 +398,24 @@ fun AnimalsListScreen(
                     ),
                     modifier = Modifier.testTag("urgent_filter_chip")
                 )
+                FilterChip(
+                    selected = filters.unverifiedOnly,
+                    onClick = onToggleUnverifiedOnly,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.WarningAmber,
+                            contentDescription = null,
+                            tint = StatusShelterYellow,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text(strings.unverifiedOnlyFilter) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = StatusShelterBg,
+                        selectedLabelColor = StatusShelterYellow
+                    ),
+                    modifier = Modifier.testTag("unverified_filter_chip")
+                )
                 AnimalSpecies.entries.forEach { sp ->
                     FilterChip(
                         selected = filters.species == sp,
@@ -435,6 +516,7 @@ fun AnimalsListScreen(
                     }
                 }
             }
+        }
         }
 
         if (userRole.canWrite()) {
@@ -592,6 +674,11 @@ private fun AnimalDirectoryCard(
                         }
                     }
                 }
+            }
+
+            if (!animal.createdByApprovedUser) {
+                Spacer(Modifier.height(8.dp))
+                UnverifiedSubmissionBadge()
             }
 
             if (animal.urgentAdoption) {

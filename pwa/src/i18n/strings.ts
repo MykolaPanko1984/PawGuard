@@ -122,6 +122,54 @@ export interface PwaStrings {
   roleLabels: Record<UserRole, string>;
   scopeLabels: Record<SearchScope, string>;
   presetTagLabels: Record<string, string>;
+  // RBAC, Moderation, Blind Drop & Email/Password Auth
+  accountStatusPending: string;
+  accountStatusApproved: string;
+  accountStatusBlocked: string;
+  accountStatusLabel: string;
+  pendingApprovalTitle: string;
+  pendingApprovalSubtitle: string;
+  pendingEmptyListTitle: string;
+  pendingEmptyListSubtitle: string;
+  pendingEmptyMapSubtitle: string;
+  pendingSubmitPetCta: string;
+  pendingDropSavedMessage: string;
+  blockedAccountTitle: string;
+  blockedAccountSubtitle: string;
+  blockedReasonLabel: string;
+  blockedContactAdminHint: string;
+  unverifiedSubmissionBadge: string;
+  unverifiedOnlyFilter: string;
+  topBarLogoutLabel: string;
+  userDirectoryTitle: string;
+  searchUsersPlaceholder: string;
+  filterAllUsers: string;
+  filterPendingUsers: string;
+  filterApprovedUsers: string;
+  filterBlockedUsers: string;
+  approveAction: string;
+  blockAction: string;
+  unblockAction: string;
+  protectedAdminBadge: string;
+  currentYouBadge: string;
+  blockUserDialogTitle: string;
+  blockUserDialogBody: string;
+  blockReasonPlaceholder: string;
+  statusUpdatedByPrefix: string;
+  noUsersMatchFilter: string;
+  authDividerOrEmail: string;
+  authTabSignIn: string;
+  authTabSignUp: string;
+  authFieldFullName: string;
+  authFieldEmail: string;
+  authFieldPassword: string;
+  authFieldConfirmPassword: string;
+  authSignInEmailButton: string;
+  authSignUpEmailButton: string;
+  authForgotPassword: string;
+  authResetPasswordSent: string;
+  authPasswordMismatchError: string;
+  authEmailPendingHint: string;
 }
 
 export const EN_STRINGS: PwaStrings = {
@@ -281,7 +329,62 @@ export const EN_STRINGS: PwaStrings = {
     'puppy/kitten': 'puppy/kitten',
     injured: 'injured',
     collar: 'collar'
-  }
+  },
+  accountStatusPending: 'Pending Approval',
+  accountStatusApproved: 'Approved',
+  accountStatusBlocked: 'Blocked',
+  accountStatusLabel: 'Account Status',
+  pendingApprovalTitle: 'Account Pending Admin Approval',
+  pendingApprovalSubtitle:
+    'You can submit new homeless pet reports right now. Full catalog and map access unlocks once an admin approves your account.',
+  pendingEmptyListTitle: 'Catalog locked until approved',
+  pendingEmptyListSubtitle:
+    'Your submissions are safely sent to admins for verification, while existing rescue records stay private until your account is approved.',
+  pendingEmptyMapSubtitle:
+    'Tap the pin button or + to submit a new stray sighting. Existing rescue pins will appear once an admin approves your account.',
+  pendingSubmitPetCta: 'Submit New Pet Report',
+  pendingDropSavedMessage:
+    'Pet submitted for review! Full catalog access unlocks after admin approval.',
+  blockedAccountTitle: 'Account Access Restricted',
+  blockedAccountSubtitle:
+    'Your PawGuard account has been blocked by an administrator and can no longer view or submit rescue records.',
+  blockedReasonLabel: 'Reason provided by administrator',
+  blockedContactAdminHint:
+    'If you believe this was a mistake, please contact your rescue coordinator.',
+  unverifiedSubmissionBadge: 'Unverified Submission',
+  unverifiedOnlyFilter: 'Unverified',
+  topBarLogoutLabel: 'Log out',
+  userDirectoryTitle: 'User Directory & Approvals',
+  searchUsersPlaceholder: 'Search users by name or email…',
+  filterAllUsers: 'All',
+  filterPendingUsers: 'Pending',
+  filterApprovedUsers: 'Approved',
+  filterBlockedUsers: 'Blocked',
+  approveAction: 'Approve',
+  blockAction: 'Block',
+  unblockAction: 'Unblock',
+  protectedAdminBadge: 'Protected Admin',
+  currentYouBadge: 'You',
+  blockUserDialogTitle: 'Block volunteer account?',
+  blockUserDialogBody:
+    'This user will immediately lose access to the rescue registry and see the Blocked Account screen.',
+  blockReasonPlaceholder: 'Optional reason (e.g. duplicate spam reports)',
+  statusUpdatedByPrefix: 'Moderated',
+  noUsersMatchFilter: 'No users match this filter.',
+  authDividerOrEmail: 'or continue with email',
+  authTabSignIn: 'Sign In',
+  authTabSignUp: 'Create Account',
+  authFieldFullName: 'Full Name',
+  authFieldEmail: 'Email Address',
+  authFieldPassword: 'Password',
+  authFieldConfirmPassword: 'Confirm Password',
+  authSignInEmailButton: 'Sign In with Email',
+  authSignUpEmailButton: 'Create Account',
+  authForgotPassword: 'Forgot password?',
+  authResetPasswordSent: 'Password reset link sent to your email.',
+  authPasswordMismatchError: 'Passwords do not match.',
+  authEmailPendingHint:
+    'New volunteer accounts start as Pending Approval until verified by an admin.'
 };
 
 export const UK_STRINGS: PwaStrings = {
@@ -441,7 +544,62 @@ export const UK_STRINGS: PwaStrings = {
     'puppy/kitten': 'цуценя/кошеня',
     injured: 'травмований',
     collar: 'в нашийнику'
-  }
+  },
+  accountStatusPending: 'Очікує схвалення',
+  accountStatusApproved: 'Схвалено',
+  accountStatusBlocked: 'Заблоковано',
+  accountStatusLabel: 'Статус акаунта',
+  pendingApprovalTitle: 'Акаунт очікує схвалення адміністратора',
+  pendingApprovalSubtitle:
+    'Ви вже можете додавати нові записи про безпритульних тварин. Повний доступ до каталогу та мапи відкриється після схвалення адміністратором.',
+  pendingEmptyListTitle: 'Каталог відкриється після схвалення',
+  pendingEmptyListSubtitle:
+    'Ваші заявки надійно передаються адміністраторам на перевірку, а існуючий реєстр тварин залишається прихованим до схвалення акаунта.',
+  pendingEmptyMapSubtitle:
+    'Натисніть кнопку піну або +, щоб додати нову тварину. Існуючі мітки з’являться після схвалення акаунта адміністратором.',
+  pendingSubmitPetCta: 'Додати звіт про тварину',
+  pendingDropSavedMessage:
+    'Запис надіслано на перевірку! Повний каталог відкриється після схвалення адміністратором.',
+  blockedAccountTitle: 'Доступ до акаунта обмежено',
+  blockedAccountSubtitle:
+    'Ваш акаунт PawGuard заблоковано адміністратором. Перегляд і додавання записів недоступні.',
+  blockedReasonLabel: 'Причина від адміністратора',
+  blockedContactAdminHint:
+    'Якщо ви вважаєте, що це помилка, зверніться до координатора волонтерів.',
+  unverifiedSubmissionBadge: 'Неперевірена заявка',
+  unverifiedOnlyFilter: 'Неперевірені',
+  topBarLogoutLabel: 'Вийти',
+  userDirectoryTitle: 'Користувачі та схвалення',
+  searchUsersPlaceholder: 'Пошук за ім’ям або email…',
+  filterAllUsers: 'Усі',
+  filterPendingUsers: 'Очікують',
+  filterApprovedUsers: 'Схвалені',
+  filterBlockedUsers: 'Заблоковані',
+  approveAction: 'Схвалити',
+  blockAction: 'Заблокувати',
+  unblockAction: 'Розблокувати',
+  protectedAdminBadge: 'Захищений адмін',
+  currentYouBadge: 'Ви',
+  blockUserDialogTitle: 'Заблокувати акаунт волонтера?',
+  blockUserDialogBody:
+    'Користувач негайно втратить доступ до реєстру та побачить екран блокування.',
+  blockReasonPlaceholder: 'Необов’язкова причина (напр. спам-записи)',
+  statusUpdatedByPrefix: 'Змінено',
+  noUsersMatchFilter: 'Користувачів за цим фільтром не знайдено.',
+  authDividerOrEmail: 'або через email і пароль',
+  authTabSignIn: 'Вхід',
+  authTabSignUp: 'Реєстрація',
+  authFieldFullName: 'Повне ім’я',
+  authFieldEmail: 'Електронна пошта',
+  authFieldPassword: 'Пароль',
+  authFieldConfirmPassword: 'Підтвердіть пароль',
+  authSignInEmailButton: 'Увійти через Email',
+  authSignUpEmailButton: 'Створити акаунт',
+  authForgotPassword: 'Забули пароль?',
+  authResetPasswordSent: 'Посилання для скидання пароля надіслано на пошту.',
+  authPasswordMismatchError: 'Паролі не збігаються.',
+  authEmailPendingHint:
+    'Нові акаунти волонтерів починають зі статусу «Очікує схвалення» до перевірки адміністратором.'
 };
 
 export function getStrings(lang: AppLanguage): PwaStrings {
