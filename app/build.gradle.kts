@@ -68,6 +68,8 @@ android {
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       buildConfigField("String", "APPCHECK_DEBUG_TOKEN", "\"\"")
+      buildConfigField("boolean", "USE_FIREBASE_EMULATOR", "false")
+      buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"10.0.2.2\"")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("release")
@@ -79,6 +81,15 @@ android {
         ?: ""
       val escapedDebugToken = appCheckDebugToken.replace("\\", "\\\\").replace("\"", "\\\"")
       buildConfigField("String", "APPCHECK_DEBUG_TOKEN", "\"$escapedDebugToken\"")
+      val useFirebaseEmulator = ((project.findProperty("useFirebaseEmulator") as? String)
+        ?: System.getenv("USE_FIREBASE_EMULATOR")
+        ?: "false").equals("true", ignoreCase = true)
+      val emulatorHost = ((project.findProperty("firebaseEmulatorHost") as? String)
+        ?.takeIf { it.isNotBlank() }
+        ?: System.getenv("FIREBASE_EMULATOR_HOST")?.takeIf { it.isNotBlank() }
+        ?: "10.0.2.2").replace("\\", "\\\\").replace("\"", "\\\"")
+      buildConfigField("boolean", "USE_FIREBASE_EMULATOR", useFirebaseEmulator.toString())
+      buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"$emulatorHost\"")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")

@@ -1,0 +1,241 @@
+name: Android E2E Tests (Maestro)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - '.maestro/**'
+      - 'firebase.emulator-android.json'
+      - 'firestore.rules'
+      - 'scripts/seed-android-emulator.mjs'
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/android-e2e.yml'
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - labeled
+  workflow_dispatch:
+
+concurrency:
+  group: android-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  android-maestro-e2e:
+    name: Android Maestro E2E (API 34 Emulator)
+    # Run heavy API 34 emulator only on pushes to main, manual dispatch, or PRs explicitly labeled `run-android-e2e`.
+    # Fast Robolectric Compose UI tests already run on every PR in `build-apk.yml`.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'run-android-e2e')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Enable KVM hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Node.js 22 (for Firebase Emulators & seeding)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install pinned Firebase CLI
+        run: npm ci --no-audit --no-fund
+
+      - name: Restore google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          elif [ ! -f app/google-services.json ]; then
+            echo "Error: app/google-services.json is missing and GOOGLE_SERVICES_JSON secret is empty." >&2
+            exit 1
+          fi
+
+      - name: Restore registered debug.keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -d > debug.keystore
+          elif [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          else
+            echo "Error: debug.keystore.base64 not found." >&2
+            exit 1
+          fi
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Build Debug APK (Firebase Emulator Mode enabled)
+        run: |
+          gradle :app:assembleDebug \
+            -PuseFirebaseEmulator=true \
+            -PfirebaseEmulatorHost=10.0.2.2
+
+      - name: Cache Android AVD snapshot (API 34)
+        id: avd-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-api34-google_apis-x86_64-pixel_6-v1
+
+      - name: Create & snapshot API 34 AVD (cache miss only)
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          avd-name: pawguard-api34
+          force-avd-creation: false
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: echo "Generated API 34 AVD snapshot for caching."
+
+      - name: Install Maestro CLI
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          "$HOME/.maestro/bin/maestro" --version
+
+      - name: Start Firebase Auth (9099) & Firestore (8085) Emulators and seed Android account
+        env:
+          FIREBASE_PROJECT_ID: gen-lang-client-0542576536
+          FIRESTORE_DATABASE_ID: ai-studio-android-pawguard-3e0ccb54-f0ca-49d5-a00d-a019f3acfb8e
+          E2E_ANDROID_EMAIL: ${{ secrets.E2E_ANDROID_EMAIL || 'e2e-android@pawguard.test' }}
+          E2E_ANDROID_PASSWORD: ${{ secrets.E2E_ANDROID_PASSWORD || 'PawGuardTest123!' }}
+        run: |
+          setsid ./node_modules/.bin/firebase --config firebase.emulator-android.json emulators:start \
+            --project "$FIREBASE_PROJECT_ID" \
+            --only auth,firestore \
+            < /dev/null > /tmp/firebase-emulators.log 2>&1 &
+          echo $! > /tmp/firebase-emulators.pid
+
+          node scripts/seed-android-emulator.mjs
+
+      - name: Run Maestro Smoke Suite on API 34 Emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+          E2E_ANDROID_EMAIL: ${{ secrets.E2E_ANDROID_EMAIL || 'e2e-android@pawguard.test' }}
+          E2E_ANDROID_PASSWORD: ${{ secrets.E2E_ANDROID_PASSWORD || 'PawGuardTest123!' }}
+          FIREBASE_EMULATOR_HOST: '10.0.2.2'
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          avd-name: pawguard-api34
+          force-avd-creation: false
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set -euo pipefail
+            export PATH="$HOME/.maestro/bin:$PATH"
+            mkdir -p maestro-results
+
+            adb install -r -g app/build/outputs/apk/debug/app-debug.apk
+
+            # Verify emulator reaches host Firebase Auth (9099) & Firestore (8085) via 10.0.2.2
+            adb shell "command -v curl >/dev/null && curl -sS -o /dev/null -w 'Auth HTTP %{http_code}\n' http://10.0.2.2:9099/ || true"
+
+            maestro test \
+              --format junit \
+              --output maestro-results/junit.xml \
+              -e E2E_ANDROID_EMAIL="$E2E_ANDROID_EMAIL" \
+              -e E2E_ANDROID_PASSWORD="$E2E_ANDROID_PASSWORD" \
+              -e FIREBASE_EMULATOR_HOST="$FIREBASE_EMULATOR_HOST" \
+              .maestro/flows/smoke
+
+      - name: Stop Firebase Emulators
+        if: always()
+        run: |
+          if [ -f /tmp/firebase-emulators.pid ]; then
+            kill -- -"$(cat /tmp/firebase-emulators.pid)" 2>/dev/null || kill "$(cat /tmp/firebase-emulators.pid)" 2>/dev/null || true
+          fi
+          pkill -f "cloud-firestore-emulator" 2>/dev/null || true
+
+      - name: Publish Maestro Test Summary
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import os, xml.etree.ElementTree as ET
+
+          xml_path = "maestro-results/junit.xml"
+          print("## Android Maestro E2E Results (API 34)\n")
+          if not os.path.exists(xml_path):
+              print("No Maestro JUnit XML report was generated.")
+          else:
+              root = ET.parse(xml_path).getroot()
+              suites = root.findall("testsuite") if root.tag == "testsuites" else [root]
+              total = failed = skipped = 0
+              rows = []
+              for s in suites:
+                  for tc in s.findall("testcase"):
+                      name = tc.attrib.get("name", "flow")
+                      tm = float(tc.attrib.get("time", 0.0))
+                      fail = tc.find("failure") is not None or tc.find("error") is not None
+                      sk = tc.find("skipped") is not None
+                      total += 1
+                      if fail:
+                          failed += 1
+                          status = "❌ Failed"
+                      elif sk:
+                          skipped += 1
+                          status = "⏭️ Skipped"
+                      else:
+                          status = "✅ Passed"
+                      rows.append(f"| `{name}` | {status} | {tm:.2f}s |")
+              print(f"**Summary:** {total - failed - skipped}/{total} passed, {failed} failed, {skipped} skipped\n")
+              print("| Flow | Status | Time |")
+              print("|---|---|---:|")
+              print("\n".join(rows))
+          PY
+
+      - name: Upload Maestro JUnit Report, Screenshots & Emulator Logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-maestro-e2e-artifacts
+          path: |
+            maestro-results/
+            ~/.maestro/tests/
+            /tmp/firebase-emulators.log
+          if-no-files-found: ignore
+          retention-days: 14

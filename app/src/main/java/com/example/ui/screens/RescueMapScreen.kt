@@ -296,7 +296,7 @@ fun RescueMapScreen(
                                 selectedContainerColor = StatusStreetBg,
                                 selectedLabelColor = StatusStreetRed
                             ),
-                            modifier = Modifier.testTag("map_filter_urgent")
+                            modifier = Modifier.testTag("urgent_filter_chip")
                         )
                         AnimalStatus.entries.forEach { st ->
                             FilterChip(
@@ -405,7 +405,7 @@ fun RescueMapScreen(
                         )
                         TextButton(
                             onClick = onClearFilters,
-                            modifier = Modifier.testTag("map_clear_filters_btn")
+                            modifier = Modifier.testTag("clear_filters_button")
                         ) {
                             Text(strings.clearFilters)
                         }
@@ -452,7 +452,7 @@ fun RescueMapScreen(
                     shadowElevation = 10.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("map_animal_preview_card")
+                        .testTag("map_preview_card")
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(

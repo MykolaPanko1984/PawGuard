@@ -25,3 +25,9 @@ debug.keystore
 /pwa/.env
 /pwa/.env.local
 /pwa/.env.*.local
+/pwa/playwright/.auth/
+/pwa/playwright-report/
+/pwa/test-results/
+/maestro-results/
+
+

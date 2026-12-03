@@ -59,10 +59,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,6 +83,7 @@ import com.example.data.LanguagePreferencesContract
 import com.example.data.LocationFetcher
 import com.example.data.MedicalCardAiService
 import com.example.data.PawGuardRepository
+import com.example.firebase.FirebaseEmulatorConfig
 import com.example.firebase.configureAppCheck
 import com.example.firebase.signOutGoogle
 import com.example.localization.AppLanguage
@@ -114,8 +118,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // STEP 1: Configure App Check with launch intent BEFORE UI, ViewModels, or Firebase operations
-        configureAppCheck(this, intent)
+        // STEP 1: Configure debug-only Firebase Emulators (if enabled) or App Check BEFORE UI/Firebase calls
+        val usingEmulators = FirebaseEmulatorConfig.configureFirebaseEmulators(this, intent)
+        if (!usingEmulators) {
+            configureAppCheck(this, intent)
+        }
         deepLinkAnimalIdState.value = extractDeepLinkAnimalId(intent)
 
         enableEdgeToEdge()
@@ -175,6 +182,7 @@ private fun PawGuardAppRoot(
     )
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun PawGuardSessionGate(
     currentUserId: String?,
@@ -193,7 +201,9 @@ internal fun PawGuardSessionGate(
     CompositionLocalProvider(LocalAppStrings provides stringsFor(language)) {
         Surface(
             color = MaterialTheme.colorScheme.background,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .semantics { testTagsAsResourceId = true }
         ) {
             if (currentUserId == null) {
                 if (authContentOverride != null) {
@@ -224,7 +234,7 @@ internal fun PawGuardSessionGate(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun PawGuardAuthenticatedShell(
     currentUserId: String,
@@ -420,6 +430,7 @@ internal fun PawGuardAuthenticatedShell(
         val useNavRail = maxWidth >= 600.dp
 
         Scaffold(
+            modifier = Modifier.semantics { testTagsAsResourceId = true },
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {

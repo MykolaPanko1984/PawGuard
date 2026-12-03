@@ -288,7 +288,7 @@ class PawGuardPlatformBehaviorRobolectricTest {
             .performTextInput("Sirius Shelter")
         composeTestRule.onNodeWithTag("editor_sex_female").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("editor_age_input").performScrollTo().performTextInput("2 years")
-        composeTestRule.onNodeWithTag("editor_tag_input").performScrollTo().performTextInput("TAG-99")
+        composeTestRule.onNodeWithTag("editor_microchip_input").performScrollTo().performTextInput("TAG-99")
         composeTestRule.onNodeWithTag("editor_urgent_switch").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("editor_urgent_reason_input")
@@ -305,7 +305,7 @@ class PawGuardPlatformBehaviorRobolectricTest {
             .performTextInput("https://youtu.be/restored")
 
         // Add a vaccination chip (persisted via rememberSaveable + listSaver)
-        composeTestRule.onNodeWithTag("editor_vaccine_input")
+        composeTestRule.onNodeWithTag("editor_vaccinations_input")
             .performScrollTo()
             .performTextInput("Rabies 2026")
         composeTestRule.onNodeWithTag("editor_add_vaccine_btn").performScrollTo().performClick()
@@ -316,7 +316,7 @@ class PawGuardPlatformBehaviorRobolectricTest {
         composeTestRule.waitForIdle()
 
         // Submit immediately after restoration to verify exact restored state
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         val restored = savedAfterRestore

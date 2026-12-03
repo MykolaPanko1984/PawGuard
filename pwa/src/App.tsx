@@ -172,7 +172,10 @@ const PawGuardShell: React.FC = () => {
                 alt="PawGuard"
                 className="h-8 w-8 rounded-lg md:hidden"
               />
-              <span className="font-display text-lg font-extrabold tracking-tight text-primary">
+              <span
+                data-testid="topbar_app_title"
+                className="font-display text-lg font-extrabold tracking-tight text-primary"
+              >
                 {strings.appName}
               </span>
             </div>

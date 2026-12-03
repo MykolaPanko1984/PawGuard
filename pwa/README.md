@@ -36,6 +36,14 @@ npm --prefix pwa run dev
 
 ```bash
 npm --prefix pwa run typecheck
+npm --prefix pwa run typecheck:e2e
 npm --prefix pwa test
 npm --prefix pwa run build
+
+# One-time browser install for Playwright E2E (Pixel 7 Chromium + iPhone 14 WebKit)
+npm --prefix pwa run e2e:install
+
+# Run Playwright E2E against local Firebase Auth (9099) + Firestore (8085) Emulators
+npm run test:e2e:web
 ```
+

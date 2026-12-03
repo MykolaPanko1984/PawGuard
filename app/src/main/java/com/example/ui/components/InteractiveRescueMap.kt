@@ -192,7 +192,7 @@ fun InteractiveRescueMap(
         modifier = modifier
             .clipToBounds()
             .background(Color(0xFFE7EDE5))
-            .testTag("interactive_rescue_map")
+            .testTag("rescue_map_canvas")
     ) {
         val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val heightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)

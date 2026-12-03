@@ -304,7 +304,7 @@ export const RescueMapView: React.FC<{
       <div className="pointer-events-none absolute inset-x-3 top-3 z-[420]">
         <div className="mx-auto flex max-w-xl flex-col items-center gap-2">
           <div className="pointer-events-auto w-full">
-            <SearchFilterBar compact />
+            <SearchFilterBar compact searchInputTestId="map_search_input" />
           </div>
           {pinMode && (
             <div className="pointer-events-auto rounded-full bg-primary px-4 py-2 text-xs font-semibold text-on-primary shadow-lg">

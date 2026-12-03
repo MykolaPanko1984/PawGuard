@@ -593,13 +593,13 @@ class PawGuardTagsSearchHistoryTest {
 
         // Add custom tag via text field + Add button
         composeTestRule.onNodeWithTag("editor_custom_tag_input").performScrollTo().performTextInput("HeroDog")
-        composeTestRule.onNodeWithTag("editor_add_tag_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_add_tag_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("editor_tag_chip_herodog").performScrollTo().assertIsDisplayed()
 
         // Duplicate tag shows inline error
         composeTestRule.onNodeWithTag("editor_custom_tag_input").performScrollTo().performTextInput("herodog")
-        composeTestRule.onNodeWithTag("editor_add_tag_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_add_tag_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("editor_tag_error").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("editor_custom_tag_input").performScrollTo().performTextClearance()
@@ -610,7 +610,7 @@ class PawGuardTagsSearchHistoryTest {
         composeTestRule.onNodeWithTag("editor_tag_chip_friendly").performScrollTo().assertIsDisplayed()
 
         // Save new animal
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         val createdPatron = repo.currentAnimals().first { it.name == "Patron" }
@@ -623,10 +623,10 @@ class PawGuardTagsSearchHistoryTest {
         composeTestRule.onNodeWithTag("detail_history_created").performScrollTo().assertIsDisplayed()
 
         // 3. Edit animal so a previous update timestamp is archived, then check Detail timeline
-        composeTestRule.onNodeWithTag("detail_edit_btn").performClick()
+        composeTestRule.onNodeWithTag("detail_edit_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("editor_health_input").performScrollTo().performTextInput("Healthy and active")
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("detail_history_latest").performScrollTo().assertIsDisplayed()
@@ -653,7 +653,7 @@ class PawGuardTagsSearchHistoryTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("map_empty_filter_banner").assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("map_clear_filters_btn").performClick()
+        composeTestRule.onNodeWithTag("clear_filters_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("map_pin_${createdPatron.id}", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("map_pin_${existingCat.id}", useUnmergedTree = true).assertIsDisplayed()
@@ -725,14 +725,14 @@ class PawGuardTagsSearchHistoryTest {
         composeTestRule.onNodeWithTag("detail_history_created").performScrollTo().assertIsDisplayed()
 
         // Click expand -> 4th previous update ("Taras", index 4) appears
-        composeTestRule.onNodeWithTag("detail_history_expand_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("detail_history_expand_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("detail_history_entry_4").performScrollTo().assertIsDisplayed()
         composeTestRule.onAllNodesWithText("Taras", substring = true).onFirst().assertIsDisplayed()
         composeTestRule.onNodeWithText(EnStrings.historyShowLess).performScrollTo().assertIsDisplayed()
 
         // Click collapse -> 4th previous update hides again
-        composeTestRule.onNodeWithTag("detail_history_expand_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("detail_history_expand_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("detail_history_entry_4").assertDoesNotExist()
     }

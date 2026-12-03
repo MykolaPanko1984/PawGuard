@@ -16,7 +16,8 @@ import {
   setDoc,
   updateDoc,
   where,
-  writeBatch
+  writeBatch,
+  WriteBatch
 } from 'firebase/firestore';
 import {
   ActivityAction,
@@ -377,6 +378,25 @@ function buildSanitizedVaccinations(raw: string[]): string[] {
 }
 
 /**
+ * In the Firestore Web SDK with persistentLocalCache, `batch.commit()` writes to
+ * IndexedDB and triggers local `onSnapshot` listeners immediately, but its Promise
+ * only resolves after server acknowledgement. When offline (`navigator.onLine === false`),
+ * kick off the commit and resolve after yielding a tick so the UI can close the modal
+ * and display the queued record + PendingWritesWarningBanner until network returns.
+ */
+async function commitBatchWithOfflineSupport(batch: WriteBatch): Promise<void> {
+  const commitPromise = batch.commit();
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    commitPromise.catch((err) => {
+      console.warn('Queued offline Firestore batch failed after reconnect:', err);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return;
+  }
+  await commitPromise;
+}
+
+/**
  * Atomically creates /animals/{animalId}, up to 3 /media/{mediaId} docs, and an activity log
  * inside one WriteBatch so `existsAfter(/animals/{animalId})` always holds online and offline.
  */
@@ -459,7 +479,7 @@ export async function createAnimalWithMedia(
     createdAt: serverTimestamp()
   });
 
-  await batch.commit();
+  await commitBatchWithOfflineSupport(batch);
   return animalId;
 }
 
@@ -547,7 +567,7 @@ export async function updateAnimalWithMedia(
     createdAt: serverTimestamp()
   });
 
-  await batch.commit();
+  await commitBatchWithOfflineSupport(batch);
 }
 
 export async function updateAnimalStatus(
@@ -582,7 +602,7 @@ export async function updateAnimalStatus(
     createdAt: serverTimestamp()
   });
 
-  await batch.commit();
+  await commitBatchWithOfflineSupport(batch);
 }
 
 export async function deleteAnimalRecord(

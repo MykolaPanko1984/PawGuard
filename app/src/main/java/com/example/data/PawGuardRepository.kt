@@ -59,17 +59,21 @@ class PawGuardRepository(
         fun createConfiguredFirestore(context: Context): FirebaseFirestore {
             val databaseId = context.applicationContext.getString(R.string.firestore_database_id)
             val instance = FirebaseFirestore.getInstance(databaseId)
-            try {
-                val settings = FirebaseFirestoreSettings.Builder()
-                    .setLocalCacheSettings(
-                        PersistentCacheSettings.newBuilder()
-                            .setSizeBytes(FirebaseFirestoreSettings.CACHE_SIZE_UNLIMITED)
-                            .build()
-                    )
-                    .build()
-                instance.firestoreSettings = settings
-            } catch (_: IllegalStateException) {
-                // Settings already configured on this process instance
+            val usingEmulator = com.example.firebase.FirebaseEmulatorConfig
+                .applyFirestoreEmulatorIfEnabled(instance)
+            if (!usingEmulator) {
+                try {
+                    val settings = FirebaseFirestoreSettings.Builder()
+                        .setLocalCacheSettings(
+                            PersistentCacheSettings.newBuilder()
+                                .setSizeBytes(FirebaseFirestoreSettings.CACHE_SIZE_UNLIMITED)
+                                .build()
+                        )
+                        .build()
+                    instance.firestoreSettings = settings
+                } catch (_: IllegalStateException) {
+                    // Settings already configured on this process instance
+                }
             }
             return instance
         }

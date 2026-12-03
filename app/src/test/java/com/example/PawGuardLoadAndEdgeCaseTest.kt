@@ -148,7 +148,7 @@ class PawGuardLoadAndEdgeCaseTest {
         composeTestRule.onNodeWithText("${EnStrings.statusAll} (40)").assertIsDisplayed()
         composeTestRule.onNodeWithTag("animal_card_load_u0_a0").assertIsDisplayed()
         composeTestRule.onNodeWithTag("list_filter_on_street").performClick()
-        composeTestRule.onNodeWithTag("list_filter_urgent").performClick()
+        composeTestRule.onNodeWithTag("urgent_filter_chip").performClick()
         composeTestRule.waitForIdle()
 
         assertEquals(AnimalStatus.ON_STREET, chosenStatus)
@@ -177,7 +177,7 @@ class PawGuardLoadAndEdgeCaseTest {
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("interactive_rescue_map").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("rescue_map_canvas").assertIsDisplayed()
         composeTestRule.onNodeWithText("${EnStrings.statusAll} (40)").assertIsDisplayed()
     }
 

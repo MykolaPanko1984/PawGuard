@@ -189,8 +189,8 @@ class PawGuardQaAuditRobolectricTest {
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("detail_edit_btn").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("detail_delete_btn").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("detail_edit_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("detail_delete_button").assertDoesNotExist()
         composeTestRule.onNodeWithText(EnStrings.placedLockNotice).performScrollTo().assertIsDisplayed()
     }
 
@@ -215,8 +215,8 @@ class PawGuardQaAuditRobolectricTest {
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("detail_edit_btn").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("detail_delete_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("detail_edit_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("detail_delete_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("detail_status_dropdown").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("status_option_in_foster").performClick()
@@ -306,7 +306,7 @@ class PawGuardQaAuditRobolectricTest {
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("interactive_rescue_map").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("rescue_map_canvas").assertIsDisplayed()
         composeTestRule.onNodeWithTag("map_zoom_in").performClick()
         composeTestRule.onNodeWithTag("map_zoom_out").performClick()
         composeTestRule.waitForIdle()
@@ -349,7 +349,7 @@ class PawGuardQaAuditRobolectricTest {
         }
 
         composeTestRule.onNodeWithTag("editor_name_input").performScrollTo().performTextInput("    ")
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertNull("Whitespace-only animal name must not submit", saved)
 
@@ -392,7 +392,7 @@ class PawGuardQaAuditRobolectricTest {
         composeTestRule.onNodeWithTag("editor_video_link_input")
             .performScrollTo()
             .performTextInput("javascript:alert(1)")
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertNull("Unsafe video scheme must block save", saved)
         composeTestRule.onNodeWithText(EnStrings.invalidVideoUrlError).performScrollTo().assertIsDisplayed()
@@ -402,7 +402,7 @@ class PawGuardQaAuditRobolectricTest {
         composeTestRule.onNodeWithTag("editor_video_link_input")
             .performScrollTo()
             .performTextInput("https://youtu.be/pawguard123")
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertNotNull(saved)
         assertEquals("https://youtu.be/pawguard123", saved?.videoLink)
@@ -598,7 +598,7 @@ class PawGuardQaAuditRobolectricTest {
             .assertIsDisplayed()
             .performTextInput("Притулок Сіріус")
 
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         assertNotNull(saved)
@@ -636,7 +636,7 @@ class PawGuardQaAuditRobolectricTest {
         composeTestRule.waitForIdle()
         // Leave shelter name empty and save — must succeed since field is optional
         composeTestRule.onNodeWithTag("editor_shelter_name_input").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertNotNull(saved)
         assertEquals(AnimalStatus.IN_SHELTER.name, saved?.status)
@@ -652,7 +652,7 @@ class PawGuardQaAuditRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("editor_shelter_name_input").assertDoesNotExist()
 
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertEquals(AnimalStatus.IN_FOSTER.name, saved?.status)
         assertEquals("", saved?.shelterName)
@@ -823,7 +823,7 @@ class PawGuardQaAuditRobolectricTest {
             currentSync = state
             composeTestRule.waitForIdle()
             val titleBounds = composeTestRule.onNodeWithTag("topbar_app_title").getBoundsInRoot()
-            val syncBounds = composeTestRule.onNodeWithTag("sync_status_chip").getBoundsInRoot()
+            val syncBounds = composeTestRule.onNodeWithTag("sync_status_pill").getBoundsInRoot()
             val langBounds = composeTestRule.onNodeWithTag("language_toggle_pill").getBoundsInRoot()
 
             assertTrue(
@@ -924,7 +924,7 @@ class PawGuardQaAuditRobolectricTest {
         }
 
         composeTestRule.waitForIdle()
-        val mapNode = composeTestRule.onNodeWithTag("interactive_rescue_map").performScrollTo()
+        val mapNode = composeTestRule.onNodeWithTag("rescue_map_canvas").performScrollTo()
         mapNode.assertIsDisplayed()
         val mapBounds = mapNode.getBoundsInRoot()
 
@@ -974,7 +974,7 @@ class PawGuardQaAuditRobolectricTest {
 
         // 2. Verify pin is centered in the mini-map and does not collide with the bottom attribution bar
         fun assertPinCenteredAndClear(stage: String) {
-            val mBounds = composeTestRule.onNodeWithTag("interactive_rescue_map").getBoundsInRoot()
+            val mBounds = composeTestRule.onNodeWithTag("rescue_map_canvas").getBoundsInRoot()
             val pBounds = composeTestRule.onNodeWithTag("map_pin_muha_detail", useUnmergedTree = true)
                 .getBoundsInRoot()
             val attrBounds = composeTestRule.onNodeWithTag("map_attribution_bar", useUnmergedTree = true)
@@ -1010,9 +1010,9 @@ class PawGuardQaAuditRobolectricTest {
         assertPinCenteredAndClear("after_zoom_out")
 
         // 4. Vertical drag/scroll across mini-map must NOT pan the map or drift the pin
-        composeTestRule.onNodeWithTag("interactive_rescue_map").performTouchInput { swipeUp() }
+        composeTestRule.onNodeWithTag("rescue_map_canvas").performTouchInput { swipeUp() }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("interactive_rescue_map").performScrollTo()
+        composeTestRule.onNodeWithTag("rescue_map_canvas").performScrollTo()
         composeTestRule.waitForIdle()
         assertPinCenteredAndClear("after_vertical_swipe")
     }
@@ -1045,7 +1045,7 @@ class PawGuardQaAuditRobolectricTest {
         composeTestRule.waitForIdle()
 
         // 1. Verify GPS button layout: wide single-line button cleanly above the map
-        val gpsBtn = composeTestRule.onNodeWithTag("editor_gps_btn").performScrollTo()
+        val gpsBtn = composeTestRule.onNodeWithTag("editor_gps_button").performScrollTo()
         gpsBtn.assertIsDisplayed()
         val gpsBounds = gpsBtn.getBoundsInRoot()
         assertTrue(
@@ -1059,10 +1059,10 @@ class PawGuardQaAuditRobolectricTest {
         composeTestRule.onNodeWithText(UkStrings.useMyLocation, useUnmergedTree = true).assertIsDisplayed()
 
         // 2. Scroll to map and verify GPS button sits above map and in-map GPS control doesn't collide with zoom or attribution
-        val mapNode = composeTestRule.onNodeWithTag("interactive_rescue_map").performScrollTo()
+        val mapNode = composeTestRule.onNodeWithTag("rescue_map_canvas").performScrollTo()
         mapNode.assertIsDisplayed()
         val mapBoundsAfter = mapNode.getBoundsInRoot()
-        val gpsBoundsAfter = composeTestRule.onNodeWithTag("editor_gps_btn").getBoundsInRoot()
+        val gpsBoundsAfter = composeTestRule.onNodeWithTag("editor_gps_button").getBoundsInRoot()
         assertTrue(
             "GPS button must sit cleanly above the map (gpsBottom=${gpsBoundsAfter.bottom}, mapTop=${mapBoundsAfter.top})",
             gpsBoundsAfter.bottom <= mapBoundsAfter.top
@@ -1085,7 +1085,7 @@ class PawGuardQaAuditRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("interactive_rescue_map")
+        composeTestRule.onNodeWithTag("rescue_map_canvas")
             .performScrollTo()
             .performTouchInput {
                 click(Offset(width * 0.25f, height * 0.25f))
@@ -1114,7 +1114,7 @@ class PawGuardQaAuditRobolectricTest {
         composeTestRule.onNodeWithTag("map_picked_pin", useUnmergedTree = true).assertIsDisplayed()
 
         // 5. Verify both GPS trigger buttons are clickable without crashing (snackbar or permission prompt)
-        composeTestRule.onNodeWithTag("editor_gps_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_gps_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("map_my_location").performScrollTo().performClick()
         composeTestRule.waitForIdle()

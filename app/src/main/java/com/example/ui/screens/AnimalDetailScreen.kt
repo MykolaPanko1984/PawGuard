@@ -64,11 +64,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -99,7 +102,7 @@ import com.example.ui.theme.StatusStreetRed
 import java.io.File
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun AnimalDetailScreen(
     animal: AnimalRecord,
@@ -155,11 +158,18 @@ fun AnimalDetailScreen(
     }
 
     Scaffold(
+        modifier = Modifier.testTag("animal_detail_view"),
         topBar = {
             TopAppBar(
-                title = { Text(animal.name, maxLines = 1) },
+                title = {
+                    Text(
+                        text = animal.name,
+                        maxLines = 1,
+                        modifier = Modifier.testTag("detail_animal_name")
+                    )
+                },
                 navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("detail_back_btn")) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("detail_back_button")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.cancel)
                     }
                 },
@@ -172,19 +182,19 @@ fun AnimalDetailScreen(
                                 onShowMessage(strings.noAppToOpenError)
                             }
                         },
-                        modifier = Modifier.testTag("detail_share_btn")
+                        modifier = Modifier.testTag("detail_share_button")
                     ) {
                         Icon(Icons.Default.Share, contentDescription = strings.shareUrgent)
                     }
                     if (canEdit) {
-                        IconButton(onClick = onEdit, modifier = Modifier.testTag("detail_edit_btn")) {
+                        IconButton(onClick = onEdit, modifier = Modifier.testTag("detail_edit_button")) {
                             Icon(Icons.Default.Edit, contentDescription = strings.editAnimal)
                         }
                     }
                     if (canDelete) {
                         IconButton(
                             onClick = { showDeleteDialog = true },
-                            modifier = Modifier.testTag("detail_delete_btn")
+                            modifier = Modifier.testTag("detail_delete_button")
                         ) {
                             Icon(
                                 Icons.Default.Delete,
@@ -822,6 +832,7 @@ fun AnimalDetailScreen(
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
+            modifier = Modifier.semantics { testTagsAsResourceId = true },
             title = { Text(strings.deleteConfirmTitle) },
             text = { Text(strings.deleteConfirmBody) },
             confirmButton = {
@@ -829,13 +840,17 @@ fun AnimalDetailScreen(
                     onClick = {
                         showDeleteDialog = false
                         onDelete()
-                    }
+                    },
+                    modifier = Modifier.testTag("detail_delete_confirm_button")
                 ) {
                     Text(strings.confirm, color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
+                TextButton(
+                    onClick = { showDeleteDialog = false },
+                    modifier = Modifier.testTag("detail_delete_cancel_button")
+                ) {
                     Text(strings.cancel)
                 }
             }
@@ -1036,7 +1051,7 @@ private fun RecordHistoryCard(nodes: List<RecordTimelineNode>) {
             if (previousNodes.size > 3) {
                 TextButton(
                     onClick = { showAllPrevious = !showAllPrevious },
-                    modifier = Modifier.testTag("detail_history_expand_btn")
+                    modifier = Modifier.testTag("detail_history_expand_button")
                 ) {
                     Text(
                         text = if (showAllPrevious) {

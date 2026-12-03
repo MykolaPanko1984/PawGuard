@@ -347,7 +347,7 @@ class MedicalCardAiParsingTest {
         composeTestRule.onNodeWithTag("editor_age_input").performScrollTo().performTextClearance()
         composeTestRule.onNodeWithTag("editor_age_input").performScrollTo().performTextInput("4.5 роки")
 
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         assertNotNull(savedRecord)
@@ -405,7 +405,7 @@ class MedicalCardAiParsingTest {
         )
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         assertNotNull(savedRecord)
