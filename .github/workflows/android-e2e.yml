@@ -27,8 +27,8 @@ permissions:
 
 jobs:
   android-maestro-e2e:
-    name: Android Maestro E2E (API 34 Emulator)
-    # Run the heavy API 34 emulator suite on main pushes or manual dispatch; PRs use pr-gate.yml.
+    name: Android Maestro E2E (API 33 Emulator)
+    # Run the heavy API 33 emulator suite on main pushes or manual dispatch; PRs use pr-gate.yml.
     runs-on: ubuntu-latest
     timeout-minutes: 35
 
@@ -93,29 +93,14 @@ jobs:
             -PuseFirebaseEmulator=true \
             -PfirebaseEmulatorHost=10.0.2.2
 
-      - name: Cache Android AVD snapshot (API 34)
+      - name: Cache Android AVD snapshot (API 33)
         id: avd-cache
         uses: actions/cache@v4
         with:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-api34-google_atd-x86_64-pixel_4-v1
-
-      - name: Create & snapshot API 34 AVD (cache miss only)
-        if: steps.avd-cache.outputs.cache-hit != 'true'
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_atd
-          arch: x86_64
-          profile: pixel_4
-          avd-name: pawguard-api34
-          force-avd-creation: false
-          disable-animations: true
-          emulator-boot-timeout: 600
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -cores 4 -memory 4096
-          script: echo "Generated API 34 AVD snapshot for caching."
+          key: avd-api33-google_apis-x86_64-pixel_4-v1
 
       - name: Install Maestro CLI
         env:
@@ -140,7 +125,7 @@ jobs:
 
           node scripts/seed-android-emulator.mjs
 
-      - name: Run Maestro Smoke Suite on API 34 Emulator
+      - name: Run Maestro Smoke Suite on API 33 Emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
           MAESTRO_CLI_NO_ANALYTICS: '1'
@@ -148,15 +133,15 @@ jobs:
           E2E_ANDROID_PASSWORD: ${{ secrets.E2E_ANDROID_PASSWORD || 'PawGuardTest123!' }}
           FIREBASE_EMULATOR_HOST: '10.0.2.2'
         with:
-          api-level: 34
-          target: google_atd
+          api-level: 33
+          target: google_apis
           arch: x86_64
           profile: pixel_4
-          avd-name: pawguard-api34
+          avd-name: pawguard-api33
           force-avd-creation: false
           disable-animations: true
           emulator-boot-timeout: 600
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -cores 4 -memory 4096
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
             set -euo pipefail
             export PATH="$HOME/.maestro/bin:$PATH"
@@ -190,7 +175,7 @@ jobs:
           import os, xml.etree.ElementTree as ET
 
           xml_path = "maestro-results/junit.xml"
-          print("## Android Maestro E2E Results (API 34)\n")
+          print("## Android Maestro E2E Results (API 33)\n")
           if not os.path.exists(xml_path):
               print("No Maestro JUnit XML report was generated.")
           else:
