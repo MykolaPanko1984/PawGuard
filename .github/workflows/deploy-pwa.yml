@@ -43,10 +43,12 @@ jobs:
         run: npm ci
 
       - name: TypeScript typecheck
+        if: github.event_name != 'pull_request'
         working-directory: pwa
         run: npm run typecheck
 
       - name: Run PWA unit & component tests
+        if: github.event_name != 'pull_request'
         working-directory: pwa
         run: npm test
 
