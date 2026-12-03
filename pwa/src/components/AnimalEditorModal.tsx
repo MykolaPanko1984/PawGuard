@@ -28,6 +28,7 @@ import {
 import {
   AnimalEditorPayload,
   createAnimalWithMedia,
+  OfflineWriteCallbacks,
   updateAnimalWithMedia
 } from '../firebase/repository';
 import { compressPhotoBatchSequentially } from '../utils/imageCompression';
@@ -309,6 +310,16 @@ export const AnimalEditorModal: React.FC<{
     setSaving(true);
     setNameError(null);
     setErrorMsg(null);
+    saveEditorDraft(draftKey, form);
+    const submittedWhileOffline = navigator.onLine === false;
+    const writeCallbacks: OfflineWriteCallbacks = {
+      onAcknowledged: () => {
+        if (submittedWhileOffline) clearEditorDraft(draftKey, form);
+      },
+      onFailure: (error) => {
+        showToast(`${strings.offlineWriteFailed}: ${error.message}`);
+      }
+    };
     try {
       const payload: AnimalEditorPayload = {
         name: form.name.trim(),
@@ -339,14 +350,21 @@ export const AnimalEditorModal: React.FC<{
           existingAnimal,
           payload,
           newPhotos,
-          existingPhotos.length
+          existingPhotos.length,
+          writeCallbacks
         );
         savedId = existingAnimal.id;
       } else {
-        savedId = await createAnimalWithMedia(firebase.db, profile, payload, newPhotos);
+        savedId = await createAnimalWithMedia(
+          firebase.db,
+          profile,
+          payload,
+          newPhotos,
+          writeCallbacks
+        );
       }
 
-      clearEditorDraft(draftKey);
+      if (!submittedWhileOffline) clearEditorDraft(draftKey);
       onSaved(savedId);
     } catch (err: unknown) {
       setErrorMsg((err as { message?: string })?.message ?? 'Save failed');

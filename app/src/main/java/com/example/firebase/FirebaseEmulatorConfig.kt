@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.example.BuildConfig
+import com.example.R
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
@@ -34,6 +35,9 @@ object FirebaseEmulatorConfig {
     private val firestoreEmulatorConnected = AtomicBoolean(false)
 
     @Volatile
+    private var isEmulatorModeRequested: Boolean = false
+
+    @Volatile
     var isEmulatorModeActive: Boolean = false
         private set
 
@@ -57,6 +61,7 @@ object FirebaseEmulatorConfig {
 
     fun configureFirebaseEmulators(context: Context, intent: Intent?): Boolean {
         if (!BuildConfig.DEBUG) {
+            isEmulatorModeRequested = false
             isEmulatorModeActive = false
             return false
         }
@@ -67,6 +72,7 @@ object FirebaseEmulatorConfig {
             buildFlag = BuildConfig.USE_FIREBASE_EMULATOR,
             intentFlag = intentFlag
         )
+        isEmulatorModeRequested = enabled
         if (!enabled) {
             return false
         }
@@ -76,36 +82,55 @@ object FirebaseEmulatorConfig {
             buildHost = BuildConfig.FIREBASE_EMULATOR_HOST
         )
         activeEmulatorHost = host
-        isEmulatorModeActive = true
 
-        runCatching {
-            val appContext = context.applicationContext ?: context
-            if (FirebaseApp.getApps(appContext).isEmpty()) {
-                FirebaseApp.initializeApp(appContext)
+        val appContext = context.applicationContext
+        configureEmulatorConnections(
+            connectAuth = {
+                if (FirebaseApp.getApps(appContext).isEmpty()) {
+                    checkNotNull(FirebaseApp.initializeApp(appContext)) {
+                        "Firebase default app configuration is missing."
+                    }
+                }
+                if (!authEmulatorConnected.get()) {
+                    Firebase.auth.useEmulator(host, AUTH_EMULATOR_PORT)
+                    authEmulatorConnected.set(true)
+                    Log.d(TAG, "Connected Firebase Auth to emulator at $host:$AUTH_EMULATOR_PORT")
+                }
+            },
+            connectFirestore = {
+                if (!firestoreEmulatorConnected.get()) {
+                    val databaseId = appContext.getString(R.string.firestore_database_id)
+                    FirebaseFirestore.getInstance(databaseId)
+                        .useEmulator(host, FIRESTORE_EMULATOR_PORT)
+                    firestoreEmulatorConnected.set(true)
+                    Log.d(TAG, "Connected Firestore emulator at $host:$FIRESTORE_EMULATOR_PORT")
+                }
             }
-            if (authEmulatorConnected.compareAndSet(false, true)) {
-                Firebase.auth.useEmulator(host, AUTH_EMULATOR_PORT)
-                Log.d(TAG, "Connected Firebase Auth to emulator at $host:$AUTH_EMULATOR_PORT")
-            }
-        }.onFailure { err ->
-            Log.e(TAG, "Failed to connect Firebase Auth emulator at $host:$AUTH_EMULATOR_PORT", err)
-        }
+        )
 
         return true
     }
 
-    fun applyFirestoreEmulatorIfEnabled(firestore: FirebaseFirestore): Boolean {
-        if (!BuildConfig.DEBUG || !isEmulatorModeActive) return false
-        if (firestoreEmulatorConnected.compareAndSet(false, true)) {
-            runCatching {
-                firestore.useEmulator(activeEmulatorHost, FIRESTORE_EMULATOR_PORT)
-                Log.d(
-                    TAG,
-                    "Connected Firestore to emulator at $activeEmulatorHost:$FIRESTORE_EMULATOR_PORT"
-                )
-            }.onFailure { err ->
-                Log.w(TAG, "Firestore emulator already connected or failed: ${err.message}")
+    internal fun configureEmulatorConnections(
+        connectAuth: () -> Unit,
+        connectFirestore: () -> Unit
+    ) {
+        isEmulatorModeActive = false
+        connectAuth()
+        connectFirestore()
+        isEmulatorModeActive = true
+    }
+
+    fun isFirestoreEmulatorConfigured(): Boolean {
+        if (!BuildConfig.DEBUG) return false
+        if (!isEmulatorModeActive) {
+            check(!BuildConfig.USE_FIREBASE_EMULATOR && !isEmulatorModeRequested) {
+                "Firebase Emulator mode was requested but Auth and Firestore are not configured."
             }
+            return false
+        }
+        check(firestoreEmulatorConnected.get()) {
+            "Firebase Emulator mode is active but Firestore is not connected to its emulator."
         }
         return true
     }
@@ -138,6 +163,7 @@ object FirebaseEmulatorConfig {
     }
 
     internal fun resetForTest() {
+        isEmulatorModeRequested = false
         isEmulatorModeActive = false
         activeEmulatorHost = DEFAULT_ANDROID_EMULATOR_HOST
         authEmulatorConnected.set(false)

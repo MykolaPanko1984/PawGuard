@@ -89,7 +89,16 @@ export const AnimalDetailView: React.FC<{
     if (!firebase || !profile) return;
     setUpdatingStatus(true);
     try {
-      await updateAnimalStatus(firebase.db, profile, animal, nextStatus, shelterName);
+      await updateAnimalStatus(
+        firebase.db,
+        profile,
+        animal,
+        nextStatus,
+        {
+          onFailure: (error) => showToast(`${strings.offlineWriteFailed}: ${error.message}`)
+        },
+        shelterName
+      );
       setShelterPromptStatus(null);
     } catch (err: unknown) {
       showToast((err as { message?: string })?.message ?? 'Status update failed');

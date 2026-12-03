@@ -73,9 +73,16 @@ export function loadEditorDraft<T>(draftKey: string): T | null {
   }
 }
 
-export function clearEditorDraft(draftKey: string): void {
+export function clearEditorDraft(draftKey: string, expectedValue?: unknown): void {
   try {
-    window.sessionStorage.removeItem(`${DRAFT_PREFIX}${draftKey}`);
+    const storageKey = `${DRAFT_PREFIX}${draftKey}`;
+    if (
+      expectedValue !== undefined &&
+      window.sessionStorage.getItem(storageKey) !== JSON.stringify(expectedValue)
+    ) {
+      return;
+    }
+    window.sessionStorage.removeItem(storageKey);
   } catch {
     // Ignore
   }

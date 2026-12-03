@@ -17,6 +17,7 @@ export interface PwaStrings {
   syncOffline: string;
   pendingWritesWarningTitle: string;
   pendingWritesWarningBody: string;
+  offlineWriteFailed: string;
   updateAvailableTitle: string;
   updateAvailableAction: string;
   iosInstallTitle: string;
@@ -142,6 +143,8 @@ export const EN_STRINGS: PwaStrings = {
   pendingWritesWarningTitle: 'Unsynced changes pending',
   pendingWritesWarningBody:
     'Keep PawGuard open until you are back online so iPhone Safari can finish syncing your edits.',
+  offlineWriteFailed:
+    'An offline change could not be saved. Review it and retry.',
   updateAvailableTitle: 'New version available',
   updateAvailableAction: 'Tap to reload',
   iosInstallTitle: 'Install PawGuard on iPhone',
@@ -300,6 +303,8 @@ export const UK_STRINGS: PwaStrings = {
   pendingWritesWarningTitle: 'Є несинхронізовані зміни',
   pendingWritesWarningBody:
     'Не закривайте PawGuard до відновлення інтернету, щоб iPhone Safari встиг зберегти ваші зміни.',
+  offlineWriteFailed:
+    'Не вдалося зберегти офлайн-зміну. Перевірте її та повторіть спробу.',
   updateAvailableTitle: 'Доступна нова версія',
   updateAvailableAction: 'Натисніть, щоб оновити',
   iosInstallTitle: 'Встановіть PawGuard на iPhone',

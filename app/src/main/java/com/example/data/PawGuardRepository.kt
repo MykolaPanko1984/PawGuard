@@ -60,7 +60,7 @@ class PawGuardRepository(
             val databaseId = context.applicationContext.getString(R.string.firestore_database_id)
             val instance = FirebaseFirestore.getInstance(databaseId)
             val usingEmulator = com.example.firebase.FirebaseEmulatorConfig
-                .applyFirestoreEmulatorIfEnabled(instance)
+                .isFirestoreEmulatorConfigured()
             if (!usingEmulator) {
                 try {
                     val settings = FirebaseFirestoreSettings.Builder()

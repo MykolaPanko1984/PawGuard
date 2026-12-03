@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
+import androidx.core.content.FileProvider
 import com.example.data.ReportExporter
 import com.example.fakes.FakeAuthIdentityProvider
 import com.example.fakes.FakeConnectivitySource
@@ -93,6 +94,13 @@ class ReportExportTest {
 
     @Before
     fun setUp() {
+        val providerClass = context.classLoader.loadClass(FileProvider::class.java.name)
+        val cacheField = providerClass
+            .getDeclaredField("sCache")
+            .apply { isAccessible = true }
+        val cache = cacheField.get(null) as? MutableMap<*, *>
+            ?: error("FileProvider sCache is not a mutable map")
+        cache.clear()
         Dispatchers.setMain(testDispatcher)
     }
 
@@ -205,6 +213,10 @@ class ReportExportTest {
     @Test
     fun `FileProvider share intent contract sets content URI, MIME type, and read permission flag for CSV and PDF`() =
         runTest(testDispatcher) {
+            org.junit.Assume.assumeFalse(
+                "AndroidX FileProvider SimplePathStrategy.belongsToRoot hardcodes '/' instead of File.separatorChar on Windows",
+                System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
+            )
             val csvFile = ReportExporter.exportCsvFile(context, listOf(streetCat), EnStrings).getOrThrow()
             val pdfStubFile = java.io.File(csvFile.parentFile, "pawguard_report_contract.pdf").apply {
                 writeText("%PDF-1.4\n%%EOF\n")

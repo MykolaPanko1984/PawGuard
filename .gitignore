@@ -29,5 +29,10 @@ debug.keystore
 /pwa/playwright-report/
 /pwa/test-results/
 /maestro-results/
+node_modules
 
+# Local caches & generated HTML QA reports
+__pycache__/
+*.py[cod]
+QA_TEST_EXECUTION_REPORT_*.html
 

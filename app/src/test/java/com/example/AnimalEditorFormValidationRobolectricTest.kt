@@ -29,6 +29,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -328,5 +329,49 @@ class AnimalEditorFormValidationRobolectricTest {
             "192.168.1.50",
             FirebaseEmulatorConfig.resolveHost(intentHost = "192.168.1.50", buildHost = "10.0.2.2")
         )
+    }
+
+    @Test
+    fun firebaseEmulatorConfig_authConnectionFailureIsRethrownAndLeavesModeInactive() {
+        val failure = IllegalStateException("Auth emulator connection failed")
+        var firestoreConnected = false
+
+        val thrown = runCatching {
+            FirebaseEmulatorConfig.configureEmulatorConnections(
+                connectAuth = { throw failure },
+                connectFirestore = { firestoreConnected = true }
+            )
+        }.exceptionOrNull()
+
+        assertSame(failure, thrown)
+        assertFalse(firestoreConnected)
+        assertFalse(FirebaseEmulatorConfig.isEmulatorModeActive)
+    }
+
+    @Test
+    fun firebaseEmulatorConfig_firestoreConnectionFailureIsRethrownAndLeavesModeInactive() {
+        val failure = IllegalStateException("Firestore emulator connection failed")
+        var authConnected = false
+
+        val thrown = runCatching {
+            FirebaseEmulatorConfig.configureEmulatorConnections(
+                connectAuth = { authConnected = true },
+                connectFirestore = { throw failure }
+            )
+        }.exceptionOrNull()
+
+        assertSame(failure, thrown)
+        assertTrue(authConnected)
+        assertFalse(FirebaseEmulatorConfig.isEmulatorModeActive)
+    }
+
+    @Test
+    fun firebaseEmulatorConfig_activatesOnlyAfterBothConnectionsSucceed() {
+        FirebaseEmulatorConfig.configureEmulatorConnections(
+            connectAuth = {},
+            connectFirestore = {}
+        )
+
+        assertTrue(FirebaseEmulatorConfig.isEmulatorModeActive)
     }
 }
