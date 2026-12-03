@@ -36,3 +36,7 @@ __pycache__/
 *.py[cod]
 QA_TEST_EXECUTION_REPORT_*.html
 
+
+# Google AI Studio local session artifacts
+.aistudio/
+

@@ -1,6 +1,0 @@
-{
-  "summary": "Revised PawGuard iPhone Companion PWA implementation plan incorporating all 6 requested iOS Safari edge-case fixes, Workbox /__/ denylist, native iOS photo picker + progressive downscaling, pending-writes warning banner + offline map overlay, 100dvh + prompt update lifecycle, docs/schema-contract.md single source of truth, and verified gemini-2.5-flash / gemini-2.5-flash-lite Phase 2 MediaRecorder audio AI strategy.",
-  "updatedAt": "2026-12-02T13:43:12.249099107Z",
-  "requestFeedback": true,
-  "userFacing": true
-}
