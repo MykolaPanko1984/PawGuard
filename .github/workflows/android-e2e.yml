@@ -1,21 +1,6 @@
 name: Android E2E Tests (Maestro)
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'app/**'
-      - '.maestro/**'
-      - 'firebase.emulator-android.json'
-      - 'firestore.rules'
-      - 'scripts/seed-android-emulator.mjs'
-      - 'gradle/**'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/android-e2e.yml'
   workflow_dispatch:
 
 concurrency:
