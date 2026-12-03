@@ -5,8 +5,8 @@ import path from 'node:path';
 
 const MAX_DIFF_CHARS = 60_000;
 const REVIEW_MARKER = '<!-- pawguard-ai-review -->';
-const API_URL =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REVIEW_RULES_PATH = path.resolve(
   SCRIPT_DIR,
@@ -145,23 +145,59 @@ function buildReviewPrompt(rules, diff) {
   ].join('\n');
 }
 
-async function requestAiReview(prompt, apiKey) {
-  const response = await fetch(`${API_URL}?key=${encodeURIComponent(apiKey)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(90_000),
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.2, maxOutputTokens: 8192 }
-    })
-  });
+function summarizeApiError(status, rawBody) {
+  let apiMessage = '';
+  try {
+    const parsed = JSON.parse(rawBody);
+    apiMessage = parsed?.error?.message || '';
+  } catch {
+    apiMessage = rawBody;
+  }
+  const compact = apiMessage.replace(/\s+/g, ' ').trim().slice(0, 300);
+  const prefix =
+    status === 429
+      ? 'Gemini API free-tier quota or rate limit exceeded (HTTP 429)'
+      : `Gemini API returned HTTP ${status}`;
+  return compact ? `${prefix}: ${compact}` : prefix;
+}
 
-  if (!response.ok) {
-    const details = (await response.text()).slice(0, 2000);
-    throw new Error(`Gemini API returned ${response.status}: ${details}`);
+async function requestAiReview(prompt, apiKey) {
+  let response;
+  try {
+    response = await fetch(`${API_URL}?key=${encodeURIComponent(apiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(90_000),
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.2, maxOutputTokens: 8192 }
+      })
+    });
+  } catch (error) {
+    return {
+      skipped: true,
+      reason: `Network or timeout error calling Gemini API: ${error.message}`
+    };
   }
 
-  const result = await response.json();
+  if (!response.ok) {
+    const rawBody = await response.text().catch(() => '');
+    return {
+      skipped: true,
+      reason: summarizeApiError(response.status, rawBody)
+    };
+  }
+
+  let result;
+  try {
+    result = await response.json();
+  } catch (error) {
+    return {
+      skipped: true,
+      reason: `Invalid JSON response from Gemini API: ${error.message}`
+    };
+  }
+
   const review = result.candidates?.[0]?.content?.parts
     ?.map((part) => part.text)
     .filter(Boolean)
@@ -169,9 +205,13 @@ async function requestAiReview(prompt, apiKey) {
     .trim();
 
   if (!review) {
-    throw new Error('Gemini API returned no review text.');
+    return {
+      skipped: true,
+      reason: 'Gemini API returned no review text.'
+    };
   }
-  return review;
+
+  return { skipped: false, review };
 }
 
 async function readPullRequestContext() {
@@ -350,16 +390,33 @@ async function main() {
     return;
   }
 
-  const review = await requestAiReview(prompt, apiKey);
+  const result = await requestAiReview(prompt, apiKey);
+  if (result.skipped) {
+    console.warn(`::warning title=AI PR Review Skipped::${result.reason}`);
+    if (!dryRun) {
+      const context = await readPullRequestContext();
+      const fallbackReview = [
+        '### ⚠️ AI Review Skipped',
+        '',
+        'Automated code review was skipped because the Gemini API was unavailable or reached its free-tier quota limit:',
+        `> ${result.reason}`,
+        '',
+        'Automated test statuses in **CI Verification** above remain the active merge gate.'
+      ].join('\n');
+      await upsertStickyComment(fallbackReview, context);
+    }
+    return;
+  }
+
   if (dryRun) {
     console.log('\n--- AI PR Review (dry run) ---\n');
-    console.log(review);
+    console.log(result.review);
     return;
   }
 
   const context = await readPullRequestContext();
-  await upsertStickyComment(review, context);
-  if (hasBlockingVerdict(review)) {
+  await upsertStickyComment(result.review, context);
+  if (hasBlockingVerdict(result.review)) {
     console.error('AI review verdict is REQUEST CHANGES with a 🔴 [BLOCKER] finding.');
     process.exitCode = 1;
   }
