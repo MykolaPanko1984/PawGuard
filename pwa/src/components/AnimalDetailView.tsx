@@ -89,7 +89,16 @@ export const AnimalDetailView: React.FC<{
     if (!firebase || !profile) return;
     setUpdatingStatus(true);
     try {
-      await updateAnimalStatus(firebase.db, profile, animal, nextStatus, shelterName);
+      await updateAnimalStatus(
+        firebase.db,
+        profile,
+        animal,
+        nextStatus,
+        {
+          onFailure: (error) => showToast(`${strings.offlineWriteFailed}: ${error.message}`)
+        },
+        shelterName
+      );
       setShelterPromptStatus(null);
     } catch (err: unknown) {
       showToast((err as { message?: string })?.message ?? 'Status update failed');
@@ -244,7 +253,12 @@ export const AnimalDetailView: React.FC<{
           <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h1 className="font-display text-2xl font-extrabold text-fg">{animal.name}</h1>
+                <h1
+                  data-testid="detail_animal_name"
+                  className="font-display text-2xl font-extrabold text-fg"
+                >
+                  {animal.name}
+                </h1>
                 <p className="mt-0.5 text-sm text-muted-fg">
                   {strings.speciesLabels[animal.species]} • {strings.sexLabels[animal.sex]}
                   {animal.age ? ` • ${animal.age}` : ''}
@@ -353,7 +367,7 @@ export const AnimalDetailView: React.FC<{
                   <button
                     key={tag}
                     type="button"
-                    data-testid={`detail_tag_${tag}`}
+                    data-testid={`detail_tag_chip_${tag.toLowerCase()}`}
                     onClick={() => jumpToTagSearch(tag)}
                     className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-primary-container px-3 text-xs font-semibold text-primary hover:opacity-90"
                   >
@@ -445,7 +459,7 @@ export const AnimalDetailView: React.FC<{
 
           {/* Record History Timeline */}
           <section
-            data-testid="detail_record_history"
+            data-testid="detail_history_card"
             className="rounded-2xl border border-border bg-surface p-4 shadow-sm"
           >
             <h2 className="flex items-center gap-1.5 font-display text-sm font-bold text-fg">
@@ -468,7 +482,7 @@ export const AnimalDetailView: React.FC<{
                 <li>
                   <button
                     type="button"
-                    data-testid="detail_history_toggle"
+                    data-testid="detail_history_expand_button"
                     onClick={() => setShowOlderHistory((prev) => !prev)}
                     className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-surface-variant px-2.5 text-xs font-semibold text-primary"
                   >

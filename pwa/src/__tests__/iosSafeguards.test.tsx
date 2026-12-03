@@ -124,5 +124,15 @@ describe('iOS Safari PWA safeguards', () => {
 
     const firebaseCfgSrc = readFileSync(resolve(__dirname, '../firebase/config.ts'), 'utf8');
     expect(firebaseCfgSrc).toContain('popupRedirectResolver: browserPopupRedirectResolver');
+    expect(firebaseCfgSrc).toContain('Emulator sign-in is disabled outside emulator mode.');
+
+    const authSrc = readFileSync(resolve(__dirname, '../components/AuthScreen.tsx'), 'utf8');
+    expect(authSrc).toContain('{isEmulatorMode && (');
+    expect(authSrc).toContain('data-testid="google_sign_in_button"');
+
+    expect(editorSrc).toContain('noValidate');
+    expect(editorSrc).toContain('data-testid="editor_name_error"');
+    expect(editorSrc).toContain('data-testid="editor_microchip_input"');
+    expect(editorSrc).toContain('data-testid="editor_custom_tag_input"');
   });
 });

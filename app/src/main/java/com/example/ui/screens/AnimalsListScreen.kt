@@ -333,7 +333,7 @@ fun AnimalsListScreen(
                         selectedContainerColor = StatusStreetBg,
                         selectedLabelColor = StatusStreetRed
                     ),
-                    modifier = Modifier.testTag("list_filter_urgent")
+                    modifier = Modifier.testTag("urgent_filter_chip")
                 )
                 AnimalSpecies.entries.forEach { sp ->
                     FilterChip(
@@ -355,6 +355,7 @@ fun AnimalsListScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(32.dp)
+                        .testTag("animals_empty_state")
                 ) {
                     if (!isFilteredEmpty) {
                         AsyncImage(
@@ -396,7 +397,7 @@ fun AnimalsListScreen(
                         FilledTonalButton(
                             onClick = onClearFilters,
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.testTag("list_clear_filters_btn")
+                            modifier = Modifier.testTag("clear_filters_button")
                         ) {
                             Text(strings.clearFilters)
                         }

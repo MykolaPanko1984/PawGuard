@@ -16,7 +16,8 @@ import {
   setDoc,
   updateDoc,
   where,
-  writeBatch
+  writeBatch,
+  WriteBatch
 } from 'firebase/firestore';
 import {
   ActivityAction,
@@ -377,6 +378,38 @@ function buildSanitizedVaccinations(raw: string[]): string[] {
 }
 
 /**
+ * In the Firestore Web SDK with persistentLocalCache, `batch.commit()` writes to
+ * IndexedDB and triggers local `onSnapshot` listeners immediately, but its Promise
+ * only resolves after server acknowledgement. When offline (`navigator.onLine === false`),
+ * kick off the commit and resolve after yielding a tick so the UI can close the modal
+ * and display the queued record + PendingWritesWarningBanner until network returns.
+ */
+export interface OfflineWriteCallbacks {
+  onAcknowledged?: () => void;
+  onFailure: (error: Error) => void;
+}
+
+export async function commitBatchWithOfflineSupport(
+  batch: Pick<WriteBatch, 'commit'>,
+  callbacks: OfflineWriteCallbacks
+): Promise<void> {
+  const commitPromise = batch.commit();
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    void commitPromise.then(
+      () => callbacks.onAcknowledged?.(),
+      (error: unknown) => {
+        callbacks.onFailure(
+          error instanceof Error ? error : new Error(String(error))
+        );
+      }
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return;
+  }
+  await commitPromise;
+}
+
+/**
  * Atomically creates /animals/{animalId}, up to 3 /media/{mediaId} docs, and an activity log
  * inside one WriteBatch so `existsAfter(/animals/{animalId})` always holds online and offline.
  */
@@ -384,7 +417,8 @@ export async function createAnimalWithMedia(
   db: Firestore,
   actor: UserProfile,
   payload: AnimalEditorPayload,
-  newPhotos: PendingPhotoDraft[]
+  newPhotos: PendingPhotoDraft[],
+  callbacks: OfflineWriteCallbacks
 ): Promise<string> {
   const animalId = generateDocId('animal');
   const safePhotos = newPhotos.slice(0, MAX_PET_PHOTOS);
@@ -459,7 +493,7 @@ export async function createAnimalWithMedia(
     createdAt: serverTimestamp()
   });
 
-  await batch.commit();
+  await commitBatchWithOfflineSupport(batch, callbacks);
   return animalId;
 }
 
@@ -473,7 +507,8 @@ export async function updateAnimalWithMedia(
   existing: AnimalRecord,
   payload: AnimalEditorPayload,
   newPhotos: PendingPhotoDraft[],
-  existingPhotoCount: number
+  existingPhotoCount: number,
+  callbacks: OfflineWriteCallbacks
 ): Promise<void> {
   const remainingSlots = Math.max(0, MAX_PET_PHOTOS - existingPhotoCount);
   const safeNewPhotos = newPhotos.slice(0, remainingSlots);
@@ -547,7 +582,7 @@ export async function updateAnimalWithMedia(
     createdAt: serverTimestamp()
   });
 
-  await batch.commit();
+  await commitBatchWithOfflineSupport(batch, callbacks);
 }
 
 export async function updateAnimalStatus(
@@ -555,6 +590,7 @@ export async function updateAnimalStatus(
   actor: UserProfile,
   existing: AnimalRecord,
   newStatus: AnimalStatus,
+  callbacks: OfflineWriteCallbacks,
   shelterName: string = existing.shelterName
 ): Promise<void> {
   const nextHistory = buildNextUpdateHistory(existing, actor.uid, actor.displayName);
@@ -582,7 +618,7 @@ export async function updateAnimalStatus(
     createdAt: serverTimestamp()
   });
 
-  await batch.commit();
+  await commitBatchWithOfflineSupport(batch, callbacks);
 }
 
 export async function deleteAnimalRecord(

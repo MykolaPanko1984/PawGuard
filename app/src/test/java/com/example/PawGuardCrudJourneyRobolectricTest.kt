@@ -142,12 +142,12 @@ class PawGuardCrudJourneyRobolectricTest {
         composeTestRule.waitForIdle()
 
         // 1. Start on Rescue Map and open Editor via Map FAB
-        composeTestRule.onNodeWithTag("interactive_rescue_map").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("rescue_map_canvas").assertIsDisplayed()
         composeTestRule.onNodeWithTag("map_add_animal_fab").performClick()
         composeTestRule.waitForIdle()
 
         // 2. Validation failure path: blank name blocks save and renders inline validation error
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText(EnStrings.nameRequiredError).performScrollTo().assertIsDisplayed()
         assertTrue("Blank animal name must not persist", repo.currentAnimals().isEmpty())
@@ -157,7 +157,7 @@ class PawGuardCrudJourneyRobolectricTest {
         composeTestRule.onNodeWithTag("editor_species_dog").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("editor_sex_male").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("editor_age_input").performScrollTo().performTextInput("3 years")
-        composeTestRule.onNodeWithTag("editor_tag_input").performScrollTo().performTextInput("UA-7788")
+        composeTestRule.onNodeWithTag("editor_microchip_input").performScrollTo().performTextInput("UA-7788")
         composeTestRule.onNodeWithTag("editor_urgent_switch").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("editor_urgent_reason_input")
@@ -169,7 +169,7 @@ class PawGuardCrudJourneyRobolectricTest {
         composeTestRule.onNodeWithTag("editor_health_input")
             .performScrollTo()
             .performTextInput("Limping on left paw, vaccinated")
-        composeTestRule.onNodeWithTag("editor_vaccine_input")
+        composeTestRule.onNodeWithTag("editor_vaccinations_input")
             .performScrollTo()
             .performTextInput("Rabies 2026-03")
         composeTestRule.onNodeWithTag("editor_add_vaccine_btn").performScrollTo().performClick()
@@ -177,13 +177,13 @@ class PawGuardCrudJourneyRobolectricTest {
 
         // Persistence failure path before succeeding: error surfaced, stays on Editor
         repo.nextCreateFailure = IllegalStateException("Temporary Firestore outage")
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertTrue("Failed create must not add record", repo.currentAnimals().isEmpty())
         assertTrue("Editor must remain open after save failure", vm.subScreen.value is PawGuardSubScreen.Editor)
 
         // Retry save -> succeeds and opens Detail screen
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         val savedAnimal = repo.currentAnimals().singleOrNull()
@@ -200,7 +200,7 @@ class PawGuardCrudJourneyRobolectricTest {
         composeTestRule.onNodeWithText("Limping on left paw, vaccinated").performScrollTo().assertIsDisplayed()
 
         // 5. Navigate back to Map -> verify pin exists consistently on Map
-        composeTestRule.onNodeWithTag("detail_back_btn").performClick()
+        composeTestRule.onNodeWithTag("detail_back_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("map_pin_$savedId", useUnmergedTree = true).assertIsDisplayed()
 
@@ -212,12 +212,12 @@ class PawGuardCrudJourneyRobolectricTest {
         // Open Detail from List and edit fields
         composeTestRule.onNodeWithTag("animal_card_$savedId").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("detail_edit_btn").performClick()
+        composeTestRule.onNodeWithTag("detail_edit_button").performClick()
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("editor_name_input").performScrollTo().performTextClearance()
         composeTestRule.onNodeWithTag("editor_name_input").performScrollTo().performTextInput("Bim Rescued")
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         assertEquals("Bim Rescued", repo.currentAnimals().single().name)
@@ -240,7 +240,7 @@ class PawGuardCrudJourneyRobolectricTest {
             .assertIsDisplayed()
 
         // 8. Verify urgent-adoption share intent payload (including shelterName, urgent header, reason, map URL)
-        composeTestRule.onNodeWithTag("detail_share_btn").performClick()
+        composeTestRule.onNodeWithTag("detail_share_button").performClick()
         composeTestRule.waitForIdle()
         assertEquals(1, capturedShareIntents.size)
         val shareIntent = capturedShareIntents.single()
@@ -256,7 +256,7 @@ class PawGuardCrudJourneyRobolectricTest {
 
         // Verify failure feedback path when share handler returns false
         shareShouldSucceed = false
-        composeTestRule.onNodeWithTag("detail_share_btn").performClick()
+        composeTestRule.onNodeWithTag("detail_share_button").performClick()
         composeTestRule.waitForIdle()
         assertEquals(2, capturedShareIntents.size)
 
@@ -269,10 +269,10 @@ class PawGuardCrudJourneyRobolectricTest {
         assertEquals("", repo.currentAnimals().single().shelterName)
 
         // 9. Delete record and verify it is removed from Detail, List, and Map
-        composeTestRule.onNodeWithTag("detail_delete_btn").performClick()
+        composeTestRule.onNodeWithTag("detail_delete_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText(EnStrings.deleteConfirmTitle).assertIsDisplayed()
-        composeTestRule.onNodeWithText(EnStrings.confirm).performClick()
+        composeTestRule.onNodeWithTag("detail_delete_confirm_button").performClick()
         composeTestRule.waitForIdle()
 
         assertTrue("Animal must be deleted from repository", repo.currentAnimals().isEmpty())

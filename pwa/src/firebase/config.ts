@@ -4,16 +4,19 @@ import {
   GoogleAuthProvider,
   browserLocalPersistence,
   browserPopupRedirectResolver,
+  connectAuthEmulator,
   getAuth,
   getRedirectResult,
   indexedDBLocalPersistence,
   initializeAuth,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
   signOut as firebaseSignOut
 } from 'firebase/auth';
 import {
   Firestore,
+  connectFirestoreEmulator,
   getFirestore,
   initializeFirestore,
   persistentLocalCache,
@@ -32,11 +35,19 @@ export interface FirebaseWebEnv {
   appId: string;
   firestoreDatabaseId: string;
   appCheckSiteKey: string;
+  useEmulator: boolean;
+  authEmulatorHost: string;
+  firestoreEmulatorHost: string;
+}
+
+export function isEmulatorModeEnabled(): boolean {
+  return (import.meta.env.VITE_FIREBASE_USE_EMULATOR ?? '').trim().toLowerCase() === 'true';
 }
 
 export function readFirebaseWebEnv(): FirebaseWebEnv {
+  const useEmulator = isEmulatorModeEnabled();
   return {
-    apiKey: (import.meta.env.VITE_FIREBASE_API_KEY ?? '').trim(),
+    apiKey: (import.meta.env.VITE_FIREBASE_API_KEY ?? (useEmulator ? 'demo-pawguard-api-key' : '')).trim(),
     authDomain: (
       import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ?? 'gen-lang-client-0542576536.firebaseapp.com'
     ).trim(),
@@ -44,12 +55,21 @@ export function readFirebaseWebEnv(): FirebaseWebEnv {
     storageBucket: (
       import.meta.env.VITE_FIREBASE_STORAGE_BUCKET ?? 'gen-lang-client-0542576536.firebasestorage.app'
     ).trim(),
-    messagingSenderId: (import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID ?? '').trim(),
-    appId: (import.meta.env.VITE_FIREBASE_APP_ID ?? '').trim(),
+    messagingSenderId: (
+      import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID ?? (useEmulator ? '18988386840' : '')
+    ).trim(),
+    appId: (
+      import.meta.env.VITE_FIREBASE_APP_ID ?? (useEmulator ? '1:18988386840:web:pawguard-e2e' : '')
+    ).trim(),
     firestoreDatabaseId: (
       import.meta.env.VITE_FIRESTORE_DATABASE_ID ?? DEFAULT_FIRESTORE_DATABASE_ID
     ).trim(),
-    appCheckSiteKey: (import.meta.env.VITE_FIREBASE_APP_CHECK_SITE_KEY ?? '').trim()
+    appCheckSiteKey: useEmulator ? '' : (import.meta.env.VITE_FIREBASE_APP_CHECK_SITE_KEY ?? '').trim(),
+    useEmulator,
+    authEmulatorHost: (import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_HOST ?? '127.0.0.1:9099').trim(),
+    firestoreEmulatorHost: (
+      import.meta.env.VITE_FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8085'
+    ).trim()
   };
 }
 
@@ -66,6 +86,17 @@ export interface FirebaseBundle {
 
 let cachedBundle: FirebaseBundle | null = null;
 let appCheckInitialized = false;
+let authEmulatorConnected = false;
+let firestoreEmulatorConnected = false;
+
+function parseHostAndPort(hostPort: string, defaultPort: number): { host: string; port: number } {
+  const cleaned = hostPort.replace(/^https?:\/\//, '').trim();
+  const lastColon = cleaned.lastIndexOf(':');
+  if (lastColon === -1) return { host: cleaned || '127.0.0.1', port: defaultPort };
+  const host = cleaned.slice(0, lastColon) || '127.0.0.1';
+  const port = Number.parseInt(cleaned.slice(lastColon + 1), 10) || defaultPort;
+  return { host, port };
+}
 
 function initializeFirebaseFromEnv(env: FirebaseWebEnv): FirebaseBundle {
   const app =
@@ -105,7 +136,27 @@ function initializeFirebaseFromEnv(env: FirebaseWebEnv): FirebaseBundle {
     db = getFirestore(app, env.firestoreDatabaseId);
   }
 
-  if (env.appCheckSiteKey && !appCheckInitialized && typeof window !== 'undefined') {
+  if (env.useEmulator) {
+    if (!authEmulatorConnected) {
+      const authUrl = env.authEmulatorHost.startsWith('http')
+        ? env.authEmulatorHost
+        : `http://${env.authEmulatorHost}`;
+      connectAuthEmulator(auth, authUrl, { disableWarnings: true });
+      authEmulatorConnected = true;
+    }
+    if (!firestoreEmulatorConnected) {
+      const { host, port } = parseHostAndPort(env.firestoreEmulatorHost, 8085);
+      connectFirestoreEmulator(db, host, port);
+      firestoreEmulatorConnected = true;
+    }
+  }
+
+  if (
+    !env.useEmulator &&
+    env.appCheckSiteKey &&
+    !appCheckInitialized &&
+    typeof window !== 'undefined'
+  ) {
     try {
       initializeAppCheck(app, {
         provider: new ReCaptchaEnterpriseProvider(env.appCheckSiteKey),
@@ -152,7 +203,10 @@ export async function resolveFirebaseBundleAsync(): Promise<FirebaseBundle | nul
       messagingSenderId: (raw.messagingSenderId ?? baseEnv.messagingSenderId ?? '').trim(),
       appId: (raw.appId ?? baseEnv.appId ?? '').trim(),
       firestoreDatabaseId: baseEnv.firestoreDatabaseId || DEFAULT_FIRESTORE_DATABASE_ID,
-      appCheckSiteKey: baseEnv.appCheckSiteKey
+      appCheckSiteKey: baseEnv.appCheckSiteKey,
+      useEmulator: baseEnv.useEmulator,
+      authEmulatorHost: baseEnv.authEmulatorHost,
+      firestoreEmulatorHost: baseEnv.firestoreEmulatorHost
     };
 
     if (!isFirebaseConfigured(merged)) return null;
@@ -198,6 +252,21 @@ export async function signInWithGoogleSmart(auth: Auth): Promise<void> {
     }
     throw err;
   }
+}
+
+/**
+ * Strictly emulator-gated Email/Password sign-in for automated Playwright CI runs.
+ * Production builds never expose or invoke this path.
+ */
+export async function signInWithEmulatorEmailPassword(
+  auth: Auth,
+  email: string,
+  password: string
+): Promise<void> {
+  if (!isEmulatorModeEnabled()) {
+    throw new Error('Emulator sign-in is disabled outside emulator mode.');
+  }
+  await signInWithEmailAndPassword(auth, email.trim(), password);
 }
 
 export async function signOutUser(auth: Auth): Promise<void> {

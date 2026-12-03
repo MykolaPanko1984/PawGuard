@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +32,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,12 +53,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.BuildConfig
 import com.example.R
+import com.example.firebase.FirebaseEmulatorConfig
 import com.example.firebase.attemptAutoSignIn
 import com.example.firebase.onGoogleSignInClicked
 import com.example.localization.AppLanguage
@@ -78,8 +85,12 @@ fun AuthScreen(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var autoSignInJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var emulatorEmail by remember { mutableStateOf("") }
+    var emulatorPassword by remember { mutableStateOf("") }
+    val showEmulatorAuth = BuildConfig.DEBUG && FirebaseEmulatorConfig.isEmulatorModeActive
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(showEmulatorAuth) {
+        if (showEmulatorAuth) return@LaunchedEffect
         // Wait for the initial Activity frame & SurfaceSyncGroup transaction to complete before
         // invoking Credential Manager so system overlays do not stall MainActivity's first draw.
         withFrameNanos { }
@@ -98,6 +109,7 @@ fun AuthScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .testTag("auth_screen")
             .background(
                 Brush.verticalGradient(
                     listOf(
@@ -158,7 +170,8 @@ fun AuthScreen(
                 }
                 LanguageTogglePill(
                     currentLanguage = currentLanguage,
-                    onLanguageChange = onLanguageChange
+                    onLanguageChange = onLanguageChange,
+                    buttonTagPrefix = "auth_language"
                 )
             }
 
@@ -234,6 +247,8 @@ fun AuthScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 12.dp)
+                        .semantics(mergeDescendants = true) {}
+                        .testTag("auth_error_banner")
                 ) {
                     Text(
                         text = errorMessage ?: "",
@@ -241,6 +256,87 @@ fun AuthScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(12.dp)
                     )
+                }
+            }
+
+            if (showEmulatorAuth) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    tonalElevation = 2.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 14.dp)
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(14.dp)
+                    ) {
+                        Text(
+                            text = "Emulator CI Sign-In (${FirebaseEmulatorConfig.activeEmulatorHost}:${FirebaseEmulatorConfig.AUTH_EMULATOR_PORT})",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        OutlinedTextField(
+                            value = emulatorEmail,
+                            onValueChange = {
+                                emulatorEmail = it
+                                errorMessage = null
+                            },
+                            label = { Text("Email") },
+                            singleLine = true,
+                            enabled = !isLoading,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("emulator_login_email_input")
+                        )
+                        OutlinedTextField(
+                            value = emulatorPassword,
+                            onValueChange = {
+                                emulatorPassword = it
+                                errorMessage = null
+                            },
+                            label = { Text("Password") },
+                            singleLine = true,
+                            enabled = !isLoading,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("emulator_login_password_input")
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                errorMessage = null
+                                isLoading = true
+                                FirebaseEmulatorConfig.signInWithEmulatorEmailPassword(
+                                    email = emulatorEmail,
+                                    password = emulatorPassword,
+                                    onAuthSuccess = {
+                                        isLoading = false
+                                        onAuthSuccess()
+                                    },
+                                    onAuthError = { msg ->
+                                        isLoading = false
+                                        errorMessage = msg
+                                    },
+                                    scope = scope
+                                )
+                            },
+                            enabled = !isLoading,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("emulator_login_submit_button")
+                        ) {
+                            Text(
+                                text = if (isLoading) strings.signingIn else "Sign in (Emulator)",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
             }
 

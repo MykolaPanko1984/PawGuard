@@ -1,0 +1,119 @@
+name: Web / PWA E2E Tests (Playwright)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'pwa/**'
+      - 'firebase.json'
+      - 'firestore.rules'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/web-e2e.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: web-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web-e2e:
+    name: Playwright Mobile E2E (Pixel 7 & iPhone 14)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (for Firestore Emulator)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            pwa/package-lock.json
+
+      - name: Install Firebase CLI & PWA dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          npm --prefix pwa ci --no-audit --no-fund
+
+      - name: Type-check Playwright E2E suite
+        working-directory: pwa
+        run: npm run typecheck:e2e
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pwa/package-lock.json') }}
+
+      - name: Install Playwright browsers (cache miss only)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        working-directory: pwa
+        run: npx playwright install chromium webkit
+
+      - name: Install Playwright OS dependencies
+        working-directory: pwa
+        run: npx playwright install-deps chromium webkit
+
+      - name: Run Playwright E2E against Firebase Auth & Firestore Emulators
+        env:
+          CI: 'true'
+          E2E_WEB_EMAIL: ${{ secrets.E2E_WEB_EMAIL || 'e2e-web@pawguard.test' }}
+          E2E_WEB_PASSWORD: ${{ secrets.E2E_WEB_PASSWORD || 'PawGuardWebE2E!2026' }}
+        run: npm run test:e2e:web
+
+      - name: Publish Playwright Test Summary
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import os, xml.etree.ElementTree as ET
+
+          xml_path = "pwa/test-results/playwright-junit.xml"
+          print("## Web / PWA E2E Results (Playwright)\n")
+          if not os.path.exists(xml_path):
+              print("No Playwright JUnit XML report was generated.")
+          else:
+              root = ET.parse(xml_path).getroot()
+              suites = root.findall("testsuite") if root.tag == "testsuites" else [root]
+              total = failed = skipped = 0
+              rows = []
+              for s in suites:
+                  name = s.attrib.get("name", "suite")
+                  t = int(s.attrib.get("tests", 0))
+                  f = int(s.attrib.get("failures", 0)) + int(s.attrib.get("errors", 0))
+                  sk = int(s.attrib.get("skipped", 0))
+                  tm = float(s.attrib.get("time", 0.0))
+                  total += t; failed += f; skipped += sk
+                  icon = "✅" if f == 0 else "❌"
+                  rows.append(f"| {icon} `{name}` | {t - f - sk} | {f} | {sk} | {tm:.2f}s |")
+              print(f"**Summary:** {total - failed - skipped}/{total} passed, {failed} failed, {skipped} skipped\n")
+              print("| Spec | Passed | Failed | Skipped | Time |")
+              print("|---|---:|---:|---:|---:|")
+              print("\n".join(rows))
+          PY
+
+      - name: Upload Playwright HTML Report & Traces
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-web-e2e-report
+          path: |
+            pwa/playwright-report/
+            pwa/test-results/
+          if-no-files-found: ignore
+          retention-days: 14

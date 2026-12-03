@@ -47,12 +47,15 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -168,9 +171,11 @@ fun StatusDropdownPill(
             }
         }
 
+        @OptIn(ExperimentalComposeUiApi::class)
         DropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false }
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.semantics { testTagsAsResourceId = true }
         ) {
             AnimalStatus.entries.forEach { option ->
                 DropdownMenuItem(
@@ -203,6 +208,7 @@ fun StatusDropdownPill(
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ShelterNameDialog(
     initialShelterName: String,
@@ -255,6 +261,7 @@ fun ShelterNameDialog(
             .fillMaxWidth()
             .padding(horizontal = 24.dp)
             .widthIn(max = 420.dp)
+            .semantics { testTagsAsResourceId = true }
             .testTag("shelter_name_dialog")
     )
 }
@@ -292,7 +299,7 @@ fun SyncStatusChip(
     Surface(
         color = bg,
         shape = RoundedCornerShape(50),
-        modifier = modifier.testTag("sync_status_chip")
+        modifier = modifier.testTag("sync_status_pill")
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -327,7 +334,8 @@ fun SyncStatusChip(
 fun LanguageTogglePill(
     currentLanguage: AppLanguage,
     onLanguageChange: (AppLanguage) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    buttonTagPrefix: String? = null
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -340,6 +348,11 @@ fun LanguageTogglePill(
         ) {
             AppLanguage.entries.forEach { lang ->
                 val selected = lang == currentLanguage
+                val itemTag = if (buttonTagPrefix != null) {
+                    "${buttonTagPrefix}_${lang.code}_button"
+                } else {
+                    "lang_btn_${lang.code}"
+                }
                 Surface(
                     color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                     shape = RoundedCornerShape(50),
@@ -347,7 +360,7 @@ fun LanguageTogglePill(
                         .heightIn(min = 32.dp)
                         .clip(RoundedCornerShape(50))
                         .clickable { onLanguageChange(lang) }
-                        .testTag("lang_btn_${lang.code}")
+                        .testTag(itemTag)
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,

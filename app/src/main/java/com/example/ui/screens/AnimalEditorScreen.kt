@@ -81,6 +81,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -142,7 +143,8 @@ fun AnimalEditorScreen(
     onReplaceMedicalCardDrafts: ((List<PendingMediaDraft>) -> Unit)? = null,
     onSaveWithRemovals: ((AnimalRecord, List<PendingMediaDraft>, Int, Int, List<String>, List<String>) -> Unit)? = null,
     userRole: UserRole = UserRole.VOLUNTEER,
-    currentUserId: String = ""
+    currentUserId: String = "",
+    saveError: String? = null
 ) {
     BackHandler(onBack = onBack)
 
@@ -547,13 +549,14 @@ fun AnimalEditorScreen(
     }
 
     Scaffold(
+        modifier = Modifier.testTag("animal_editor_view"),
         topBar = {
             TopAppBar(
                 title = {
                     Text(if (existingAnimal == null) strings.addAnimal else strings.editAnimal)
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("editor_back_btn")) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("editor_cancel_button")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.cancel)
                     }
                 },
@@ -811,12 +814,21 @@ fun AnimalEditorScreen(
                     },
                     label = { Text(strings.fieldName) },
                     isError = validationError != null,
-                    supportingText = validationError?.let { err -> { Text(err) } },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("editor_name_input")
                 )
+                validationError?.let { err ->
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .padding(start = 4.dp)
+                            .testTag("editor_name_error")
+                    )
+                }
 
                 // Species & Status Row
                 Row(
@@ -885,7 +897,7 @@ fun AnimalEditorScreen(
                         singleLine = true,
                         modifier = Modifier
                             .weight(1f)
-                            .testTag("editor_tag_input")
+                            .testTag("editor_microchip_input")
                     )
                 }
 
@@ -982,7 +994,7 @@ fun AnimalEditorScreen(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
-                                .testTag("editor_add_tag_btn")
+                                .testTag("editor_add_tag_button")
                         ) {
                             Text(strings.addBtn)
                         }
@@ -1106,7 +1118,7 @@ fun AnimalEditorScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .testTag("editor_gps_btn")
+                        .testTag("editor_gps_button")
                 ) {
                     if (locatingGps) {
                         CircularProgressIndicator(
@@ -1192,7 +1204,7 @@ fun AnimalEditorScreen(
                         singleLine = true,
                         modifier = Modifier
                             .weight(1f)
-                            .testTag("editor_vaccine_input")
+                            .testTag("editor_vaccinations_input")
                     )
                     Button(
                         onClick = {
@@ -1268,7 +1280,7 @@ fun AnimalEditorScreen(
                         },
                         enabled = remainingPhotoSlots > 0,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.testTag("editor_add_photos_btn")
+                        modifier = Modifier.testTag("editor_add_photos_button")
                     ) {
                         Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -1433,6 +1445,24 @@ fun AnimalEditorScreen(
                 )
             }
 
+            if (!saveError.isNullOrBlank()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics(mergeDescendants = true) {}
+                        .testTag("editor_form_error")
+                ) {
+                    Text(
+                        text = saveError,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
             // Save Button
             Button(
                 onClick = {
@@ -1504,7 +1534,7 @@ fun AnimalEditorScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
-                    .testTag("editor_save_btn")
+                    .testTag("editor_save_button")
             ) {
                 if (isSaving) {
                     CircularProgressIndicator(

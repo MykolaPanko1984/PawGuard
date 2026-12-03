@@ -105,7 +105,7 @@ class PawGuardMediaAndVoiceRobolectricTest {
         composeTestRule.onNodeWithTag("editor_age_input")
             .performScrollTo()
             .assertTextContains("3 years")
-        composeTestRule.onNodeWithTag("editor_tag_input")
+        composeTestRule.onNodeWithTag("editor_microchip_input")
             .performScrollTo()
             .assertTextContains("UA-901")
         composeTestRule.onNodeWithTag("editor_health_input")
@@ -113,7 +113,7 @@ class PawGuardMediaAndVoiceRobolectricTest {
             .assertTextContains("Dental check required")
 
         assertEquals("AI results must remain a draft until the user saves", null, savedRecord)
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         assertEquals("Reviewed Luna", savedRecord?.name)
@@ -162,7 +162,7 @@ class PawGuardMediaAndVoiceRobolectricTest {
         composeTestRule.onNodeWithTag("editor_name_input")
             .performScrollTo()
             .performTextInput("Manual entry")
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         assertEquals("Manual entry", savedRecord?.name)
@@ -268,7 +268,7 @@ class PawGuardMediaAndVoiceRobolectricTest {
 
         composeTestRule.onNodeWithTag("editor_photo_counter").performScrollTo()
             .assertTextContains("3 / 3", substring = true)
-        composeTestRule.onNodeWithTag("editor_add_photos_btn").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("editor_add_photos_button").assertIsNotEnabled()
 
         // Scroll photo row fully into view, remove one existing photo -> slot opens and Add Photos becomes enabled
         composeTestRule.onNodeWithTag("editor_add_video_btn").performScrollTo()
@@ -276,7 +276,7 @@ class PawGuardMediaAndVoiceRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("editor_photo_counter").performScrollTo()
             .assertTextContains("2 / 3", substring = true)
-        composeTestRule.onNodeWithTag("editor_add_photos_btn").assertIsEnabled()
+        composeTestRule.onNodeWithTag("editor_add_photos_button").assertIsEnabled()
     }
 
     @Test
@@ -318,7 +318,7 @@ class PawGuardMediaAndVoiceRobolectricTest {
 
         composeTestRule.onNodeWithTag("editor_photo_counter").performScrollTo()
             .assertTextContains("4 / 3", substring = true)
-        composeTestRule.onNodeWithTag("editor_add_photos_btn").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("editor_add_photos_button").assertIsNotEnabled()
     }
 
     @Test
@@ -378,7 +378,7 @@ class PawGuardMediaAndVoiceRobolectricTest {
 
         // Enter a name and save to verify all voice-extracted fields are persisted cleanly
         composeTestRule.onNodeWithTag("editor_name_input").performScrollTo().performTextInput("Байрактар")
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
 
         assertEquals("Байрактар", savedRecord?.name)
         assertEquals(AnimalSpecies.DOG.name, savedRecord?.species)

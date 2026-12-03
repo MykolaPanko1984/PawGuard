@@ -28,6 +28,7 @@ import {
 import {
   AnimalEditorPayload,
   createAnimalWithMedia,
+  OfflineWriteCallbacks,
   updateAnimalWithMedia
 } from '../firebase/repository';
 import { compressPhotoBatchSequentially } from '../utils/imageCompression';
@@ -121,6 +122,8 @@ export const AnimalEditorModal: React.FC<{
   const [locating, setLocating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [tagError, setTagError] = useState<string | null>(null);
 
   // Phase 2 Voice / Text AI intake panel state
   const [showAiPanel, setShowAiPanel] = useState(false);
@@ -142,6 +145,11 @@ export const AnimalEditorModal: React.FC<{
   const handleAddTags = () => {
     const parsed = parseTagInputBatch(tagInput);
     if (parsed.length === 0) return;
+    if (form.tags.length >= MAX_ANIMAL_TAGS) {
+      setTagError(`Maximum ${MAX_ANIMAL_TAGS} tags allowed`);
+      return;
+    }
+    setTagError(null);
     setForm((prev) => ({
       ...prev,
       tags: sanitizeAnimalTags([...prev.tags, ...parsed])
@@ -294,12 +302,24 @@ export const AnimalEditorModal: React.FC<{
     e.preventDefault();
     if (!firebase || !profile) return;
     if (!form.name.trim()) {
+      setNameError(strings.nameRequired);
       setErrorMsg(strings.nameRequired);
       return;
     }
 
     setSaving(true);
+    setNameError(null);
     setErrorMsg(null);
+    saveEditorDraft(draftKey, form);
+    const submittedWhileOffline = navigator.onLine === false;
+    const writeCallbacks: OfflineWriteCallbacks = {
+      onAcknowledged: () => {
+        if (submittedWhileOffline) clearEditorDraft(draftKey, form);
+      },
+      onFailure: (error) => {
+        showToast(`${strings.offlineWriteFailed}: ${error.message}`);
+      }
+    };
     try {
       const payload: AnimalEditorPayload = {
         name: form.name.trim(),
@@ -330,14 +350,21 @@ export const AnimalEditorModal: React.FC<{
           existingAnimal,
           payload,
           newPhotos,
-          existingPhotos.length
+          existingPhotos.length,
+          writeCallbacks
         );
         savedId = existingAnimal.id;
       } else {
-        savedId = await createAnimalWithMedia(firebase.db, profile, payload, newPhotos);
+        savedId = await createAnimalWithMedia(
+          firebase.db,
+          profile,
+          payload,
+          newPhotos,
+          writeCallbacks
+        );
       }
 
-      clearEditorDraft(draftKey);
+      if (!submittedWhileOffline) clearEditorDraft(draftKey);
       onSaved(savedId);
     } catch (err: unknown) {
       setErrorMsg((err as { message?: string })?.message ?? 'Save failed');
@@ -348,13 +375,14 @@ export const AnimalEditorModal: React.FC<{
 
   return (
     <div
-      data-testid="animal_editor_modal"
+      data-testid="animal_editor_view"
       className="fixed inset-0 z-[1000] flex flex-col bg-bg app-shell-dvh"
     >
       <header className="safe-top border-b border-border bg-surface px-4 py-3">
         <div className="mx-auto flex w-full max-w-xl items-center justify-between gap-2">
           <button
             type="button"
+            data-testid="editor_cancel_button"
             onClick={() => {
               clearEditorDraft(draftKey);
               onClose();
@@ -380,6 +408,7 @@ export const AnimalEditorModal: React.FC<{
 
       <form
         id="pawguard-animal-form"
+        noValidate
         onSubmit={(e) => void handleSubmit(e)}
         className="safe-bottom flex-1 overflow-y-auto px-4 py-4"
       >
@@ -393,6 +422,7 @@ export const AnimalEditorModal: React.FC<{
           {errorMsg && (
             <div
               role="alert"
+              data-testid="editor_form_error"
               className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-700 dark:text-red-300"
             >
               {errorMsg}
@@ -471,10 +501,25 @@ export const AnimalEditorModal: React.FC<{
               required
               maxLength={80}
               value={form.name}
-              onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
+              onChange={(e) => {
+                setNameError(null);
+                setForm((prev) => ({ ...prev, name: e.target.value }));
+              }}
               data-testid="editor_name_input"
-              className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-surface px-3.5 text-base text-fg focus:border-primary focus:outline-none"
+              aria-invalid={Boolean(nameError)}
+              className={`mt-1 min-h-[48px] w-full rounded-xl border bg-surface px-3.5 text-base text-fg focus:border-primary focus:outline-none ${
+                nameError ? 'border-red-500' : 'border-border'
+              }`}
             />
+            {nameError && (
+              <p
+                role="alert"
+                data-testid="editor_name_error"
+                className="mt-1 text-xs font-medium text-red-600 dark:text-red-300"
+              >
+                {nameError}
+              </p>
+            )}
           </div>
 
           {/* Species & Sex */}
@@ -485,6 +530,7 @@ export const AnimalEditorModal: React.FC<{
               </label>
               <select
                 value={form.species}
+                data-testid="editor_species_input"
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, species: e.target.value as AnimalSpecies }))
                 }
@@ -500,6 +546,7 @@ export const AnimalEditorModal: React.FC<{
               </label>
               <select
                 value={form.sex}
+                data-testid="editor_sex_input"
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, sex: e.target.value as AnimalSex }))
                 }
@@ -520,6 +567,7 @@ export const AnimalEditorModal: React.FC<{
               </label>
               <select
                 value={form.status}
+                data-testid="editor_status_input"
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, status: e.target.value as AnimalStatus }))
                 }
@@ -539,6 +587,7 @@ export const AnimalEditorModal: React.FC<{
                 type="text"
                 maxLength={40}
                 value={form.age}
+                data-testid="editor_age_input"
                 onChange={(e) => setForm((prev) => ({ ...prev, age: e.target.value }))}
                 className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-surface px-3.5 text-base text-fg"
               />
@@ -555,6 +604,7 @@ export const AnimalEditorModal: React.FC<{
                 type="text"
                 maxLength={150}
                 value={form.shelterName}
+                data-testid="editor_shelter_name_input"
                 onChange={(e) => setForm((prev) => ({ ...prev, shelterName: e.target.value }))}
                 placeholder={strings.shelterNamePlaceholder}
                 className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-surface px-3.5 text-base text-fg"
@@ -572,6 +622,7 @@ export const AnimalEditorModal: React.FC<{
                 type="text"
                 maxLength={60}
                 value={form.tagNumber}
+                data-testid="editor_microchip_input"
                 onChange={(e) => setForm((prev) => ({ ...prev, tagNumber: e.target.value }))}
                 className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-bg px-3.5 text-base text-fg"
               />
@@ -593,7 +644,7 @@ export const AnimalEditorModal: React.FC<{
                     }
                   }}
                   placeholder={strings.customTagsPlaceholder}
-                  data-testid="editor_tag_input"
+                  data-testid="editor_custom_tag_input"
                   className="min-h-[48px] flex-1 rounded-xl border border-border bg-bg px-3.5 text-base text-fg"
                 />
                 <button
@@ -607,11 +658,22 @@ export const AnimalEditorModal: React.FC<{
                 </button>
               </div>
 
+              {tagError && (
+                <p
+                  role="alert"
+                  data-testid="editor_tag_error"
+                  className="mt-1.5 text-xs font-medium text-red-600 dark:text-red-300"
+                >
+                  {tagError}
+                </p>
+              )}
+
               {form.tags.length > 0 && (
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
                   {form.tags.map((tag) => (
                     <span
                       key={tag}
+                      data-testid={`editor_tag_chip_${tag.toLowerCase()}`}
                       className="inline-flex items-center gap-1 rounded-full bg-primary-container px-2.5 py-1 text-xs font-semibold text-primary"
                     >
                       <Hash className="h-3 w-3" />
@@ -646,6 +708,7 @@ export const AnimalEditorModal: React.FC<{
                     <button
                       key={preset}
                       type="button"
+                      data-testid={`editor_preset_tag_${preset.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`}
                       onClick={() => togglePresetTag(preset)}
                       className={`min-h-[36px] rounded-full border px-3 text-xs font-medium transition ${
                         selected
@@ -670,6 +733,7 @@ export const AnimalEditorModal: React.FC<{
               <button
                 type="button"
                 disabled={locating}
+                data-testid="editor_gps_button"
                 onClick={handleUseMyGps}
                 className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-primary-container px-3 text-xs font-semibold text-primary"
               >
@@ -681,6 +745,7 @@ export const AnimalEditorModal: React.FC<{
               type="text"
               maxLength={200}
               value={form.locationLabel}
+              data-testid="editor_location_label_input"
               onChange={(e) => setForm((prev) => ({ ...prev, locationLabel: e.target.value }))}
               placeholder={strings.locationPlaceholder}
               className="min-h-[48px] w-full rounded-xl border border-border bg-bg px-3.5 text-base text-fg"
@@ -767,6 +832,7 @@ export const AnimalEditorModal: React.FC<{
                 rows={3}
                 maxLength={2000}
                 value={form.healthNotes}
+                data-testid="editor_health_input"
                 onChange={(e) => setForm((prev) => ({ ...prev, healthNotes: e.target.value }))}
                 className="mt-1 w-full rounded-xl border border-border bg-surface p-3.5 text-base text-fg"
               />
@@ -779,6 +845,7 @@ export const AnimalEditorModal: React.FC<{
               <input
                 type="text"
                 value={form.vaccinationsText}
+                data-testid="editor_vaccinations_input"
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, vaccinationsText: e.target.value }))
                 }
@@ -795,6 +862,7 @@ export const AnimalEditorModal: React.FC<{
               <input
                 type="checkbox"
                 checked={form.urgentAdoption}
+                data-testid="editor_urgent_switch"
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, urgentAdoption: e.target.checked }))
                 }
@@ -806,6 +874,7 @@ export const AnimalEditorModal: React.FC<{
                 type="text"
                 maxLength={300}
                 value={form.urgentReason}
+                data-testid="editor_urgent_reason_input"
                 onChange={(e) => setForm((prev) => ({ ...prev, urgentReason: e.target.value }))}
                 placeholder={strings.urgentReasonLabel}
                 className="min-h-[48px] w-full rounded-xl border border-border bg-bg px-3.5 text-base text-fg"

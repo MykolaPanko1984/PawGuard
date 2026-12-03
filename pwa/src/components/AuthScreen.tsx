@@ -1,17 +1,40 @@
-import React from 'react';
-import { Globe, ShieldCheck, AlertCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { Globe, ShieldCheck, AlertCircle, Terminal } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { IosInstallBanner } from './Banners';
 
 export const AuthScreen: React.FC = () => {
-  const { firebase, signingIn, authError, signIn, language, setLanguage, strings } = useApp();
+  const {
+    firebase,
+    isEmulatorMode,
+    signingIn,
+    authError,
+    signIn,
+    signInWithEmulator,
+    language,
+    setLanguage,
+    strings
+  } = useApp();
+
+  const [emulatorEmail, setEmulatorEmail] = useState('');
+  const [emulatorPassword, setEmulatorPassword] = useState('');
+
+  const handleEmulatorSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!emulatorEmail.trim() || !emulatorPassword) return;
+    await signInWithEmulator(emulatorEmail, emulatorPassword);
+  };
 
   return (
-    <div className="app-shell-dvh safe-top safe-bottom flex flex-col justify-between bg-bg px-5 py-6">
+    <div
+      data-testid="auth_screen"
+      className="app-shell-dvh safe-top safe-bottom flex flex-col justify-between bg-bg px-5 py-6"
+    >
       <div className="mx-auto flex w-full max-w-md items-center justify-end">
         <div className="inline-flex rounded-full border border-border bg-surface p-1 shadow-sm">
           <button
             type="button"
+            data-testid="auth_language_en_button"
             onClick={() => void setLanguage('en')}
             className={`min-h-[36px] rounded-full px-3 text-xs font-semibold transition ${
               language === 'en' ? 'bg-primary text-on-primary' : 'text-muted-fg'
@@ -21,6 +44,7 @@ export const AuthScreen: React.FC = () => {
           </button>
           <button
             type="button"
+            data-testid="auth_language_uk_button"
             onClick={() => void setLanguage('uk')}
             className={`min-h-[36px] rounded-full px-3 text-xs font-semibold transition ${
               language === 'uk' ? 'bg-primary text-on-primary' : 'text-muted-fg'
@@ -68,6 +92,7 @@ export const AuthScreen: React.FC = () => {
             {authError && (
               <div
                 role="alert"
+                data-testid="auth_error_banner"
                 className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-left text-xs text-red-700 dark:text-red-300"
               >
                 {authError}
@@ -89,6 +114,45 @@ export const AuthScreen: React.FC = () => {
               <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
               <span>Shared real-time Firestore rescue registry</span>
             </div>
+
+            {isEmulatorMode && (
+              <form
+                onSubmit={(e) => void handleEmulatorSubmit(e)}
+                noValidate
+                className="mt-4 space-y-2.5 rounded-2xl border border-dashed border-primary/40 bg-surface p-4 text-left"
+              >
+                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-primary">
+                  <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Firebase Emulator CI Sign-In</span>
+                </div>
+                <input
+                  type="email"
+                  value={emulatorEmail}
+                  onChange={(e) => setEmulatorEmail(e.target.value)}
+                  placeholder="e2e-web@pawguard.test"
+                  autoComplete="username"
+                  data-testid="emulator_login_email_input"
+                  className="min-h-[44px] w-full rounded-xl border border-border bg-bg px-3 text-sm text-fg"
+                />
+                <input
+                  type="password"
+                  value={emulatorPassword}
+                  onChange={(e) => setEmulatorPassword(e.target.value)}
+                  placeholder="Emulator password"
+                  autoComplete="current-password"
+                  data-testid="emulator_login_password_input"
+                  className="min-h-[44px] w-full rounded-xl border border-border bg-bg px-3 text-sm text-fg"
+                />
+                <button
+                  type="submit"
+                  disabled={signingIn}
+                  data-testid="emulator_login_submit_button"
+                  className="min-h-[44px] w-full rounded-xl bg-secondary px-4 text-sm font-semibold text-white disabled:opacity-60"
+                >
+                  {signingIn ? strings.signingIn : 'Sign in (Emulator)'}
+                </button>
+              </form>
+            )}
           </div>
         )}
       </main>

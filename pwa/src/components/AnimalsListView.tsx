@@ -38,7 +38,7 @@ export const AnimalsListView: React.FC<{
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-bg">
-      <SearchFilterBar />
+      <SearchFilterBar searchInputTestId="animals_search_input" />
 
       <div className="flex-1 overflow-y-auto px-4 pb-24 pt-3">
         <div className="mx-auto max-w-xl space-y-3">

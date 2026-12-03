@@ -19,7 +19,10 @@ const STATUSES: Array<AnimalStatus | 'ALL'> = [
 ];
 const SPECIES_OPTIONS: Array<AnimalSpecies | 'ALL'> = ['ALL', 'DOG', 'CAT'];
 
-export const SearchFilterBar: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+export const SearchFilterBar: React.FC<{
+  compact?: boolean;
+  searchInputTestId?: string;
+}> = ({ compact = false, searchInputTestId = 'animals_search_input' }) => {
   const { animals, filter, setFilter, clearFilters, strings } = useApp();
 
   const popularTags = useMemo(() => extractPopularTags(animals, 8), [animals]);
@@ -60,7 +63,7 @@ export const SearchFilterBar: React.FC<{ compact?: boolean }> = ({ compact = fal
             }
             placeholder={strings.searchPlaceholder}
             aria-label={strings.searchPlaceholder}
-            data-testid="search_input"
+            data-testid={searchInputTestId}
             className="min-h-[48px] w-full rounded-xl border border-border bg-bg pl-10 pr-10 text-base text-fg placeholder:text-muted-fg focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
           />
           {filter.searchQuery && (

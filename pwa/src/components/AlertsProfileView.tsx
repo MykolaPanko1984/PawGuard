@@ -22,7 +22,10 @@ export const AlertsProfileView: React.FC = () => {
   );
 
   return (
-    <div className="h-full overflow-y-auto bg-bg px-4 pb-24 pt-4">
+    <div
+      data-testid="alerts_profile_view"
+      className="h-full overflow-y-auto bg-bg px-4 pb-24 pt-4"
+    >
       <div className="mx-auto max-w-xl space-y-4">
         <h1 className="font-display text-xl font-extrabold text-fg">{strings.alertsTitle}</h1>
 
@@ -38,7 +41,9 @@ export const AlertsProfileView: React.FC = () => {
               <p className="truncate font-display text-base font-bold text-fg">
                 {profile?.displayName ?? 'Rescuer'}
               </p>
-              <p className="truncate text-xs text-muted-fg">{profile?.email}</p>
+              <p data-testid="profile_user_email" className="truncate text-xs text-muted-fg">
+                {profile?.email}
+              </p>
             </div>
             {profile && (
               <span className="rounded-full bg-primary-container px-3 py-1 text-xs font-bold text-primary">

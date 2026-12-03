@@ -98,7 +98,7 @@ fun AlertsProfileScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier
             .fillMaxSize()
-            .testTag("alerts_profile_screen")
+            .testTag("alerts_profile_view")
     ) {
         item {
             Text(strings.alertsCenterTitle, style = MaterialTheme.typography.headlineMedium)
@@ -141,7 +141,8 @@ fun AlertsProfileScreen(
                             Text(
                                 text = userProfile?.email ?: "",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("profile_user_email")
                             )
                             Surface(
                                 color = MaterialTheme.colorScheme.secondaryContainer,
@@ -245,7 +246,7 @@ fun AlertsProfileScreen(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("sign_out_btn")
+                            .testTag("sign_out_button")
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))

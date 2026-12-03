@@ -172,7 +172,7 @@ class PawGuardRobolectricTest {
         composeTestRule.waitForIdle()
 
         // Try saving without name -> should trigger validation error and NOT submit
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertEquals(null, savedRecord)
 
@@ -180,10 +180,10 @@ class PawGuardRobolectricTest {
         composeTestRule.onNodeWithTag("editor_name_input").performScrollTo().performTextInput("Barsik")
         composeTestRule.onNodeWithTag("editor_species_cat").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("editor_age_input").performScrollTo().performTextInput("1 year")
-        composeTestRule.onNodeWithTag("editor_tag_input").performScrollTo().performTextInput("UA-777")
-        composeTestRule.onNodeWithTag("editor_vaccine_input").performScrollTo().performTextInput("Rabies 2026")
+        composeTestRule.onNodeWithTag("editor_microchip_input").performScrollTo().performTextInput("UA-777")
+        composeTestRule.onNodeWithTag("editor_vaccinations_input").performScrollTo().performTextInput("Rabies 2026")
         composeTestRule.onNodeWithTag("editor_add_vaccine_btn").performScrollTo().performClick()
-        composeTestRule.onNodeWithTag("editor_save_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         assertNotNull(savedRecord)
@@ -318,7 +318,7 @@ class PawGuardRobolectricTest {
         composeTestRule.onNodeWithText("Healthy, needs warm foster").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Rabies 2026-01").performScrollTo().assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("detail_edit_btn").performClick()
+        composeTestRule.onNodeWithTag("detail_edit_button").performClick()
         composeTestRule.waitForIdle()
         assertTrue(editClicked)
 
@@ -349,14 +349,14 @@ class PawGuardRobolectricTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("detail_delete_btn").performClick()
+        composeTestRule.onNodeWithTag("detail_delete_button").performClick()
         composeTestRule.onNodeWithText(EnStrings.deleteConfirmTitle).assertIsDisplayed()
-        composeTestRule.onNodeWithText(EnStrings.cancel).performClick()
+        composeTestRule.onNodeWithTag("detail_delete_cancel_button").performClick()
         composeTestRule.waitForIdle()
         assertFalse(deleteClicked)
 
-        composeTestRule.onNodeWithTag("detail_delete_btn").performClick()
-        composeTestRule.onNodeWithText(EnStrings.confirm).performClick()
+        composeTestRule.onNodeWithTag("detail_delete_button").performClick()
+        composeTestRule.onNodeWithTag("detail_delete_confirm_button").performClick()
         composeTestRule.waitForIdle()
         assertTrue(deleteClicked)
     }
@@ -398,7 +398,7 @@ class PawGuardRobolectricTest {
         assertEquals("alert_1", clickedNotification?.id)
         composeTestRule.onNodeWithTag("mark_all_read_btn").performScrollTo().performClick()
         assertTrue(markedRead)
-        composeTestRule.onNodeWithTag("sign_out_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("sign_out_button").performScrollTo().performClick()
         assertTrue(signedOut)
     }
 

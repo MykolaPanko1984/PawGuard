@@ -14,7 +14,9 @@ import {
   FirebaseBundle,
   consumePendingRedirectResult,
   getFirebaseBundle,
+  isEmulatorModeEnabled,
   resolveFirebaseBundleAsync,
+  signInWithEmulatorEmailPassword,
   signInWithGoogleSmart,
   signOutUser
 } from '../firebase/config';
@@ -44,7 +46,9 @@ interface AppContextValue {
   language: AppLanguage;
   strings: PwaStrings;
   setLanguage: (lang: AppLanguage) => Promise<void>;
+  isEmulatorMode: boolean;
   signIn: () => Promise<void>;
+  signInWithEmulator: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   activeTab: AppTab;
   setActiveTab: (tab: AppTab) => void;
@@ -291,6 +295,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [firebase, user]
   );
 
+  const isEmulatorMode = isEmulatorModeEnabled();
+
   const signIn = useCallback(async () => {
     if (!firebase) return;
     setSigningIn(true);
@@ -303,6 +309,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setSigningIn(false);
     }
   }, [firebase]);
+
+  const signInWithEmulator = useCallback(
+    async (email: string, password: string) => {
+      if (!firebase || !isEmulatorMode) return;
+      setSigningIn(true);
+      setAuthError(null);
+      try {
+        await signInWithEmulatorEmailPassword(firebase.auth, email, password);
+      } catch (err: unknown) {
+        setAuthError((err as { message?: string })?.message ?? 'Emulator sign-in failed');
+      } finally {
+        setSigningIn(false);
+      }
+    },
+    [firebase, isEmulatorMode]
+  );
 
   const signOut = useCallback(async () => {
     if (!firebase) return;
@@ -358,7 +380,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     language,
     strings,
     setLanguage,
+    isEmulatorMode,
     signIn,
+    signInWithEmulator,
     signOut,
     activeTab,
     setActiveTab,
