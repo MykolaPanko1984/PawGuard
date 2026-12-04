@@ -29,6 +29,8 @@ import com.example.firebase.resolveAppCheckMode
 import com.example.localization.EnStrings
 import com.example.localization.UkStrings
 import com.example.ui.components.mapDictationErrorMessage
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -350,6 +352,16 @@ class VoiceDictationAndAppCheckTest {
     @Test
     fun appCheck_configureInstallsRecaptchaFallbackWithoutErrorWhenNoDebugTokenProvided() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        if (FirebaseApp.getApps(context).none { it.name == FirebaseApp.DEFAULT_APP_NAME }) {
+            FirebaseApp.initializeApp(
+                context,
+                FirebaseOptions.Builder()
+                    .setApplicationId("1:1234567890:android:pawguard-test")
+                    .setApiKey("test-api-key")
+                    .setProjectId("pawguard-test")
+                    .build()
+            )
+        }
         resetAppCheckStateForTest()
         try {
             configureAppCheck(context, Intent())
