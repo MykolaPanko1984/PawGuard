@@ -325,3 +325,28 @@ export async function seedEmulatorAnimal(animal: {
   }
 }
 
+/**
+ * Deletes `/users/{uid}` in the local Firestore Emulator using Emulator Admin bypass
+ * so tests like AUTH-01 / AUTH-02 can verify fresh default-admin profile provisioning
+ * even if a prior test created the user document.
+ */
+export async function deleteEmulatorUserProfile(uid: string): Promise<void> {
+  const firestoreOrigin = normalizeOrigin(DEFAULT_FIRESTORE_HOST);
+  const docUrl =
+    `${firestoreOrigin}/v1/projects/${encodeURIComponent(DEFAULT_PROJECT_ID)}` +
+    `/databases/${encodeURIComponent(DEFAULT_DATABASE_ID)}/documents/users/${encodeURIComponent(uid)}`;
+
+  const res = await fetch(docUrl, {
+    method: 'DELETE',
+    headers: {
+      Authorization: 'Bearer owner'
+    }
+  });
+  if (!res.ok && res.status !== 404) {
+    throw new Error(
+      `Failed to delete Firestore Emulator profile users/${uid} (HTTP ${res.status}): ${await res.text()}`
+    );
+  }
+}
+
+

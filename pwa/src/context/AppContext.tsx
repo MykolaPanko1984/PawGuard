@@ -127,7 +127,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [language, setLanguageState] = useState<AppLanguage>(detectInitialLanguage);
-  const [activeTab, setActiveTab] = useState<AppTab>('map');
+  const [activeTab, setActiveTab] = useState<AppTab>(() => {
+    if (typeof window === 'undefined') return 'map';
+    const rawView = new URLSearchParams(window.location.search).get('view')?.toLowerCase();
+    if (rawView === 'animals' || rawView === 'list') return 'animals';
+    return 'map';
+  });
 
   const [animals, setAnimals] = useState<AnimalRecord[]>([]);
   const [animalsLoading, setAnimalsLoading] = useState(true);
@@ -334,19 +339,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [activeTab, isAdmin]);
 
-  // Synchronize filter + sort state to URL query params (preserving ?animal=) for approved users
+  // Synchronize filter + sort + catalog view state to URL query params (preserving ?animal=) for approved users
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (!user || accountStatus !== 'approved') return;
     const url = new URL(window.location.href);
     applyFilterToUrlSearchParams(url.searchParams, filter);
+    if (activeTab === 'animals') {
+      url.searchParams.set('view', 'animals');
+    } else if (activeTab === 'map') {
+      url.searchParams.delete('view');
+    }
     const nextSearch = url.searchParams.toString();
     const nextUrl = `${url.pathname}${nextSearch ? `?${nextSearch}` : ''}${url.hash}`;
     const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     if (nextUrl !== currentUrl) {
       window.history.replaceState({}, '', nextUrl);
     }
-  }, [filter, user, accountStatus]);
+  }, [filter, activeTab, user, accountStatus]);
 
   const setLanguage = useCallback(
     async (lang: AppLanguage) => {
@@ -472,6 +482,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
       url.searchParams.delete('animal');
+      url.searchParams.delete('view');
       applyFilterToUrlSearchParams(url.searchParams, INITIAL_FILTER_STATE);
       const nextSearch = url.searchParams.toString();
       window.history.replaceState({}, '', `${url.pathname}${nextSearch ? `?${nextSearch}` : ''}${url.hash}`);

@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.AddLocationAlt
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
@@ -54,14 +56,14 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -73,10 +75,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
@@ -97,7 +101,7 @@ import com.example.ui.components.InteractiveRescueMap
 import com.example.ui.components.PendingApprovalBanner
 import com.example.ui.components.ShelterNameDialog
 import com.example.ui.components.StatusDropdownPill
-import com.example.ui.components.SterilizationFilterRow
+import com.example.ui.components.SterilizationFilterChips
 import com.example.ui.components.SterilizationStatusBadge
 import com.example.ui.components.VolunteerAndSortControlsRow
 import com.example.ui.components.VolunteerFilterSheet
@@ -189,6 +193,7 @@ fun RescueMapScreen(
     var selectedPinId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingShelterAnimal by remember { mutableStateOf<AnimalRecord?>(null) }
     var showVolunteerSheet by remember { mutableStateOf(false) }
+    var filtersExpanded by rememberSaveable { mutableStateOf(true) }
     var resultsSheetExpanded by rememberSaveable { mutableStateOf(false) }
     var mapCenterLat by rememberSaveable { mutableDoubleStateOf(animals.firstOrNull()?.latitude ?: 50.4501) }
     var mapCenterLon by rememberSaveable { mutableDoubleStateOf(animals.firstOrNull()?.longitude ?: 30.5234) }
@@ -369,190 +374,310 @@ fun RescueMapScreen(
             ) {
                 Surface(
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     shadowElevation = 6.dp,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("map_search_overlay")
                 ) {
+                    val activeFilterCount = filters.activeFilterCount()
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                     ) {
-                        OutlinedTextField(
-                            value = filters.searchQuery,
-                            onValueChange = onSearchChange,
-                            placeholder = {
-                                Text(
-                                    text = strings.mapSearchPlaceholder,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Search,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            },
-                            trailingIcon = {
-                                if (filters.searchQuery.isNotEmpty()) {
-                                    IconButton(
-                                        onClick = { onSearchChange("") },
-                                        modifier = Modifier.testTag("map_search_clear_btn")
+                        // Compact 38dp Search Pill + 1-tap Filter Collapse Toggle
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Box(
+                                        contentAlignment = Alignment.CenterStart,
+                                        modifier = Modifier.weight(1f)
                                     ) {
-                                        Icon(Icons.Default.Close, contentDescription = strings.cancel)
+                                        if (filters.searchQuery.isEmpty()) {
+                                            Text(
+                                                text = strings.mapSearchPlaceholder,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        BasicTextField(
+                                            value = filters.searchQuery,
+                                            onValueChange = onSearchChange,
+                                            singleLine = true,
+                                            textStyle = MaterialTheme.typography.bodySmall.copy(
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            ),
+                                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("map_search_input")
+                                        )
+                                    }
+                                    if (filters.searchQuery.isNotEmpty()) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .clickable { onSearchChange("") }
+                                                .testTag("map_search_clear_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = strings.cancel,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
                                 }
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("map_search_input")
-                        )
+                            }
 
-                        // Volunteer Picker + My Pets + Sort + 4-way Sterilization Strip
-                        VolunteerAndSortControlsRow(
-                            filters = filters,
-                            availableVolunteers = availableVolunteers,
-                            onOpenVolunteerPicker = { showVolunteerSheet = true },
-                            onToggleMyPetsOnly = onToggleMyPetsOnly,
-                            onSortChange = onSortChange
-                        ) {
-                            com.example.ui.components.SterilizationFilterChips(
-                                selectedStatus = filters.sterilizationStatus,
-                                onSelectStatus = onSterilizationFilterChange
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (filtersExpanded || activeFilterCount > 0) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                },
+                                modifier = Modifier
+                                    .height(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { filtersExpanded = !filtersExpanded }
+                                    .testTag("map_filters_toggle_btn")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (filtersExpanded) Icons.Default.ExpandLess else Icons.Default.Tune,
+                                        contentDescription = strings.statusAll,
+                                        tint = if (filtersExpanded || activeFilterCount > 0) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    if (!filtersExpanded && activeFilterCount > 0) {
+                                        Text(
+                                            text = activeFilterCount.toString(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
+                                }
+                            }
                         }
 
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.horizontalScroll(rememberScrollState())
-                        ) {
-                            FilterChip(
-                                selected = filters.status == null,
-                                onClick = { onStatusFilterChange(null) },
-                                label = { Text("${strings.statusAll} (${animals.size})") },
-                                modifier = Modifier.testTag("map_filter_all")
-                            )
-                            FilterChip(
-                                selected = filters.urgentOnly,
-                                onClick = onToggleUrgentOnly,
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Warning,
-                                        contentDescription = null,
-                                        tint = StatusStreetRed,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                label = { Text(strings.urgentOnly) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = StatusStreetBg,
-                                    selectedLabelColor = StatusStreetRed
-                                ),
-                                modifier = Modifier.testTag("urgent_filter_chip")
-                            )
-                            FilterChip(
-                                selected = filters.unverifiedOnly,
-                                onClick = onToggleUnverifiedOnly,
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.WarningAmber,
-                                        contentDescription = null,
-                                        tint = StatusShelterYellow,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                label = { Text(strings.unverifiedOnlyFilter) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = StatusShelterBg,
-                                    selectedLabelColor = StatusShelterYellow
-                                ),
-                                modifier = Modifier.testTag("unverified_filter_chip")
-                            )
-                            AnimalStatus.entries.forEach { st ->
-                                FilterChip(
-                                    selected = filters.status == st,
-                                    onClick = {
-                                        onStatusFilterChange(if (filters.status == st) null else st)
-                                    },
-                                    leadingIcon = {
-                                        Box(
+                        AnimatedVisibility(visible = filtersExpanded) {
+                            CompositionLocalProvider(
+                                LocalMinimumInteractiveComponentSize provides Dp.Unspecified
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    // Compact Strip 1: Volunteer Picker + My Pets + Sort + 4-way Sterilization
+                                    VolunteerAndSortControlsRow(
+                                        filters = filters,
+                                        availableVolunteers = availableVolunteers,
+                                        onOpenVolunteerPicker = { showVolunteerSheet = true },
+                                        onToggleMyPetsOnly = onToggleMyPetsOnly,
+                                        onSortChange = onSortChange,
+                                        compact = true
+                                    ) {
+                                        SterilizationFilterChips(
+                                            selectedStatus = filters.sterilizationStatus,
+                                            onSelectStatus = onSterilizationFilterChange,
+                                            compact = true
+                                        )
+                                    }
+
+                                    // Compact Strip 2: Search Scope (leading) + All/Urgent/Unverified/Statuses + Popular Tags
+                                    val mapDisplayTags = remember(availableTags, filters.selectedTag) {
+                                        val active = filters.selectedTag?.trim()?.trimStart('#')?.takeIf { it.isNotEmpty() }
+                                        if (active != null && availableTags.none { it.equals(active, ignoreCase = true) }) {
+                                            listOf(active) + availableTags
+                                        } else {
+                                            availableTags
+                                        }
+                                    }
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState())
+                                    ) {
+                                        SearchScope.entries.forEach { scopeOption ->
+                                            FilterChip(
+                                                selected = filters.searchScope == scopeOption,
+                                                onClick = { onSearchScopeChange(scopeOption) },
+                                                label = {
+                                                    Text(
+                                                        text = scopeOption.label(strings),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        maxLines = 1
+                                                    )
+                                                },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                                ),
+                                                modifier = Modifier
+                                                    .height(30.dp)
+                                                    .testTag("map_search_scope_${scopeOption.name.lowercase()}")
+                                            )
+                                        }
+                                        FilterChip(
+                                            selected = filters.status == null,
+                                            onClick = { onStatusFilterChange(null) },
+                                            label = {
+                                                Text(
+                                                    text = "${strings.statusAll} (${animals.size})",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 1
+                                                )
+                                            },
                                             modifier = Modifier
-                                                .size(9.dp)
-                                                .clip(CircleShape)
-                                                .background(st.accentColor())
+                                                .height(30.dp)
+                                                .testTag("map_filter_all")
                                         )
-                                    },
-                                    label = { Text(st.label(strings)) },
-                                    modifier = Modifier.testTag("map_filter_${st.name.lowercase()}")
-                                )
-                            }
-                        }
-
-                        // Search Scope + popular tag chips row
-                        val mapDisplayTags = remember(availableTags, filters.selectedTag) {
-                            val active = filters.selectedTag?.trim()?.trimStart('#')?.takeIf { it.isNotEmpty() }
-                            if (active != null && availableTags.none { it.equals(active, ignoreCase = true) }) {
-                                listOf(active) + availableTags
-                            } else {
-                                availableTags
-                            }
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.horizontalScroll(rememberScrollState())
-                        ) {
-                            SearchScope.entries.forEach { scopeOption ->
-                                FilterChip(
-                                    selected = filters.searchScope == scopeOption,
-                                    onClick = { onSearchScopeChange(scopeOption) },
-                                    label = {
-                                        Text(
-                                            text = scopeOption.label(strings),
-                                            style = MaterialTheme.typography.labelSmall
+                                        FilterChip(
+                                            selected = filters.urgentOnly,
+                                            onClick = onToggleUrgentOnly,
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Default.Warning,
+                                                    contentDescription = null,
+                                                    tint = StatusStreetRed,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = strings.urgentOnly,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 1
+                                                )
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = StatusStreetBg,
+                                                selectedLabelColor = StatusStreetRed
+                                            ),
+                                            modifier = Modifier
+                                                .height(30.dp)
+                                                .testTag("urgent_filter_chip")
                                         )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                    ),
-                                    modifier = Modifier.testTag("map_search_scope_${scopeOption.name.lowercase()}")
-                                )
-                            }
-                            mapDisplayTags.take(10).forEach { tag ->
-                                val selected = filters.selectedTag.equals(tag, ignoreCase = true)
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { onSelectedTagChange(tag) },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Default.Tag,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(13.dp)
+                                        FilterChip(
+                                            selected = filters.unverifiedOnly,
+                                            onClick = onToggleUnverifiedOnly,
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Default.WarningAmber,
+                                                    contentDescription = null,
+                                                    tint = StatusShelterYellow,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = strings.unverifiedOnlyFilter,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 1
+                                                )
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = StatusShelterBg,
+                                                selectedLabelColor = StatusShelterYellow
+                                            ),
+                                            modifier = Modifier
+                                                .height(30.dp)
+                                                .testTag("unverified_filter_chip")
                                         )
-                                    },
-                                    label = {
-                                        Text(
-                                            text = tag,
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                    ),
-                                    modifier = Modifier.testTag("map_filter_tag_${tag.lowercase()}")
-                                )
+                                        AnimalStatus.entries.forEach { st ->
+                                            FilterChip(
+                                                selected = filters.status == st,
+                                                onClick = {
+                                                    onStatusFilterChange(if (filters.status == st) null else st)
+                                                },
+                                                leadingIcon = {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(8.dp)
+                                                            .clip(CircleShape)
+                                                            .background(st.accentColor())
+                                                    )
+                                                },
+                                                label = {
+                                                    Text(
+                                                        text = st.label(strings),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        maxLines = 1
+                                                    )
+                                                },
+                                                modifier = Modifier
+                                                    .height(30.dp)
+                                                    .testTag("map_filter_${st.name.lowercase()}")
+                                            )
+                                        }
+                                        mapDisplayTags.take(10).forEach { tag ->
+                                            val selected = filters.selectedTag.equals(tag, ignoreCase = true)
+                                            FilterChip(
+                                                selected = selected,
+                                                onClick = { onSelectedTagChange(tag) },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Tag,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                },
+                                                label = {
+                                                    Text(
+                                                        text = tag,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        maxLines = 1
+                                                    )
+                                                },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                                ),
+                                                modifier = Modifier
+                                                    .height(30.dp)
+                                                    .testTag("map_filter_tag_${tag.lowercase()}")
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -561,7 +686,8 @@ fun RescueMapScreen(
                             totalCount = totalAnimalsCount,
                             filters = filters,
                             onClearFilters = onClearFilters,
-                            showResetAction = !showEmptyFilterBanner
+                            showResetAction = !showEmptyFilterBanner,
+                            compact = true
                         )
                     }
                 }
@@ -624,7 +750,7 @@ fun RescueMapScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { resultsSheetExpanded = !resultsSheetExpanded }
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
                             .testTag("map_results_sheet_toggle")
                     ) {
                         Row(
@@ -639,7 +765,11 @@ fun RescueMapScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "${strings.mapSortedResultsLabel} (${animals.size}) · ${filters.sortBy.label(strings)}",
+                                text = if (resultsSheetExpanded) {
+                                    "${strings.mapSortedResultsLabel} (${animals.size}) · ${filters.sortBy.label(strings)}"
+                                } else {
+                                    "${strings.mapSortedResultsLabel} (${animals.size})"
+                                },
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,

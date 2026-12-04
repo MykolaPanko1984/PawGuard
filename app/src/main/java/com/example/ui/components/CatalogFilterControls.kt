@@ -78,6 +78,7 @@ fun VolunteerAndSortControlsRow(
     onToggleMyPetsOnly: () -> Unit,
     onSortChange: (AnimalSortOption) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
     trailingContent: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
@@ -95,6 +96,10 @@ fun VolunteerAndSortControlsRow(
         else -> strings.volunteerFilterLabel
     }
 
+    val chipHeightModifier = if (compact) Modifier.height(30.dp) else Modifier
+    val chipTextStyle = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge
+    val iconSize = if (compact) 14.dp else 16.dp
+
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -109,29 +114,30 @@ fun VolunteerAndSortControlsRow(
                 Icon(
                     imageVector = Icons.Default.Person,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(iconSize)
                 )
             },
             trailingIcon = {
                 Icon(
                     imageVector = Icons.Default.ArrowDropDown,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(iconSize)
                 )
             },
             label = {
                 Text(
                     text = volunteerLabel,
+                    style = chipTextStyle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 180.dp)
+                    modifier = Modifier.widthIn(max = if (compact) 140.dp else 180.dp)
                 )
             },
             colors = FilterChipDefaults.filterChipColors(
                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                 selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
             ),
-            modifier = Modifier.testTag("volunteer_filter_button")
+            modifier = chipHeightModifier.testTag("volunteer_filter_button")
         )
 
         FilterChip(
@@ -141,16 +147,22 @@ fun VolunteerAndSortControlsRow(
                 Icon(
                     imageVector = Icons.Default.Favorite,
                     contentDescription = null,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(if (compact) 13.dp else 15.dp)
                 )
             },
-            label = { Text(strings.myPetsToggle) },
+            label = {
+                Text(
+                    text = strings.myPetsToggle,
+                    style = chipTextStyle,
+                    maxLines = 1
+                )
+            },
             colors = FilterChipDefaults.filterChipColors(
                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                 selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
             ),
-            modifier = Modifier.testTag("my_pets_filter_chip")
+            modifier = chipHeightModifier.testTag("my_pets_filter_chip")
         )
 
         Box {
@@ -161,22 +173,28 @@ fun VolunteerAndSortControlsRow(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Sort,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(iconSize)
                     )
                 },
                 trailingIcon = {
                     Icon(
                         imageVector = Icons.Default.ArrowDropDown,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(iconSize)
                     )
                 },
-                label = { Text(filters.sortBy.label(strings)) },
+                label = {
+                    Text(
+                        text = filters.sortBy.label(strings),
+                        style = chipTextStyle,
+                        maxLines = 1
+                    )
+                },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                     selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
                 ),
-                modifier = Modifier.testTag("sort_dropdown_button")
+                modifier = chipHeightModifier.testTag("sort_dropdown_button")
             )
 
             DropdownMenu(
@@ -221,15 +239,18 @@ fun VolunteerAndSortControlsRow(
 @Composable
 fun SterilizationFilterChips(
     selectedStatus: SterilizationStatus?,
-    onSelectStatus: (SterilizationStatus?) -> Unit
+    onSelectStatus: (SterilizationStatus?) -> Unit,
+    compact: Boolean = false
 ) {
     val strings = LocalAppStrings.current
+    val chipHeightModifier = if (compact) Modifier.height(30.dp) else Modifier
+    val chipTextStyle = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge
 
     FilterChip(
         selected = selectedStatus == null,
         onClick = { onSelectStatus(null) },
-        label = { Text(strings.sterilizationAll) },
-        modifier = Modifier.testTag("sterilization_filter_all")
+        label = { Text(text = strings.sterilizationAll, style = chipTextStyle, maxLines = 1) },
+        modifier = chipHeightModifier.testTag("sterilization_filter_all")
     )
     SterilizationStatus.entries.forEach { option ->
         val (container, content) = when (option) {
@@ -241,12 +262,12 @@ fun SterilizationFilterChips(
         FilterChip(
             selected = selectedStatus == option,
             onClick = { onSelectStatus(if (selectedStatus == option) null else option) },
-            label = { Text(option.label(strings)) },
+            label = { Text(text = option.label(strings), style = chipTextStyle, maxLines = 1) },
             colors = FilterChipDefaults.filterChipColors(
                 selectedContainerColor = container,
                 selectedLabelColor = content
             ),
-            modifier = Modifier.testTag("sterilization_filter_${option.wireValue}")
+            modifier = chipHeightModifier.testTag("sterilization_filter_${option.wireValue}")
         )
     }
 }
@@ -284,7 +305,8 @@ fun ActiveFilterSummaryBar(
     filters: AnimalFilters,
     onClearFilters: () -> Unit,
     modifier: Modifier = Modifier,
-    showResetAction: Boolean = true
+    showResetAction: Boolean = true,
+    compact: Boolean = false
 ) {
     val strings = LocalAppStrings.current
     Row(
@@ -294,24 +316,53 @@ fun ActiveFilterSummaryBar(
     ) {
         Text(
             text = "${strings.showingResultsPrefix} $filteredCount ${strings.showingResultsOf} $totalCount",
-            style = MaterialTheme.typography.labelMedium,
+            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("filter_results_count")
         )
 
         if (showResetAction && filters.hasActiveFilters()) {
-            TextButton(
-                onClick = onClearFilters,
-                modifier = Modifier.testTag("clear_filters_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.RestartAlt,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.size(4.dp))
-                Text(strings.resetFiltersAction)
+            if (compact) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    modifier = Modifier
+                        .clickable(onClick = onClearFilters)
+                        .testTag("clear_filters_button")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.RestartAlt,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = strings.resetFiltersAction,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            } else {
+                TextButton(
+                    onClick = onClearFilters,
+                    modifier = Modifier.testTag("clear_filters_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.RestartAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.size(4.dp))
+                    Text(strings.resetFiltersAction)
+                }
             }
         }
     }

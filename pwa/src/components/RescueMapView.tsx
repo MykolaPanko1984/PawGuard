@@ -321,7 +321,7 @@ export const RescueMapView: React.FC<{
           className: 'pawguard-pin-icon',
           iconSize: [48, 48],
           iconAnchor: [24, 24],
-          html: `<div style="width:44px;height:44px;border-radius:9999px;background:${
+          html: `<div data-testid="map_cluster_marker" data-cluster-count="${cluster.animals.length}" style="width:44px;height:44px;border-radius:9999px;background:${
             hasUrgent ? '#D96B43' : '#1E4D3B'
           };color:#fff;border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;">${
             cluster.animals.length
