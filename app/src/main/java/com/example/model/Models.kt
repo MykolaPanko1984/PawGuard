@@ -74,6 +74,81 @@ enum class AnimalSex {
     }
 }
 
+enum class SterilizationStatus(val wireValue: String) {
+    STERILIZED("sterilized"),
+    NOT_STERILIZED("not_sterilized"),
+    UNKNOWN("unknown");
+
+    fun label(s: AppStrings): String = when (this) {
+        STERILIZED -> s.sterilizationSterilized
+        NOT_STERILIZED -> s.sterilizationNotSterilized
+        UNKNOWN -> s.sterilizationUnknown
+    }
+
+    companion object {
+        fun fromRawOrNull(raw: String?): SterilizationStatus? = when (raw?.trim()?.lowercase()) {
+            "sterilized" -> STERILIZED
+            "not_sterilized" -> NOT_STERILIZED
+            "unknown" -> UNKNOWN
+            else -> null
+        }
+    }
+}
+
+enum class AnimalSortOption(val wireValue: String) {
+    NEWEST("newest"),
+    OLDEST("oldest"),
+    VOLUNTEER_ASC("volunteer_asc"),
+    VOLUNTEER_DESC("volunteer_desc");
+
+    fun label(s: AppStrings): String = when (this) {
+        NEWEST -> s.sortNewest
+        OLDEST -> s.sortOldest
+        VOLUNTEER_ASC -> s.sortVolunteerAsc
+        VOLUNTEER_DESC -> s.sortVolunteerDesc
+    }
+}
+
+data class VolunteerOption(
+    val uid: String,
+    val displayName: String,
+    val email: String,
+    val petCount: Int
+) {
+    val formattedLabel: String
+        get() = formatVolunteerDisplay(displayName, email)
+}
+
+fun resolveSterilizationStatus(rawStatus: String?, tags: List<String>): SterilizationStatus {
+    SterilizationStatus.fromRawOrNull(rawStatus)?.let { return it }
+    return if (tags.any { it.trim().equals("sterilized", ignoreCase = true) }) {
+        SterilizationStatus.STERILIZED
+    } else {
+        SterilizationStatus.UNKNOWN
+    }
+}
+
+fun syncSterilizationTags(tags: List<String>, status: SterilizationStatus): List<String> {
+    val sanitized = sanitizeAnimalTags(tags)
+    return if (status == SterilizationStatus.NOT_STERILIZED) {
+        sanitized.filterNot { it.equals("sterilized", ignoreCase = true) }
+    } else {
+        sanitized
+    }
+}
+
+fun formatVolunteerDisplay(name: String?, email: String?): String {
+    val cleanName = name?.trim().orEmpty()
+    val cleanEmail = email?.trim().orEmpty()
+    return when {
+        cleanName.isNotEmpty() && cleanEmail.isNotEmpty() &&
+            !cleanName.equals(cleanEmail, ignoreCase = true) -> "$cleanName ($cleanEmail)"
+        cleanName.isNotEmpty() -> cleanName
+        cleanEmail.isNotEmpty() -> cleanEmail
+        else -> "Rescuer"
+    }
+}
+
 enum class UserRole(val wireValue: String) {
     ADMIN("admin"),
     VOLUNTEER("volunteer"),
@@ -378,6 +453,7 @@ data class AnimalRecord(
     val shelterName: String = "",
     val age: String = "",
     val sex: String = AnimalSex.UNKNOWN.name,
+    val sterilizationStatus: String? = null,
     val tagNumber: String = "",
     val tags: List<String> = emptyList(),
     val healthNotes: String = "",
@@ -397,6 +473,7 @@ data class AnimalRecord(
     val createdByApprovedUser: Boolean = true,
     val createdByUid: String = "",
     val createdByName: String = "",
+    val createdByEmail: String = "",
     val updatedByUid: String = "",
     val updatedByName: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -406,6 +483,10 @@ data class AnimalRecord(
     fun resolvedSpecies(): AnimalSpecies = AnimalSpecies.fromRaw(species)
     fun resolvedStatus(): AnimalStatus = AnimalStatus.fromRaw(status)
     fun resolvedSex(): AnimalSex = AnimalSex.fromRaw(sex)
+    fun resolvedSterilizationStatus(): SterilizationStatus =
+        resolveSterilizationStatus(sterilizationStatus, tags)
+    fun formattedVolunteerLabel(): String =
+        formatVolunteerDisplay(createdByName, createdByEmail)
     fun safeLatitude(): Double = latitude.takeUnless { !it.isFinite() }?.coerceIn(-90.0, 90.0) ?: 50.4501
     fun safeLongitude(): Double = longitude.takeUnless { !it.isFinite() }?.coerceIn(-180.0, 180.0) ?: 30.5234
 }

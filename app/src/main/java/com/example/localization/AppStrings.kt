@@ -290,6 +290,28 @@ interface AppStrings {
     val authEmailPendingHint: String
     val authShowPassword: String
     val authHidePassword: String
+    // Sterilization, Volunteer Search & Sort, Map Results Sheet
+    val fieldSterilization: String
+    val sterilizationAll: String
+    val sterilizationSterilized: String
+    val sterilizationNotSterilized: String
+    val sterilizationUnknown: String
+    val volunteerFilterLabel: String
+    val volunteerSearchPlaceholder: String
+    val allVolunteersOption: String
+    val noVolunteersFound: String
+    val myPetsToggle: String
+    val sortLabel: String
+    val sortNewest: String
+    val sortOldest: String
+    val sortVolunteerAsc: String
+    val sortVolunteerDesc: String
+    val showingResultsPrefix: String
+    val showingResultsOf: String
+    val mapSortedResultsLabel: String
+    val mapEmptyFilterHint: String
+    val resetFiltersAction: String
+    val reportedByLabel: String
 
     fun actionLabel(rawAction: String): String = when (rawAction.uppercase()) {
         "ANIMAL_CREATED" -> actionAnimalCreated
@@ -579,6 +601,27 @@ object EnStrings : AppStrings {
     override val authEmailPendingHint = "New volunteer accounts start as Pending Approval until verified by an admin."
     override val authShowPassword = "Show password"
     override val authHidePassword = "Hide password"
+    override val fieldSterilization = "Sterilization Status"
+    override val sterilizationAll = "All"
+    override val sterilizationSterilized = "Sterilized"
+    override val sterilizationNotSterilized = "Not Sterilized"
+    override val sterilizationUnknown = "Unknown"
+    override val volunteerFilterLabel = "Volunteer"
+    override val volunteerSearchPlaceholder = "Search volunteer name or email..."
+    override val allVolunteersOption = "All Volunteers"
+    override val noVolunteersFound = "No matching volunteers"
+    override val myPetsToggle = "My Pets"
+    override val sortLabel = "Sort"
+    override val sortNewest = "Newest First"
+    override val sortOldest = "Oldest First"
+    override val sortVolunteerAsc = "Volunteer A–Z"
+    override val sortVolunteerDesc = "Volunteer Z–A"
+    override val showingResultsPrefix = "Showing"
+    override val showingResultsOf = "of"
+    override val mapSortedResultsLabel = "Sorted Results"
+    override val mapEmptyFilterHint = "No pets match active filters"
+    override val resetFiltersAction = "Reset Filters"
+    override val reportedByLabel = "Reported by"
 }
 
 @Immutable
@@ -853,6 +896,27 @@ object UkStrings : AppStrings {
     override val authEmailPendingHint = "Нові акаунти волонтерів починають зі статусом «Очікує схвалення» до підтвердження адміном."
     override val authShowPassword = "Показати пароль"
     override val authHidePassword = "Сховати пароль"
+    override val fieldSterilization = "Статус стерилізації"
+    override val sterilizationAll = "Усі"
+    override val sterilizationSterilized = "Стерилізована"
+    override val sterilizationNotSterilized = "Не стерилізована"
+    override val sterilizationUnknown = "Невідомо"
+    override val volunteerFilterLabel = "Волонтер"
+    override val volunteerSearchPlaceholder = "Пошук за ім'ям або email волонтера..."
+    override val allVolunteersOption = "Усі волонтери"
+    override val noVolunteersFound = "Волонтерів не знайдено"
+    override val myPetsToggle = "Мої тварини"
+    override val sortLabel = "Сортування"
+    override val sortNewest = "Спочатку новіші"
+    override val sortOldest = "Спочатку старіші"
+    override val sortVolunteerAsc = "Волонтер А–Я"
+    override val sortVolunteerDesc = "Волонтер Я–А"
+    override val showingResultsPrefix = "Показано"
+    override val showingResultsOf = "з"
+    override val mapSortedResultsLabel = "Відсортовані результати"
+    override val mapEmptyFilterHint = "Немає тварин за активними фільтрами"
+    override val resetFiltersAction = "Скинути фільтри"
+    override val reportedByLabel = "Додав(ла)"
 }
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

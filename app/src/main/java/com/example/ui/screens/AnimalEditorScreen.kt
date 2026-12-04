@@ -99,10 +99,12 @@ import com.example.model.MAX_ANIMAL_TAGS
 import com.example.model.MAX_PET_PHOTOS
 import com.example.model.MediaType
 import com.example.model.PendingMediaDraft
+import com.example.model.SterilizationStatus
 import com.example.model.UserRole
 import com.example.model.normalizeSingleTag
 import com.example.model.parseTagInputBatch
 import com.example.model.sanitizeAnimalTags
+import com.example.model.syncSterilizationTags
 import com.example.ui.components.AiParseErrorBanner
 import com.example.ui.components.Base64PhotoBox
 import com.example.ui.components.FullScreenMediaViewer
@@ -161,6 +163,9 @@ fun AnimalEditorScreen(
     var shelterName by rememberSaveable { mutableStateOf(existingAnimal?.shelterName ?: "") }
     var age by rememberSaveable { mutableStateOf(existingAnimal?.age ?: "") }
     var sexName by rememberSaveable { mutableStateOf((existingAnimal?.resolvedSex() ?: AnimalSex.UNKNOWN).name) }
+    var sterilizationWire by rememberSaveable {
+        mutableStateOf((existingAnimal?.resolvedSterilizationStatus() ?: SterilizationStatus.UNKNOWN).wireValue)
+    }
     var tagNumber by rememberSaveable { mutableStateOf(existingAnimal?.tagNumber ?: "") }
     val customTags = rememberSaveable(
         saver = listSaver(
@@ -217,6 +222,7 @@ fun AnimalEditorScreen(
     val species = AnimalSpecies.fromRaw(speciesName)
     val status = AnimalStatus.fromRaw(statusName)
     val sex = AnimalSex.fromRaw(sexName)
+    val sterilizationStatus = SterilizationStatus.fromRawOrNull(sterilizationWire) ?: SterilizationStatus.UNKNOWN
     val pickedMedicalUri = pickedMedicalUriStr?.let { runCatching { Uri.parse(it) }.getOrNull() }
 
     val localMediaDrafts = remember { mutableStateListOf<PendingMediaDraft>() }
@@ -880,6 +886,27 @@ fun AnimalEditorScreen(
                     }
                 }
 
+                // Sterilization Status Chips
+                Text(strings.fieldSterilization, style = MaterialTheme.typography.labelMedium)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    SterilizationStatus.entries.forEach { st ->
+                        FilterChip(
+                            selected = sterilizationStatus == st,
+                            onClick = {
+                                sterilizationWire = st.wireValue
+                                if (st == SterilizationStatus.NOT_STERILIZED) {
+                                    customTags.removeAll { it.equals("sterilized", ignoreCase = true) }
+                                }
+                            },
+                            label = { Text(st.label(strings)) },
+                            modifier = Modifier.testTag("editor_sterilization_${st.wireValue}")
+                        )
+                    }
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = age,
@@ -1478,8 +1505,9 @@ fun AnimalEditorScreen(
                     val coverPhoto = remainingExistingPhotos.firstOrNull()?.dataBase64
                         ?: draftPhotos.firstOrNull()?.dataBase64
                         ?: if (removedExistingMediaIds.isEmpty()) existingAnimal?.coverPhotoBase64 else null
-                    val finalTags = sanitizeAnimalTags(
-                        customTags.toList() + parseTagInputBatch(newTagInput)
+                    val finalTags = syncSterilizationTags(
+                        sanitizeAnimalTags(customTags.toList() + parseTagInputBatch(newTagInput)),
+                        sterilizationStatus
                     )
                     val record = AnimalRecord(
                         id = existingAnimal?.id ?: "",
@@ -1489,6 +1517,7 @@ fun AnimalEditorScreen(
                         shelterName = if (status == AnimalStatus.IN_SHELTER) shelterName.trim() else "",
                         age = age.trim(),
                         sex = sex.name,
+                        sterilizationStatus = sterilizationStatus.wireValue,
                         tagNumber = tagNumber.trim(),
                         tags = finalTags,
                         healthNotes = healthNotes.trim(),
@@ -1505,6 +1534,7 @@ fun AnimalEditorScreen(
                         videoLink = trimmedVideoLink.takeIf { it.isNotBlank() },
                         createdByUid = existingAnimal?.createdByUid ?: "",
                         createdByName = existingAnimal?.createdByName ?: "",
+                        createdByEmail = existingAnimal?.createdByEmail ?: "",
                         updatedByUid = existingAnimal?.updatedByUid ?: "",
                         updatedByName = existingAnimal?.updatedByName ?: "",
                         createdAt = existingAnimal?.createdAt,

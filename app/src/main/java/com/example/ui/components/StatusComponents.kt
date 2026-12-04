@@ -66,6 +66,7 @@ import com.example.localization.AppStrings
 import com.example.localization.LocalAppStrings
 import com.example.model.AnimalRecord
 import com.example.model.AnimalStatus
+import com.example.model.SterilizationStatus
 import com.example.model.SyncBadgeState
 import com.example.ui.theme.StatusFosterBg
 import com.example.ui.theme.StatusFosterBlue
@@ -548,6 +549,47 @@ fun AnimalTagBadge(
             fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium,
             color = if (emphasized) MaterialTheme.colorScheme.onPrimaryContainer
             else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
+    }
+}
+
+@Composable
+fun SterilizationStatusBadge(
+    status: SterilizationStatus,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalAppStrings.current
+    val (bg, fg, borderColor) = when (status) {
+        SterilizationStatus.STERILIZED -> Triple(
+            StatusPlacedBg,
+            StatusPlacedGreen,
+            StatusPlacedGreen.copy(alpha = 0.4f)
+        )
+        SterilizationStatus.NOT_STERILIZED -> Triple(
+            StatusShelterBg,
+            StatusShelterYellow,
+            StatusShelterYellow.copy(alpha = 0.45f)
+        )
+        SterilizationStatus.UNKNOWN -> Triple(
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            MaterialTheme.colorScheme.outlineVariant
+        )
+    }
+    Surface(
+        color = bg,
+        shape = RoundedCornerShape(50),
+        border = BorderStroke(0.75.dp, borderColor),
+        modifier = modifier.testTag("sterilization_badge_${status.wireValue}")
+    ) {
+        Text(
+            text = status.label(strings),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = fg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)

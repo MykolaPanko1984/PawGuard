@@ -26,6 +26,7 @@ import com.example.model.UserStatus
 import com.example.model.WriteOutcome
 import com.example.model.buildNextUpdateHistory
 import com.example.model.sanitizeAnimalTags
+import com.example.model.syncSterilizationTags
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -305,16 +306,20 @@ class FakePawGuardRepository(
             ""
         }
         val nowTs = nowProvider()
+        val resolvedSteril = animal.resolvedSterilizationStatus()
+        val actorEmail = _profiles.value[actorUid]?.email.orEmpty()
         val stored = animal.copy(
             id = docId,
             name = cleanName,
             shelterName = normalizedShelter,
-            tags = sanitizeAnimalTags(animal.tags),
+            sterilizationStatus = resolvedSteril.wireValue,
+            tags = syncSterilizationTags(animal.tags, resolvedSteril),
             photoCount = photoCount.toLong(),
             videoCount = videoCount.toLong(),
             createdByApprovedUser = createdByApprovedUser,
             createdByUid = actorUid,
             createdByName = actorName,
+            createdByEmail = animal.createdByEmail.ifBlank { actorEmail },
             updatedByUid = actorUid,
             updatedByName = actorName,
             createdAt = animal.createdAt ?: nowTs,
@@ -379,14 +384,21 @@ class FakePawGuardRepository(
             fallbackActorName = actorName,
             nowFallback = nowTs
         )
+        val resolvedSteril = animal.resolvedSterilizationStatus()
+        val actorEmail = _profiles.value[actorUid]?.email.orEmpty()
+        val preservedEmail = existing.createdByEmail.ifBlank {
+            if (existing.createdByUid == actorUid) actorEmail else ""
+        }
         val stored = animal.copy(
             name = animal.name.trim(),
             shelterName = normalizedShelter,
-            tags = sanitizeAnimalTags(animal.tags),
+            sterilizationStatus = resolvedSteril.wireValue,
+            tags = syncSterilizationTags(animal.tags, resolvedSteril),
             photoCount = totalPhotoCount.toLong(),
             videoCount = totalVideoCount.toLong(),
             createdByUid = existing.createdByUid,
             createdByName = existing.createdByName,
+            createdByEmail = preservedEmail,
             updatedByUid = actorUid,
             updatedByName = actorName,
             createdAt = existing.createdAt ?: nowTs,

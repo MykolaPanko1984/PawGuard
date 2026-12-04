@@ -142,6 +142,8 @@ fun InteractiveRescueMap(
     centerLat: Double,
     centerLon: Double,
     initialZoom: Int = 13,
+    fitZoom: Int? = null,
+    cameraRequestNonce: Int = 0,
     pickerMode: Boolean = false,
     pickedLat: Double? = null,
     pickedLon: Double? = null,
@@ -166,9 +168,12 @@ fun InteractiveRescueMap(
     var zoom by rememberSaveable { mutableIntStateOf(initialZoom.coerceIn(4, 17)) }
     val currentOnMapCenterChange by rememberUpdatedState(onMapCenterChange)
 
-    LaunchedEffect(centerLat, centerLon) {
+    LaunchedEffect(centerLat, centerLon, fitZoom, cameraRequestNonce) {
         mapLat = safeMapLatitude(centerLat)
         mapLon = safeMapLongitude(centerLon)
+        if (fitZoom != null) {
+            zoom = fitZoom.coerceIn(4, 17)
+        }
     }
 
     val pulseTransition = rememberInfiniteTransition(label = "urgentPulse")
@@ -424,12 +429,16 @@ fun InteractiveRescueMap(
             }
         }
 
-        // Map zoom & GPS controls
+        // Map zoom & GPS controls (BottomEnd above FAB in full-screen mode to stay clear of top search overlay; CenterEnd in compact picker mode)
         Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 10.dp)
+                .align(if (pickerMode) Alignment.CenterEnd else Alignment.BottomEnd)
+                .padding(
+                    end = if (pickerMode) 10.dp else 14.dp,
+                    bottom = if (pickerMode) 0.dp else 84.dp
+                )
         ) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -439,7 +448,9 @@ fun InteractiveRescueMap(
                 Column {
                     IconButton(
                         onClick = { if (zoom < 17) zoom++ },
-                        modifier = Modifier.testTag("map_zoom_in")
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("map_zoom_in")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,
@@ -449,7 +460,9 @@ fun InteractiveRescueMap(
                     }
                     IconButton(
                         onClick = { if (zoom > 4) zoom-- },
-                        modifier = Modifier.testTag("map_zoom_out")
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("map_zoom_out")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Remove,
@@ -468,7 +481,9 @@ fun InteractiveRescueMap(
                 ) {
                     IconButton(
                         onClick = onRequestMyLocation,
-                        modifier = Modifier.testTag("map_my_location")
+                        modifier = Modifier
+                            .size(46.dp)
+                            .testTag("map_my_location")
                     ) {
                         Icon(
                             imageVector = Icons.Default.MyLocation,

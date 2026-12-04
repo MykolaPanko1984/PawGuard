@@ -1,5 +1,10 @@
 import { expect, test } from '../fixtures/base.fixture';
-import { ensureEmulatorUser } from '../helpers/emulatorSeed';
+import {
+  deleteEmulatorUserProfile,
+  ensureEmulatorUser,
+  ensureEmulatorUserProfile,
+  seedEmulatorAnimal
+} from '../helpers/emulatorSeed';
 import { createUniqueTestSuffix } from '../helpers/testData';
 
 /**
@@ -250,5 +255,276 @@ test.describe('RBAC, Moderation & Email/Password Auth', () => {
     await expect(pages.dashboard.animalsSearchInput).toBeVisible();
     await pages.dashboard.openAdminTab();
     await pages.admin.expectDirectoryVisible();
+  });
+
+  test('AUTH-02 & ADM-07: punkfranuk@gmail.com bootstraps as default admin and cannot block or demote testtraveler23@gmail.com', async ({
+    pages,
+    page
+  }) => {
+    const founderPassword = 'PawGuardAdmin!2026';
+    const secondAdminPassword = 'PawGuardBootstrap!2026';
+
+    const founder = await ensureEmulatorUser({
+      email: 'punkfranuk@gmail.com',
+      password: founderPassword,
+      displayName: 'PawGuard Founder',
+      emailVerified: true,
+      seedFirestoreProfile: false
+    });
+    // Ensure fresh profile provisioning from scratch (AUTH-02 precondition)
+    await deleteEmulatorUserProfile(founder.uid);
+
+    const coAdmin = await ensureEmulatorUser({
+      email: 'testtraveler23@gmail.com',
+      password: secondAdminPassword,
+      displayName: 'Default Admin Traveler',
+      role: 'admin',
+      status: 'approved',
+      emailVerified: true
+    });
+
+    await page.goto('/');
+    await pages.auth.expectVisible();
+    await pages.auth.selectEnglish();
+    await pages.auth.signInWithEmail('punkfranuk@gmail.com', founderPassword);
+    await pages.dashboard.waitUntilAuthenticated();
+
+    // Immediately receives Admin tab & full catalog without manual approval
+    await expect(pages.dashboard.adminTab).toBeVisible({ timeout: 15_000 });
+    await pages.dashboard.openAnimalsTab();
+    await expect(pages.dashboard.animalsSearchInput).toBeVisible();
+
+    // ADM-07: Attempt to block or demote testtraveler23@gmail.com -> disabled/hidden in UI
+    await pages.dashboard.openAdminTab();
+    await pages.admin.expectDirectoryVisible();
+    await pages.admin.searchUsers('testtraveler23@gmail.com');
+    await expect(pages.admin.userCard(coAdmin.uid)).toBeVisible({ timeout: 15_000 });
+    await expect(pages.admin.roleDropdown(coAdmin.uid)).toBeDisabled();
+    await expect(pages.admin.blockButton(coAdmin.uid)).toHaveCount(0);
+  });
+
+  test('PND-02, PND-05 & ADM-04: pending user zero network leakage, live admin approval unlock, and direct pending-to-blocked transition', async ({
+    pages,
+    page
+  }, testInfo) => {
+    const suffix = createUniqueTestSuffix(testInfo).toLowerCase();
+    const password = 'PawGuardPendingSpec!2026';
+    const pendingApproveEmail = `pnd-approve-${suffix}@pawguard.test`;
+    const pendingDirectBlockEmail = `pnd-directblock-${suffix}@pawguard.test`;
+    const adminEmail = `pnd-admin-${suffix}@pawguard.test`;
+    const secretVolunteerEmail = `secret-owner-${suffix}@pawguard.test`;
+    const secretPetName = `SecretCatalogPet-${suffix}`;
+
+    const admin = await ensureEmulatorUser({
+      email: adminEmail,
+      password,
+      displayName: 'QA Moderator Admin',
+      role: 'admin',
+      status: 'approved',
+      emailVerified: true
+    });
+    const secretOwner = await ensureEmulatorUser({
+      email: secretVolunteerEmail,
+      password,
+      displayName: 'Secret Approved Owner',
+      role: 'volunteer',
+      status: 'approved'
+    });
+    const pendingToApprove = await ensureEmulatorUser({
+      email: pendingApproveEmail,
+      password,
+      displayName: 'Pending Unlock Volunteer',
+      role: 'volunteer',
+      status: 'pending'
+    });
+    const pendingToBlock = await ensureEmulatorUser({
+      email: pendingDirectBlockEmail,
+      password,
+      displayName: 'Pending Spam Candidate',
+      role: 'volunteer',
+      status: 'pending'
+    });
+
+    await seedEmulatorAnimal({
+      id: `secret_pet_${suffix}`,
+      name: secretPetName,
+      species: 'DOG',
+      sterilizationStatus: 'sterilized',
+      createdByUid: secretOwner.uid,
+      createdByName: 'Secret Approved Owner',
+      createdByEmail: secretVolunteerEmail
+    });
+
+    // Capture Firestore network payloads while signed in as a pending user (PND-02)
+    const leakedPayloads: string[] = [];
+    const onResponse = async (response: { url: () => string; text: () => Promise<string> }) => {
+      const url = response.url();
+      if (!url.includes('127.0.0.1:8085') && !url.includes('firestore.googleapis.com')) return;
+      try {
+        const body = await response.text();
+        if (body.includes(secretPetName) || body.includes(secretVolunteerEmail)) {
+          leakedPayloads.push(`${url}: ${body.slice(0, 200)}`);
+        }
+      } catch {
+        // Streaming or aborted responses are ignored
+      }
+    };
+    page.on('response', onResponse);
+
+    await page.goto('/');
+    await pages.auth.expectVisible();
+    await pages.auth.selectEnglish();
+    await pages.auth.signInWithEmail(pendingApproveEmail, password);
+    await pages.dashboard.waitUntilAuthenticated();
+    await pages.dashboard.openAnimalsTabAsPending();
+    await page.reload();
+    await pages.dashboard.waitUntilAuthenticated();
+    await pages.dashboard.openAnimalsTabAsPending();
+
+    expect(leakedPayloads, 'Pending user network responses must not leak other pets or emails').toEqual([]);
+    page.off('response', onResponse);
+
+    // PND-05: Admin approves the volunteer -> catalog unlocks in List & Map
+    await ensureEmulatorUserProfile(pendingToApprove, {
+      displayName: 'Pending Unlock Volunteer',
+      role: 'volunteer',
+      status: 'approved'
+    });
+    await expect(pages.dashboard.pendingAnimalsEmptyState).toHaveCount(0, { timeout: 15_000 });
+    await expect(pages.dashboard.animalsSearchInput).toBeVisible({ timeout: 15_000 });
+    await pages.dashboard.searchAnimals(secretPetName);
+    await expect(pages.dashboard.animalCardById(`secret_pet_${suffix}`)).toBeVisible({
+      timeout: 15_000
+    });
+    await pages.dashboard.openMapTab();
+    await expect(page.getByTestId(`map_pin_secret_pet_${suffix}`)).toBeVisible({ timeout: 15_000 });
+
+    await pages.dashboard.logoutFromTopBar();
+    await pages.auth.expectVisible();
+
+    // ADM-04: Admin blocks a pending volunteer directly without passing through approved
+    await pages.auth.signInWithEmail(adminEmail, password);
+    await pages.dashboard.waitUntilAuthenticated();
+    await pages.dashboard.openAdminTab();
+    await pages.admin.expectDirectoryVisible();
+    await pages.admin.selectStatusFilter('pending');
+    await pages.admin.searchUsers(pendingDirectBlockEmail);
+    await expect(pages.admin.userCard(pendingToBlock.uid)).toBeVisible({ timeout: 15_000 });
+    await pages.admin.blockUser(pendingToBlock.uid, 'Blocked directly from pending queue');
+    await pages.admin.selectStatusFilter('blocked');
+    await expect(pages.admin.userCard(pendingToBlock.uid)).toBeVisible({ timeout: 15_000 });
+    expect(admin.uid).toBeTruthy();
+  });
+
+  test('BLK-02, BLK-03, OUT-01, OUT-02 & OUT-03: real-time block revocation, deep-link guard, top-right logout placement, cache cleanup, and back-nav guard', async ({
+    pages,
+    page
+  }, testInfo) => {
+    const suffix = createUniqueTestSuffix(testInfo).toLowerCase();
+    const password = 'PawGuardSession!2026';
+    const liveBlockEmail = `live-block-${suffix}@pawguard.test`;
+    const adminEmail = `logout-admin-${suffix}@pawguard.test`;
+    const pendingEmail = `logout-pending-${suffix}@pawguard.test`;
+    const liveReason = 'Emergency live revocation during shift';
+
+    const liveVol = await ensureEmulatorUser({
+      email: liveBlockEmail,
+      password,
+      displayName: 'Active Field Volunteer',
+      role: 'volunteer',
+      status: 'approved'
+    });
+    await ensureEmulatorUser({
+      email: adminEmail,
+      password,
+      displayName: 'Session Cleanup Admin',
+      role: 'admin',
+      status: 'approved',
+      emailVerified: true
+    });
+    await ensureEmulatorUser({
+      email: pendingEmail,
+      password,
+      displayName: 'Fresh Pending User',
+      role: 'volunteer',
+      status: 'pending'
+    });
+
+    await seedEmulatorAnimal({
+      id: `blk_pet_${suffix}`,
+      name: `GuardPet-${suffix}`,
+      createdByUid: liveVol.uid,
+      createdByName: 'Active Field Volunteer',
+      createdByEmail: liveBlockEmail
+    });
+
+    // 1. Approved volunteer actively browsing catalog
+    await page.goto('/');
+    await pages.auth.expectVisible();
+    await pages.auth.selectEnglish();
+    await pages.auth.signInWithEmail(liveBlockEmail, password);
+    await pages.dashboard.waitUntilAuthenticated();
+    await pages.dashboard.openAnimalsTab();
+    await expect(pages.dashboard.animalsSearchInput).toBeVisible();
+
+    // OUT-01: Top-right Logout button is visibly anchored in top-right quadrant without overlap
+    const logoutBox = await pages.dashboard.topBarLogoutButton.boundingBox();
+    const viewport = page.viewportSize();
+    expect(logoutBox).not.toBeNull();
+    expect(viewport).not.toBeNull();
+    if (logoutBox && viewport) {
+      expect(logoutBox.x + logoutBox.width).toBeGreaterThan(viewport.width * 0.55);
+      expect(logoutBox.y).toBeLessThan(100);
+    }
+
+    // BLK-02: Admin blocks active volunteer in backend -> real-time listener revokes session WITHOUT reload
+    await ensureEmulatorUserProfile(liveVol, {
+      displayName: 'Active Field Volunteer',
+      role: 'volunteer',
+      status: 'blocked',
+      blockReason: liveReason
+    });
+    await pages.blocked.expectVisible(liveReason);
+    await expect(pages.dashboard.animalsTab).toHaveCount(0);
+
+    // BLK-03: Direct URL / deep-link bypass attempts stay locked on Blocked Account screen
+    await page.goto(`/?animal=blk_pet_${suffix}`);
+    await pages.blocked.expectVisible(liveReason);
+    await expect(pages.petDetail.root).toHaveCount(0);
+    await expect(pages.dashboard.animalsSearchInput).toHaveCount(0);
+
+    await page.goto('/admin');
+    await pages.blocked.expectVisible(liveReason);
+    await expect(pages.dashboard.adminTab).toHaveCount(0);
+
+    await pages.blocked.logout();
+    await pages.auth.expectVisible();
+
+    // OUT-02: Admin signs in, opens directory & catalog, logs out -> immediately sign in as pending user -> zero residual admin data
+    await pages.auth.signInWithEmail(adminEmail, password);
+    await pages.dashboard.waitUntilAuthenticated();
+    await pages.dashboard.openAdminTab();
+    await pages.admin.expectDirectoryVisible();
+    await pages.dashboard.openAnimalsTab();
+    await expect(pages.dashboard.animalsSearchInput).toBeVisible();
+
+    await pages.dashboard.logoutFromTopBar();
+    await pages.auth.expectVisible();
+
+    // OUT-03: Browser Back navigation after logout cannot re-enter protected catalog
+    await page.goBack().catch(() => {
+      // Single-page history may have no prior entry; verify auth screen stays enforced
+    });
+    await pages.auth.expectVisible();
+    await expect(pages.dashboard.animalsSearchInput).toHaveCount(0);
+    await expect(pages.dashboard.adminTab).toHaveCount(0);
+
+    // Sign in as pending user in the same browser context -> zero admin tab, zero catalog leak
+    await pages.auth.signInWithEmail(pendingEmail, password);
+    await pages.dashboard.waitUntilAuthenticated();
+    await expect(pages.dashboard.adminTab).toHaveCount(0);
+    await pages.dashboard.openAnimalsTabAsPending();
+    await expect(pages.dashboard.animalsSearchInput).toHaveCount(0);
+    await expect(page.locator('[data-testid^="animal_card_"]')).toHaveCount(0);
   });
 });

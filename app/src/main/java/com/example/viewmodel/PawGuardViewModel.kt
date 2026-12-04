@@ -25,6 +25,7 @@ import com.example.model.ActivityAction
 import com.example.model.ActivityLog
 import com.example.model.AnimalMedia
 import com.example.model.AnimalRecord
+import com.example.model.AnimalSortOption
 import com.example.model.AnimalSpecies
 import com.example.model.AnimalStatus
 import com.example.model.InAppNotification
@@ -33,12 +34,15 @@ import com.example.model.MediaType
 import com.example.model.ParsedMedicalCard
 import com.example.model.ParsedVoiceIntake
 import com.example.model.PendingMediaDraft
+import com.example.model.SterilizationStatus
 import com.example.model.SyncBadgeState
 import com.example.model.UiState
 import com.example.model.UserProfile
 import com.example.model.UserRole
 import com.example.model.UserStatus
+import com.example.model.VolunteerOption
 import com.example.model.WriteOutcome
+import com.example.model.formatVolunteerDisplay
 import com.example.model.isBootstrappedAdminEmail
 import com.example.model.isPermanentAdminEmail
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -89,11 +93,30 @@ data class AnimalFilters(
     val unverifiedOnly: Boolean = false,
     val searchQuery: String = "",
     val searchScope: SearchScope = SearchScope.ALL,
-    val selectedTag: String? = null
+    val selectedTag: String? = null,
+    val selectedVolunteerUid: String? = null,
+    val volunteerQuery: String = "",
+    val myPetsOnly: Boolean = false,
+    val sterilizationStatus: SterilizationStatus? = null,
+    val sortBy: AnimalSortOption = AnimalSortOption.NEWEST
 ) {
     fun hasActiveFilters(): Boolean =
-        status != null || species != null || urgentOnly || unverifiedOnly ||
-            searchQuery.isNotBlank() || !selectedTag.isNullOrBlank()
+        activeFilterCount() > 0 || sortBy != AnimalSortOption.NEWEST
+
+    fun activeFilterCount(): Int {
+        var count = 0
+        if (status != null) count++
+        if (species != null) count++
+        if (urgentOnly) count++
+        if (unverifiedOnly) count++
+        if (searchQuery.isNotBlank()) count++
+        if (!selectedTag.isNullOrBlank()) count++
+        if (!selectedVolunteerUid.isNullOrBlank()) count++
+        if (volunteerQuery.isNotBlank()) count++
+        if (myPetsOnly) count++
+        if (sterilizationStatus != null) count++
+        return count
+    }
 }
 
 sealed interface AiParseState {
@@ -296,7 +319,21 @@ class PawGuardViewModel(
         filters
     ) { state, filter ->
         val all = (state as? UiState.Success)?.data ?: emptyList()
-        filterAnimals(all, filter)
+        filterAndSortAnimals(all, filter, currentUserId)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    // Strictly RBAC-gated: pending/blocked/loading accounts never receive volunteer identities
+    val availableVolunteers: StateFlow<List<VolunteerOption>> = combine(
+        animalsState,
+        accountStatus,
+        userProfile
+    ) { state, status, profile ->
+        if (status != AccountAccessState.APPROVED) {
+            emptyList()
+        } else {
+            val all = (state as? UiState.Success)?.data ?: emptyList()
+            extractVolunteerOptions(all, profile)
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
     val availableTags: StateFlow<List<String>> = animalsState
@@ -610,6 +647,40 @@ class PawGuardViewModel(
         _filters.value = _filters.value.copy(selectedTag = next)
     }
 
+    fun selectVolunteer(uid: String?) {
+        val cleanUid = uid?.trim()?.takeIf { it.isNotEmpty() }
+        _filters.value = _filters.value.copy(
+            selectedVolunteerUid = cleanUid,
+            volunteerQuery = if (cleanUid != null) "" else _filters.value.volunteerQuery,
+            myPetsOnly = if (cleanUid != null) false else _filters.value.myPetsOnly
+        )
+    }
+
+    fun setVolunteerQuery(query: String) {
+        _filters.value = _filters.value.copy(
+            volunteerQuery = query,
+            selectedVolunteerUid = if (query.isNotBlank()) null else _filters.value.selectedVolunteerUid,
+            myPetsOnly = if (query.isNotBlank()) false else _filters.value.myPetsOnly
+        )
+    }
+
+    fun toggleMyPetsOnly() {
+        val next = !_filters.value.myPetsOnly
+        _filters.value = _filters.value.copy(
+            myPetsOnly = next,
+            selectedVolunteerUid = if (next) null else _filters.value.selectedVolunteerUid,
+            volunteerQuery = if (next) "" else _filters.value.volunteerQuery
+        )
+    }
+
+    fun setSterilizationFilter(status: SterilizationStatus?) {
+        _filters.value = _filters.value.copy(sterilizationStatus = status)
+    }
+
+    fun setSortOption(sort: AnimalSortOption) {
+        _filters.value = _filters.value.copy(sortBy = sort)
+    }
+
     fun clearAllFilters() {
         _filters.value = AnimalFilters()
     }
@@ -792,6 +863,7 @@ class PawGuardViewModel(
                             id = existingAnimal.id,
                             createdByUid = existingAnimal.createdByUid,
                             createdByName = existingAnimal.createdByName,
+                            createdByEmail = existingAnimal.createdByEmail,
                             updatedByUid = existingAnimal.updatedByUid,
                             updatedByName = existingAnimal.updatedByName,
                             createdAt = existingAnimal.createdAt,
@@ -1127,8 +1199,82 @@ class PawGuardViewModel(
                 .mapNotNull { displayByKey[it.key] }
         }
 
-        internal fun filterAnimals(allAnimals: List<AnimalRecord>, filter: AnimalFilters): List<AnimalRecord> {
+        internal fun extractVolunteerOptions(
+            allAnimals: List<AnimalRecord>,
+            currentProfile: UserProfile? = null
+        ): List<VolunteerOption> {
+            data class Acc(
+                val uid: String,
+                var displayName: String,
+                var email: String,
+                var petCount: Int,
+                var latestSec: Long
+            )
+
+            val map = linkedMapOf<String, Acc>()
+            for (animal in allAnimals) {
+                val uid = animal.createdByUid.trim()
+                if (uid.isEmpty()) continue
+                val sec = animal.updatedAt?.seconds ?: animal.createdAt?.seconds ?: 0L
+                val existing = map[uid]
+                if (existing == null) {
+                    map[uid] = Acc(
+                        uid = uid,
+                        displayName = animal.createdByName.trim(),
+                        email = animal.createdByEmail.trim(),
+                        petCount = 1,
+                        latestSec = sec
+                    )
+                } else {
+                    existing.petCount += 1
+                    if (sec >= existing.latestSec) {
+                        if (animal.createdByName.isNotBlank()) existing.displayName = animal.createdByName.trim()
+                        if (animal.createdByEmail.isNotBlank()) existing.email = animal.createdByEmail.trim()
+                        existing.latestSec = sec
+                    } else {
+                        if (existing.displayName.isBlank() && animal.createdByName.isNotBlank()) {
+                            existing.displayName = animal.createdByName.trim()
+                        }
+                        if (existing.email.isBlank() && animal.createdByEmail.isNotBlank()) {
+                            existing.email = animal.createdByEmail.trim()
+                        }
+                    }
+                }
+            }
+
+            if (currentProfile != null) {
+                val own = map[currentProfile.uid]
+                if (own != null) {
+                    if (currentProfile.displayName.isNotBlank()) own.displayName = currentProfile.displayName.trim()
+                    if (currentProfile.email.isNotBlank()) own.email = currentProfile.email.trim()
+                }
+            }
+
+            return map.values
+                .map {
+                    VolunteerOption(
+                        uid = it.uid,
+                        displayName = it.displayName,
+                        email = it.email,
+                        petCount = it.petCount
+                    )
+                }
+                .sortedWith(
+                    compareBy<VolunteerOption>(
+                        { it.formattedLabel.lowercase(Locale.ROOT) },
+                        { it.uid }
+                    )
+                )
+        }
+
+        internal fun filterAnimals(
+            allAnimals: List<AnimalRecord>,
+            filter: AnimalFilters,
+            currentUserId: String? = null
+        ): List<AnimalRecord> {
             val selectedTagClean = filter.selectedTag?.trim()?.trimStart('#')?.lowercase().orEmpty()
+            val selectedVolUid = filter.selectedVolunteerUid?.trim().orEmpty()
+            val volQueryClean = filter.volunteerQuery.trim().lowercase(Locale.ROOT)
             val tokens = filter.searchQuery
                 .trim()
                 .split(Regex("\\s+"))
@@ -1141,6 +1287,19 @@ class PawGuardViewModel(
                 val matchesUnverified = !filter.unverifiedOnly || !animal.createdByApprovedUser
                 val matchesSelectedTag = selectedTagClean.isEmpty() ||
                     animal.tags.any { it.trim().trimStart('#').equals(selectedTagClean, ignoreCase = true) }
+                val matchesSterilization = filter.sterilizationStatus == null ||
+                    animal.resolvedSterilizationStatus() == filter.sterilizationStatus
+
+                val matchesMyPets = !filter.myPetsOnly ||
+                    (!currentUserId.isNullOrBlank() && animal.createdByUid == currentUserId)
+                val matchesSelectedVolunteer = selectedVolUid.isEmpty() ||
+                    animal.createdByUid == selectedVolUid
+                val matchesVolunteerQuery = volQueryClean.isEmpty() || run {
+                    val label = formatVolunteerDisplay(animal.createdByName, animal.createdByEmail).lowercase(Locale.ROOT)
+                    animal.createdByName.lowercase(Locale.ROOT).contains(volQueryClean) ||
+                        animal.createdByEmail.lowercase(Locale.ROOT).contains(volQueryClean) ||
+                        label.contains(volQueryClean)
+                }
 
                 val matchesQuery = tokens.isEmpty() || tokens.all { rawToken ->
                     val token = rawToken.lowercase()
@@ -1172,9 +1331,75 @@ class PawGuardViewModel(
                         SearchScope.ALL -> matchesName || matchesTag || matchesLocation || matchesNotes
                     }
                 }
-                matchesStatus && matchesSpecies && matchesUrgent && matchesUnverified && matchesSelectedTag && matchesQuery
+                matchesStatus &&
+                    matchesSpecies &&
+                    matchesUrgent &&
+                    matchesUnverified &&
+                    matchesSelectedTag &&
+                    matchesSterilization &&
+                    matchesMyPets &&
+                    matchesSelectedVolunteer &&
+                    matchesVolunteerQuery &&
+                    matchesQuery
             }
         }
+
+        private fun animalRecencySec(animal: AnimalRecord): Long =
+            animal.updatedAt?.seconds ?: animal.createdAt?.seconds ?: 0L
+
+        internal fun sortAnimals(
+            animals: List<AnimalRecord>,
+            sortBy: AnimalSortOption
+        ): List<AnimalRecord> {
+            return when (sortBy) {
+                AnimalSortOption.NEWEST -> animals.sortedWith(
+                    compareByDescending<AnimalRecord> { animalRecencySec(it) }
+                        .thenBy { it.name.lowercase(Locale.ROOT) }
+                        .thenBy { it.id }
+                )
+                AnimalSortOption.OLDEST -> animals.sortedWith(
+                    compareBy<AnimalRecord> { animalRecencySec(it) }
+                        .thenBy { it.name.lowercase(Locale.ROOT) }
+                        .thenBy { it.id }
+                )
+                AnimalSortOption.VOLUNTEER_ASC -> animals.sortedWith(
+                    Comparator { a, b ->
+                        val labelA = a.formattedVolunteerLabel().trim().lowercase(Locale.ROOT)
+                        val labelB = b.formattedVolunteerLabel().trim().lowercase(Locale.ROOT)
+                        val emptyCmp = labelA.isEmpty().compareTo(labelB.isEmpty())
+                        if (emptyCmp != 0) return@Comparator emptyCmp
+                        val volCmp = labelA.compareTo(labelB)
+                        if (volCmp != 0) return@Comparator volCmp
+                        val timeCmp = animalRecencySec(b).compareTo(animalRecencySec(a))
+                        if (timeCmp != 0) return@Comparator timeCmp
+                        val nameCmp = a.name.lowercase(Locale.ROOT).compareTo(b.name.lowercase(Locale.ROOT))
+                        if (nameCmp != 0) return@Comparator nameCmp
+                        a.id.compareTo(b.id)
+                    }
+                )
+                AnimalSortOption.VOLUNTEER_DESC -> animals.sortedWith(
+                    Comparator { a, b ->
+                        val labelA = a.formattedVolunteerLabel().trim().lowercase(Locale.ROOT)
+                        val labelB = b.formattedVolunteerLabel().trim().lowercase(Locale.ROOT)
+                        val emptyCmp = labelA.isEmpty().compareTo(labelB.isEmpty())
+                        if (emptyCmp != 0) return@Comparator emptyCmp
+                        val volCmp = labelB.compareTo(labelA)
+                        if (volCmp != 0) return@Comparator volCmp
+                        val timeCmp = animalRecencySec(b).compareTo(animalRecencySec(a))
+                        if (timeCmp != 0) return@Comparator timeCmp
+                        val nameCmp = a.name.lowercase(Locale.ROOT).compareTo(b.name.lowercase(Locale.ROOT))
+                        if (nameCmp != 0) return@Comparator nameCmp
+                        a.id.compareTo(b.id)
+                    }
+                )
+            }
+        }
+
+        internal fun filterAndSortAnimals(
+            allAnimals: List<AnimalRecord>,
+            filter: AnimalFilters,
+            currentUserId: String? = null
+        ): List<AnimalRecord> = sortAnimals(filterAnimals(allAnimals, filter, currentUserId), filter.sortBy)
 
         internal fun canEditAnimal(role: UserRole, currentUserId: String, animal: AnimalRecord): Boolean =
             role == UserRole.ADMIN || (

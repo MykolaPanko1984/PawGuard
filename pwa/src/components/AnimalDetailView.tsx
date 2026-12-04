@@ -13,6 +13,7 @@ import {
   Share2,
   Syringe,
   Trash2,
+  User as UserIcon,
   X
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -22,7 +23,8 @@ import {
   AnimalStatus,
   STATUS_COLORS,
   buildRecordTimeline,
-  formatTimestamp
+  formatTimestamp,
+  formatVolunteerDisplay
 } from '../types/models';
 import {
   deleteAnimalRecord,
@@ -271,6 +273,33 @@ export const AnimalDetailView: React.FC<{
               >
                 {strings.statusLabels[animal.status]}
               </span>
+            </div>
+
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <span
+                data-testid={`sterilization_badge_${animal.sterilizationStatus}`}
+                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                  animal.sterilizationStatus === 'sterilized'
+                    ? 'border-emerald-600/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    : animal.sterilizationStatus === 'not_sterilized'
+                      ? 'border-amber-600/30 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                      : 'border-border bg-surface-variant text-muted-fg'
+                }`}
+              >
+                {strings.sterilizationLabels[animal.sterilizationStatus]}
+              </span>
+              {formatVolunteerDisplay(animal.createdByName, animal.createdByEmail) && (
+                <span
+                  data-testid="detail_volunteer_attribution"
+                  className="inline-flex items-center gap-1 rounded-full bg-surface-variant px-2.5 py-0.5 text-xs font-medium text-muted-fg"
+                >
+                  <UserIcon className="h-3 w-3 shrink-0 text-primary" />
+                  <span>
+                    {strings.reportedByLabel}:{' '}
+                    {formatVolunteerDisplay(animal.createdByName, animal.createdByEmail)}
+                  </span>
+                </span>
+              )}
             </div>
 
             {!animal.createdByApprovedUser && (

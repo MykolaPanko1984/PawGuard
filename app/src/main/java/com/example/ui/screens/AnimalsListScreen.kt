@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -77,15 +78,23 @@ import com.example.R
 import com.example.localization.AppStrings
 import com.example.localization.LocalAppStrings
 import com.example.model.AnimalRecord
+import com.example.model.AnimalSortOption
 import com.example.model.AnimalSpecies
 import com.example.model.AnimalStatus
+import com.example.model.SterilizationStatus
 import com.example.model.UserRole
+import com.example.model.VolunteerOption
+import com.example.ui.components.ActiveFilterSummaryBar
 import com.example.ui.components.AnimalTagBadge
 import com.example.ui.components.Base64PhotoBox
 import com.example.ui.components.PendingApprovalBanner
 import com.example.ui.components.ShelterNameDialog
 import com.example.ui.components.StatusDropdownPill
+import com.example.ui.components.SterilizationFilterRow
+import com.example.ui.components.SterilizationStatusBadge
 import com.example.ui.components.UnverifiedSubmissionBadge
+import com.example.ui.components.VolunteerAndSortControlsRow
+import com.example.ui.components.VolunteerFilterSheet
 import com.example.ui.components.accentColor
 import com.example.ui.components.formatRecordShortDate
 import com.example.ui.components.shareUrgentAnimalIntent
@@ -121,11 +130,18 @@ fun AnimalsListScreen(
     onSelectedTagChange: (String?) -> Unit = {},
     onClearFilters: () -> Unit = {},
     isPendingUser: Boolean = false,
-    onToggleUnverifiedOnly: () -> Unit = {}
+    onToggleUnverifiedOnly: () -> Unit = {},
+    availableVolunteers: List<VolunteerOption> = emptyList(),
+    onSelectVolunteer: (String?) -> Unit = {},
+    onVolunteerQueryChange: (String) -> Unit = {},
+    onToggleMyPetsOnly: () -> Unit = {},
+    onSterilizationFilterChange: (SterilizationStatus?) -> Unit = {},
+    onSortChange: (AnimalSortOption) -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
     var showExportMenu by remember { mutableStateOf(false) }
+    var showVolunteerSheet by remember { mutableStateOf(false) }
     var pendingShelterAnimal by remember { mutableStateOf<AnimalRecord?>(null) }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -192,7 +208,7 @@ fun AnimalsListScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 2.dp)
             ) {
                 OutlinedTextField(
                     value = filters.searchQuery,
@@ -269,35 +285,22 @@ fun AnimalsListScreen(
                 }
             }
 
-            // Search Scope chips (All / Tag / Name / Location)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
+            // Strip 1: Volunteer Picker + My Pets + Sort + 4-way Sterilization Filter
+            VolunteerAndSortControlsRow(
+                filters = filters,
+                availableVolunteers = availableVolunteers,
+                onOpenVolunteerPicker = { showVolunteerSheet = true },
+                onToggleMyPetsOnly = onToggleMyPetsOnly,
+                onSortChange = onSortChange,
+                modifier = Modifier.padding(horizontal = 16.dp)
             ) {
-                SearchScope.entries.forEach { scopeOption ->
-                    FilterChip(
-                        selected = filters.searchScope == scopeOption,
-                        onClick = { onSearchScopeChange(scopeOption) },
-                        label = {
-                            Text(
-                                text = scopeOption.label(strings),
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ),
-                        modifier = Modifier.testTag("list_search_scope_${scopeOption.name.lowercase()}")
-                    )
-                }
+                com.example.ui.components.SterilizationFilterChips(
+                    selectedStatus = filters.sterilizationStatus,
+                    onSelectStatus = onSterilizationFilterChange
+                )
             }
 
-            // Popular / active custom tag filter chips
+            // Strip 2: Status + Search Scope + Popular Tags
             val displayTags = remember(availableTags, filters.selectedTag) {
                 val active = filters.selectedTag?.trim()?.trimStart('#')?.takeIf { it.isNotEmpty() }
                 if (active != null && availableTags.none { it.equals(active, ignoreCase = true) }) {
@@ -306,41 +309,9 @@ fun AnimalsListScreen(
                     availableTags
                 }
             }
-            if (displayTags.isNotEmpty()) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp)
-                ) {
-                    displayTags.take(12).forEach { tag ->
-                        val isSelected = filters.selectedTag.equals(tag, ignoreCase = true)
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { onSelectedTagChange(tag) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Tag,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            },
-                            label = { Text(tag, style = MaterialTheme.typography.labelMedium) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ),
-                            modifier = Modifier.testTag("list_filter_tag_${tag.lowercase()}")
-                        )
-                    }
-                }
-            }
-
-            // Status filter chips
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
@@ -370,15 +341,52 @@ fun AnimalsListScreen(
                         modifier = Modifier.testTag("list_filter_${st.name.lowercase()}")
                     )
                 }
+                SearchScope.entries.forEach { scopeOption ->
+                    FilterChip(
+                        selected = filters.searchScope == scopeOption,
+                        onClick = { onSearchScopeChange(scopeOption) },
+                        label = {
+                            Text(
+                                text = scopeOption.label(strings),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        modifier = Modifier.testTag("list_search_scope_${scopeOption.name.lowercase()}")
+                    )
+                }
+                displayTags.take(12).forEach { tag ->
+                    val isSelected = filters.selectedTag.equals(tag, ignoreCase = true)
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { onSelectedTagChange(tag) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Tag,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        },
+                        label = { Text(tag, style = MaterialTheme.typography.labelMedium) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        modifier = Modifier.testTag("list_filter_tag_${tag.lowercase()}")
+                    )
+                }
             }
 
-            // Species + Urgent filter chips
+            // Strip 3: Urgent + Unverified + Species filter chips
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .padding(horizontal = 16.dp)
             ) {
                 FilterChip(
                     selected = filters.urgentOnly,
@@ -428,6 +436,16 @@ fun AnimalsListScreen(
                 }
             }
 
+            // Synchronized result count + Reset Filters CTA
+            ActiveFilterSummaryBar(
+                filteredCount = animals.size,
+                totalCount = totalAnimalsCount,
+                filters = filters,
+                onClearFilters = onClearFilters,
+                showResetAction = !(animals.isEmpty() && totalAnimalsCount > 0 && filters.hasActiveFilters()),
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+
             if (animals.isEmpty()) {
                 val isFilteredEmpty = totalAnimalsCount > 0 && filters.hasActiveFilters()
                 Column(
@@ -435,7 +453,8 @@ fun AnimalsListScreen(
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(32.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 16.dp)
                         .testTag("animals_empty_state")
                 ) {
                     if (!isFilteredEmpty) {
@@ -532,6 +551,18 @@ fun AnimalsListScreen(
                 Icon(Icons.Default.Add, contentDescription = strings.addAnimal)
             }
         }
+    }
+
+    if (showVolunteerSheet && !isPendingUser) {
+        VolunteerFilterSheet(
+            volunteers = availableVolunteers,
+            totalAnimalsCount = totalAnimalsCount,
+            selectedVolunteerUid = filters.selectedVolunteerUid,
+            volunteerQuery = filters.volunteerQuery,
+            onVolunteerQueryChange = onVolunteerQueryChange,
+            onSelectVolunteer = onSelectVolunteer,
+            onDismiss = { showVolunteerSheet = false }
+        )
     }
 
     pendingShelterAnimal?.let { target ->
@@ -729,18 +760,24 @@ private fun AnimalDirectoryCard(
 
             Spacer(Modifier.height(10.dp))
 
-            // Bottom row: Status Dropdown + Media/Medical badges
+            // Bottom row: Status Dropdown + Sterilization Badge + Media/Medical badges
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                StatusDropdownPill(
-                    status = status,
-                    enabled = canEditStatus,
-                    onStatusSelected = onStatusSelected,
-                    testTag = "card_status_dropdown_${animal.id}"
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    StatusDropdownPill(
+                        status = status,
+                        enabled = canEditStatus,
+                        onStatusSelected = onStatusSelected,
+                        testTag = "card_status_dropdown_${animal.id}"
+                    )
+                    SterilizationStatusBadge(status = animal.resolvedSterilizationStatus())
+                }
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -810,6 +847,19 @@ private fun AnimalDirectoryCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+
+            // Volunteer attribution ("Reported by Name (email)")
+            if (animal.createdByName.isNotBlank() || animal.createdByEmail.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "${strings.reportedByLabel}: ${animal.formattedVolunteerLabel()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("animal_card_volunteer_${animal.id}")
+                )
             }
         }
     }

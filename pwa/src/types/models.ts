@@ -24,6 +24,9 @@ export const TARGET_MEDIA_BASE64_CHARS = 205_000;
 export type AnimalSpecies = 'DOG' | 'CAT';
 export type AnimalStatus = 'ON_STREET' | 'IN_SHELTER' | 'IN_FOSTER' | 'PLACED';
 export type AnimalSex = 'MALE' | 'FEMALE' | 'UNKNOWN';
+export type SterilizationStatus = 'sterilized' | 'not_sterilized' | 'unknown';
+export type SterilizationFilter = 'ALL' | SterilizationStatus;
+export type AnimalSortOption = 'newest' | 'oldest' | 'volunteer_asc' | 'volunteer_desc';
 export type UserRole = 'admin' | 'volunteer' | 'viewer';
 export type UserStatus = 'pending' | 'approved' | 'blocked';
 export type AccountAccessState = 'loading' | 'pending' | 'approved' | 'blocked';
@@ -94,6 +97,7 @@ export interface AnimalRecord {
   shelterName: string;
   age: string;
   sex: AnimalSex;
+  sterilizationStatus: SterilizationStatus;
   tagNumber: string;
   tags: string[];
   healthNotes: string;
@@ -112,12 +116,21 @@ export interface AnimalRecord {
   videoLink: string | null;
   createdByUid: string;
   createdByName: string;
+  createdByEmail: string;
   createdByApprovedUser: boolean;
   updatedByUid: string;
   updatedByName: string;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
   updateHistory: RecordDateEntry[];
+}
+
+export interface VolunteerOption {
+  uid: string;
+  displayName: string;
+  email: string;
+  formattedLabel: string;
+  petCount: number;
 }
 
 export interface AnimalMedia {
@@ -163,6 +176,11 @@ export interface AnimalFilterState {
   species: AnimalSpecies | 'ALL';
   urgentOnly: boolean;
   unverifiedOnly: boolean;
+  selectedVolunteerUid: string | null;
+  volunteerQuery: string;
+  myPetsOnly: boolean;
+  sterilizationStatus: SterilizationFilter;
+  sortBy: AnimalSortOption;
 }
 
 export const INITIAL_FILTER_STATE: AnimalFilterState = {
@@ -172,7 +190,12 @@ export const INITIAL_FILTER_STATE: AnimalFilterState = {
   status: 'ALL',
   species: 'ALL',
   urgentOnly: false,
-  unverifiedOnly: false
+  unverifiedOnly: false,
+  selectedVolunteerUid: null,
+  volunteerQuery: '',
+  myPetsOnly: false,
+  sterilizationStatus: 'ALL',
+  sortBy: 'newest'
 };
 
 export interface ParsedVoiceIntake {
@@ -453,11 +476,122 @@ export function buildRecordTimeline(animal: AnimalRecord): RecordTimelineNode[] 
   return nodes;
 }
 
-export function matchesAnimalFilter(animal: AnimalRecord, filter: AnimalFilterState): boolean {
+export function resolveSterilizationStatus(
+  rawStatus: unknown,
+  tags: readonly string[] = []
+): SterilizationStatus {
+  const normalized = typeof rawStatus === 'string' ? rawStatus.trim().toLowerCase() : '';
+  if (normalized === 'sterilized') return 'sterilized';
+  if (normalized === 'not_sterilized') return 'not_sterilized';
+  if (normalized === 'unknown') return 'unknown';
+  return tags.some((t) => t.trim().toLowerCase() === 'sterilized') ? 'sterilized' : 'unknown';
+}
+
+export function syncSterilizationTags(
+  rawTags: readonly string[],
+  status: SterilizationStatus
+): string[] {
+  const clean = sanitizeAnimalTags(rawTags);
+  if (status === 'not_sterilized') {
+    return clean.filter((t) => t.toLowerCase() !== 'sterilized');
+  }
+  return clean;
+}
+
+export function formatVolunteerDisplay(
+  name: string | null | undefined,
+  email: string | null | undefined
+): string {
+  const cleanName = (name ?? '').trim();
+  const cleanEmail = (email ?? '').trim();
+  if (cleanName && cleanEmail && cleanName.toLowerCase() !== cleanEmail.toLowerCase()) {
+    return `${cleanName} (${cleanEmail})`;
+  }
+  if (cleanName) return cleanName;
+  if (cleanEmail) return cleanEmail;
+  return 'Rescuer';
+}
+
+export function extractVolunteerOptions(
+  animals: readonly AnimalRecord[],
+  currentUser?: Pick<UserProfile, 'uid' | 'displayName' | 'email'> | null
+): VolunteerOption[] {
+  const map = new Map<
+    string,
+    { uid: string; displayName: string; email: string; latestTs: number; petCount: number }
+  >();
+
+  for (const animal of animals) {
+    const uid = animal.createdByUid.trim();
+    if (!uid) continue;
+    const ts = animal.updatedAt?.seconds ?? animal.createdAt?.seconds ?? 0;
+    const existing = map.get(uid);
+    const name = animal.createdByName.trim();
+    const email = animal.createdByEmail.trim();
+    if (!existing) {
+      map.set(uid, { uid, displayName: name, email, latestTs: ts, petCount: 1 });
+    } else {
+      existing.petCount += 1;
+      if (ts >= existing.latestTs) {
+        if (name) existing.displayName = name;
+        if (email) existing.email = email;
+        existing.latestTs = ts;
+      } else {
+        if (!existing.displayName && name) existing.displayName = name;
+        if (!existing.email && email) existing.email = email;
+      }
+    }
+  }
+
+  return Array.from(map.values())
+    .map((entry) => {
+      const displayName =
+        currentUser && entry.uid === currentUser.uid && currentUser.displayName.trim()
+          ? currentUser.displayName.trim()
+          : entry.displayName;
+      const email =
+        currentUser && entry.uid === currentUser.uid && currentUser.email.trim()
+          ? currentUser.email.trim()
+          : entry.email;
+      return {
+        uid: entry.uid,
+        displayName,
+        email,
+        formattedLabel: formatVolunteerDisplay(displayName, email),
+        petCount: entry.petCount
+      };
+    })
+    .sort((a, b) => a.formattedLabel.localeCompare(b.formattedLabel, undefined, { sensitivity: 'base' }));
+}
+
+export function matchesAnimalFilter(
+  animal: AnimalRecord,
+  filter: AnimalFilterState,
+  currentUserUid?: string | null
+): boolean {
   if (filter.status !== 'ALL' && animal.status !== filter.status) return false;
   if (filter.species !== 'ALL' && animal.species !== filter.species) return false;
   if (filter.urgentOnly && !animal.urgentAdoption) return false;
   if (filter.unverifiedOnly && animal.createdByApprovedUser) return false;
+
+  if (filter.sterilizationStatus !== 'ALL') {
+    const effective = resolveSterilizationStatus(animal.sterilizationStatus, animal.tags);
+    if (effective !== filter.sterilizationStatus) return false;
+  }
+
+  if (filter.myPetsOnly) {
+    if (!currentUserUid || animal.createdByUid !== currentUserUid) return false;
+  } else if (filter.selectedVolunteerUid) {
+    if (animal.createdByUid !== filter.selectedVolunteerUid) return false;
+  } else if (filter.volunteerQuery.trim()) {
+    const vq = filter.volunteerQuery.trim().toLowerCase();
+    const label = formatVolunteerDisplay(animal.createdByName, animal.createdByEmail).toLowerCase();
+    const matchVol =
+      label.includes(vq) ||
+      animal.createdByName.toLowerCase().includes(vq) ||
+      animal.createdByEmail.toLowerCase().includes(vq);
+    if (!matchVol) return false;
+  }
 
   if (filter.selectedTag) {
     const wanted = filter.selectedTag.trim().toLowerCase();
@@ -481,6 +615,9 @@ export function matchesAnimalFilter(animal: AnimalRecord, filter: AnimalFilterSt
   const matchNotes =
     animal.healthNotes.toLowerCase().includes(rawQuery) ||
     animal.urgentReason.toLowerCase().includes(rawQuery);
+  const matchVolunteer =
+    animal.createdByName.toLowerCase().includes(rawQuery) ||
+    animal.createdByEmail.toLowerCase().includes(rawQuery);
 
   switch (filter.searchScope) {
     case 'TAG':
@@ -491,8 +628,138 @@ export function matchesAnimalFilter(animal: AnimalRecord, filter: AnimalFilterSt
       return matchLocation;
     case 'ALL':
     default:
-      return matchTag || matchName || matchLocation || matchNotes;
+      return matchTag || matchName || matchLocation || matchNotes || matchVolunteer;
   }
+}
+
+function animalPrimaryTimestamp(animal: AnimalRecord): number {
+  return animal.updatedAt?.seconds ?? animal.createdAt?.seconds ?? 0;
+}
+
+export function sortAnimals(
+  animals: readonly AnimalRecord[],
+  sortBy: AnimalSortOption
+): AnimalRecord[] {
+  const copy = [...animals];
+  copy.sort((a, b) => {
+    switch (sortBy) {
+      case 'oldest': {
+        const diff = animalPrimaryTimestamp(a) - animalPrimaryTimestamp(b);
+        if (diff !== 0) return diff;
+        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+      }
+      case 'volunteer_asc': {
+        const aBlank = !a.createdByName.trim() && !a.createdByEmail.trim();
+        const bBlank = !b.createdByName.trim() && !b.createdByEmail.trim();
+        if (aBlank !== bBlank) return aBlank ? 1 : -1;
+        const aLabel = formatVolunteerDisplay(a.createdByName, a.createdByEmail);
+        const bLabel = formatVolunteerDisplay(b.createdByName, b.createdByEmail);
+        const cmp = aLabel.localeCompare(bLabel, undefined, { sensitivity: 'base' });
+        if (cmp !== 0) return cmp;
+        const tsDiff = animalPrimaryTimestamp(b) - animalPrimaryTimestamp(a);
+        if (tsDiff !== 0) return tsDiff;
+        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+      }
+      case 'volunteer_desc': {
+        const aBlank = !a.createdByName.trim() && !a.createdByEmail.trim();
+        const bBlank = !b.createdByName.trim() && !b.createdByEmail.trim();
+        if (aBlank !== bBlank) return aBlank ? 1 : -1;
+        const aLabel = formatVolunteerDisplay(a.createdByName, a.createdByEmail);
+        const bLabel = formatVolunteerDisplay(b.createdByName, b.createdByEmail);
+        const cmp = bLabel.localeCompare(aLabel, undefined, { sensitivity: 'base' });
+        if (cmp !== 0) return cmp;
+        const tsDiff = animalPrimaryTimestamp(b) - animalPrimaryTimestamp(a);
+        if (tsDiff !== 0) return tsDiff;
+        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+      }
+      case 'newest':
+      default: {
+        const diff = animalPrimaryTimestamp(b) - animalPrimaryTimestamp(a);
+        if (diff !== 0) return diff;
+        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+      }
+    }
+  });
+  return copy;
+}
+
+export function filterAndSortAnimals(
+  animals: readonly AnimalRecord[],
+  filter: AnimalFilterState,
+  currentUserUid?: string | null
+): AnimalRecord[] {
+  return sortAnimals(
+    animals.filter((animal) => matchesAnimalFilter(animal, filter, currentUserUid)),
+    filter.sortBy
+  );
+}
+
+export function countActiveFilters(filter: AnimalFilterState): number {
+  let count = 0;
+  if (filter.searchQuery.trim()) count += 1;
+  if (filter.searchScope !== 'ALL') count += 1;
+  if (filter.selectedTag) count += 1;
+  if (filter.status !== 'ALL') count += 1;
+  if (filter.species !== 'ALL') count += 1;
+  if (filter.urgentOnly) count += 1;
+  if (filter.unverifiedOnly) count += 1;
+  if (filter.myPetsOnly || filter.selectedVolunteerUid || filter.volunteerQuery.trim()) count += 1;
+  if (filter.sterilizationStatus !== 'ALL') count += 1;
+  if (filter.sortBy !== 'newest') count += 1;
+  return count;
+}
+
+const VALID_SCOPES: readonly SearchScope[] = ['ALL', 'TAG', 'NAME', 'LOCATION'];
+const VALID_STATUSES: readonly AnimalStatus[] = ['ON_STREET', 'IN_SHELTER', 'IN_FOSTER', 'PLACED'];
+const VALID_SPECIES: readonly AnimalSpecies[] = ['DOG', 'CAT'];
+const VALID_STERIL: readonly SterilizationStatus[] = ['sterilized', 'not_sterilized', 'unknown'];
+const VALID_SORTS: readonly AnimalSortOption[] = ['newest', 'oldest', 'volunteer_asc', 'volunteer_desc'];
+
+export function parseFilterFromSearchParams(search: string): AnimalFilterState {
+  const params = new URLSearchParams(search);
+  const rawScope = params.get('scope')?.toUpperCase() as SearchScope | undefined;
+  const rawStatus = params.get('status')?.toUpperCase() as AnimalStatus | undefined;
+  const rawSpecies = params.get('species')?.toUpperCase() as AnimalSpecies | undefined;
+  const rawSteril = params.get('steril')?.toLowerCase() as SterilizationStatus | undefined;
+  const rawSort = params.get('sort')?.toLowerCase() as AnimalSortOption | undefined;
+  const myPetsOnly = params.get('mine') === '1';
+
+  return {
+    searchQuery: params.get('q') ?? '',
+    searchScope: rawScope && VALID_SCOPES.includes(rawScope) ? rawScope : 'ALL',
+    selectedTag: params.get('tag') || null,
+    status: rawStatus && VALID_STATUSES.includes(rawStatus) ? rawStatus : 'ALL',
+    species: rawSpecies && VALID_SPECIES.includes(rawSpecies) ? rawSpecies : 'ALL',
+    urgentOnly: params.get('urgent') === '1',
+    unverifiedOnly: params.get('unverified') === '1',
+    selectedVolunteerUid: myPetsOnly ? null : params.get('vol') || null,
+    volunteerQuery: myPetsOnly ? '' : params.get('vq') ?? '',
+    myPetsOnly,
+    sterilizationStatus: rawSteril && VALID_STERIL.includes(rawSteril) ? rawSteril : 'ALL',
+    sortBy: rawSort && VALID_SORTS.includes(rawSort) ? rawSort : 'newest'
+  };
+}
+
+export function applyFilterToUrlSearchParams(
+  params: URLSearchParams,
+  filter: AnimalFilterState
+): void {
+  const setOrDelete = (key: string, val: string | null) => {
+    if (val && val.trim()) params.set(key, val.trim());
+    else params.delete(key);
+  };
+  setOrDelete('q', filter.searchQuery);
+  setOrDelete('scope', filter.searchScope !== 'ALL' ? filter.searchScope : null);
+  setOrDelete('tag', filter.selectedTag);
+  setOrDelete('status', filter.status !== 'ALL' ? filter.status : null);
+  setOrDelete('species', filter.species !== 'ALL' ? filter.species : null);
+  setOrDelete('urgent', filter.urgentOnly ? '1' : null);
+  setOrDelete('unverified', filter.unverifiedOnly ? '1' : null);
+  setOrDelete('mine', filter.myPetsOnly ? '1' : null);
+  setOrDelete('vol', !filter.myPetsOnly ? filter.selectedVolunteerUid : null);
+  setOrDelete('vq', !filter.myPetsOnly && !filter.selectedVolunteerUid ? filter.volunteerQuery : null);
+  setOrDelete('steril', filter.sterilizationStatus !== 'ALL' ? filter.sterilizationStatus : null);
+  setOrDelete('sort', filter.sortBy !== 'newest' ? filter.sortBy : null);
 }
 
 export function extractPopularTags(animals: readonly AnimalRecord[], limit = 10): string[] {

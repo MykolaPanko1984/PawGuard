@@ -22,8 +22,11 @@ import {
   MAX_PET_PHOTOS,
   PRESET_TAGS,
   PendingPhotoDraft,
+  SterilizationStatus,
   parseTagInputBatch,
-  sanitizeAnimalTags
+  resolveSterilizationStatus,
+  sanitizeAnimalTags,
+  syncSterilizationTags
 } from '../types/models';
 import {
   AnimalEditorPayload,
@@ -52,6 +55,7 @@ interface EditorDraftState {
   shelterName: string;
   age: string;
   sex: AnimalSex;
+  sterilizationStatus: SterilizationStatus;
   tagNumber: string;
   tags: string[];
   healthNotes: string;
@@ -75,8 +79,28 @@ export const AnimalEditorModal: React.FC<{
   const draftKey = existingAnimal ? `edit_${existingAnimal.id}` : 'create_new';
 
   const [form, setForm] = useState<EditorDraftState>(() => {
-    const savedDraft = loadEditorDraft<EditorDraftState>(draftKey);
-    if (savedDraft) return savedDraft;
+    const savedDraft = loadEditorDraft<Partial<EditorDraftState>>(draftKey);
+    if (savedDraft && typeof savedDraft.name === 'string') {
+      const restoredTags = Array.isArray(savedDraft.tags) ? savedDraft.tags : [];
+      return {
+        name: savedDraft.name ?? '',
+        species: savedDraft.species ?? 'DOG',
+        status: savedDraft.status ?? 'ON_STREET',
+        shelterName: savedDraft.shelterName ?? '',
+        age: savedDraft.age ?? '',
+        sex: savedDraft.sex ?? 'UNKNOWN',
+        sterilizationStatus: resolveSterilizationStatus(savedDraft.sterilizationStatus, restoredTags),
+        tagNumber: savedDraft.tagNumber ?? '',
+        tags: restoredTags,
+        healthNotes: savedDraft.healthNotes ?? '',
+        vaccinationsText: savedDraft.vaccinationsText ?? '',
+        urgentAdoption: Boolean(savedDraft.urgentAdoption),
+        urgentReason: savedDraft.urgentReason ?? '',
+        latitude: savedDraft.latitude ?? initialLat ?? DEFAULT_LAT,
+        longitude: savedDraft.longitude ?? initialLng ?? DEFAULT_LNG,
+        locationLabel: savedDraft.locationLabel ?? ''
+      };
+    }
     if (existingAnimal) {
       return {
         name: existingAnimal.name,
@@ -85,6 +109,10 @@ export const AnimalEditorModal: React.FC<{
         shelterName: existingAnimal.shelterName,
         age: existingAnimal.age,
         sex: existingAnimal.sex,
+        sterilizationStatus: resolveSterilizationStatus(
+          existingAnimal.sterilizationStatus,
+          existingAnimal.tags
+        ),
         tagNumber: existingAnimal.tagNumber,
         tags: existingAnimal.tags,
         healthNotes: existingAnimal.healthNotes,
@@ -103,6 +131,7 @@ export const AnimalEditorModal: React.FC<{
       shelterName: '',
       age: '',
       sex: 'UNKNOWN',
+      sterilizationStatus: 'unknown',
       tagNumber: '',
       tags: [],
       healthNotes: '',
@@ -328,8 +357,9 @@ export const AnimalEditorModal: React.FC<{
         shelterName: form.shelterName,
         age: form.age,
         sex: form.sex,
+        sterilizationStatus: form.sterilizationStatus,
         tagNumber: form.tagNumber,
-        tags: sanitizeAnimalTags(form.tags),
+        tags: syncSterilizationTags(sanitizeAnimalTags(form.tags), form.sterilizationStatus),
         healthNotes: form.healthNotes,
         vaccinations: form.vaccinationsText
           .split(/[,;\n]+/)
@@ -556,6 +586,42 @@ export const AnimalEditorModal: React.FC<{
                 <option value="MALE">{strings.sexLabels.MALE}</option>
                 <option value="FEMALE">{strings.sexLabels.FEMALE}</option>
               </select>
+            </div>
+          </div>
+
+          {/* Sterilization Status */}
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
+              {strings.sterilizationLabel}
+            </label>
+            <div className="mt-1.5 grid grid-cols-3 gap-2">
+              {(['sterilized', 'not_sterilized', 'unknown'] as SterilizationStatus[]).map((st) => {
+                const active = form.sterilizationStatus === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    data-testid={`editor_sterilization_${st}`}
+                    onClick={() =>
+                      setForm((prev) => ({
+                        ...prev,
+                        sterilizationStatus: st,
+                        tags:
+                          st === 'not_sterilized'
+                            ? prev.tags.filter((t) => t.toLowerCase() !== 'sterilized')
+                            : prev.tags
+                      }))
+                    }
+                    className={`min-h-[44px] rounded-xl border px-2 text-xs font-semibold transition ${
+                      active
+                        ? 'border-primary bg-primary text-on-primary shadow-sm'
+                        : 'border-border bg-surface text-fg hover:bg-surface-variant'
+                    }`}
+                  >
+                    {strings.sterilizationLabels[st]}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

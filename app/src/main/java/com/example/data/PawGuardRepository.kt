@@ -19,6 +19,7 @@ import com.example.model.WriteOutcome
 import com.example.model.buildNextUpdateHistory
 import com.example.model.isBootstrappedAdminEmail
 import com.example.model.sanitizeAnimalTags
+import com.example.model.syncSterilizationTags
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -350,6 +351,10 @@ class PawGuardRepository(
             val coverPhoto = (animal.coverPhotoBase64 ?: photoDrafts.firstOrNull()?.dataBase64)
                 ?.takeIf { it.isNotBlank() && it.length <= 180000 }
 
+            val resolvedSterilization = animal.resolvedSterilizationStatus()
+            val syncedTags = syncSterilizationTags(sanitizeAnimalTags(animal.tags), resolvedSterilization)
+            val actorEmail = (auth.currentUser?.email ?: "").trim().lowercase().take(150)
+
             val payload = buildMap<String, Any> {
                 put("registryScope", REGISTRY_SCOPE_PUBLIC)
                 put("name", cleanName)
@@ -365,8 +370,9 @@ class PawGuardRepository(
                 )
                 put("age", animal.age.trim().take(40))
                 put("sex", animal.resolvedSex().name)
+                put("sterilizationStatus", resolvedSterilization.wireValue)
                 put("tagNumber", animal.tagNumber.trim().take(60))
-                put("tags", sanitizeAnimalTags(animal.tags))
+                put("tags", syncedTags)
                 put("healthNotes", animal.healthNotes.trim().take(2000))
                 put("vaccinations", animal.vaccinations.map { it.trim().take(100) }.filter { it.isNotEmpty() }.take(30))
                 put("urgentAdoption", animal.urgentAdoption)
@@ -384,6 +390,7 @@ class PawGuardRepository(
                 put("createdByApprovedUser", createdByApprovedUser)
                 put("createdByUid", uid)
                 put("createdByName", actorName)
+                put("createdByEmail", actorEmail)
                 put("updatedByUid", uid)
                 put("updatedByName", actorName)
                 put("createdAt", FieldValue.serverTimestamp())
@@ -461,6 +468,10 @@ class PawGuardRepository(
             val cleanName = animal.name.trim().take(80)
             require(cleanName.isNotEmpty()) { "Animal name is required" }
 
+            val resolvedSterilization = animal.resolvedSterilizationStatus()
+            val syncedTags = syncSterilizationTags(sanitizeAnimalTags(animal.tags), resolvedSterilization)
+            val actorEmail = (auth.currentUser?.email ?: "").trim().lowercase().take(150)
+
             val updates = buildMap<String, Any> {
                 put("name", cleanName)
                 put("species", animal.resolvedSpecies().name)
@@ -475,8 +486,9 @@ class PawGuardRepository(
                 )
                 put("age", animal.age.trim().take(40))
                 put("sex", animal.resolvedSex().name)
+                put("sterilizationStatus", resolvedSterilization.wireValue)
                 put("tagNumber", animal.tagNumber.trim().take(60))
-                put("tags", sanitizeAnimalTags(animal.tags))
+                put("tags", syncedTags)
                 put("healthNotes", animal.healthNotes.trim().take(2000))
                 put("vaccinations", animal.vaccinations.map { it.trim().take(100) }.filter { it.isNotEmpty() }.take(30))
                 put("urgentAdoption", animal.urgentAdoption)
@@ -491,6 +503,9 @@ class PawGuardRepository(
                 put("photoCount", totalPhotoCount.coerceIn(0, 20))
                 put("videoCount", totalVideoCount.coerceIn(0, 10))
                 animal.videoLink?.takeIf { it.isNotBlank() }?.let { put("videoLink", it.take(500)) }
+                if (animal.createdByEmail.isBlank() && animal.createdByUid == uid && actorEmail.isNotBlank()) {
+                    put("createdByEmail", actorEmail)
+                }
                 put("updatedByUid", uid)
                 put("updatedByName", actorName)
                 put("updatedAt", FieldValue.serverTimestamp())
