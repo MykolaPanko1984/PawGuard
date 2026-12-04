@@ -12,14 +12,19 @@ import {
 import { useApp } from '../context/AppContext';
 import {
   AnimalRecord,
-  DEFAULT_LAT,
-  DEFAULT_LNG,
   STATUS_COLORS
 } from '../types/models';
 import { PendingApprovalBanner } from './Banners';
 import { SearchFilterBar } from './SearchFilterBar';
 import { BlobImage } from './BlobImage';
 import { buildExternalMapsUrl } from '../utils/ios';
+import {
+  getCurrentPositionIfAlreadyGranted,
+  mapCenterStorageKey,
+  readSavedMapCenter,
+  resolveFallbackMapCenter,
+  saveMapCenter
+} from '../utils/mapCenter';
 
 const PRIMARY_TILE_URL =
   import.meta.env.VITE_MAP_TILE_URL?.trim() ||
@@ -122,21 +127,27 @@ export const RescueMapView: React.FC<{
     isPending,
     canWrite,
     isOnline,
+    user,
     setSelectedAnimalId,
     strings,
     showToast
   } = useApp();
 
+  const storageKey = mapCenterStorageKey(user?.uid);
+  const initialSavedCenterRef = useRef(readSavedMapCenter(storageKey));
+  const storageKeyRef = useRef(storageKey);
+  storageKeyRef.current = storageKey;
+  const hasSavedCenterRef = useRef(initialSavedCenterRef.current !== null);
+  const hasInteractedMapRef = useRef(false);
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const userMarkerRef = useRef<L.CircleMarker | null>(null);
 
   const [zoom, setZoom] = useState(12);
-  const [center, setCenter] = useState<{ lat: number; lng: number }>({
-    lat: DEFAULT_LAT,
-    lng: DEFAULT_LNG
-  });
+  const [center, setCenter] = useState(() =>
+    resolveFallbackMapCenter(initialSavedCenterRef.current, [])
+  );
   const [previewAnimal, setPreviewAnimal] = useState<AnimalRecord | null>(null);
   const [locating, setLocating] = useState(false);
   const [tileErrors, setTileErrors] = useState(0);
@@ -150,10 +161,15 @@ export const RescueMapView: React.FC<{
     if (!el || mapRef.current) return;
 
     const map = L.map(el, {
-      center: [DEFAULT_LAT, DEFAULT_LNG],
+      center: [center.lat, center.lng],
       zoom: 12,
       zoomControl: false
     });
+    const markMapInteraction = () => {
+      hasInteractedMapRef.current = true;
+    };
+    el.addEventListener('pointerdown', markMapInteraction);
+    el.addEventListener('wheel', markMapInteraction, { passive: true });
 
     let switchedToFallback = false;
     const primaryLayer = L.tileLayer(PRIMARY_TILE_URL, {
@@ -181,17 +197,80 @@ export const RescueMapView: React.FC<{
     mapRef.current = map;
 
     map.on('zoomend', () => setZoom(map.getZoom()));
+    map.on('dragstart', markMapInteraction);
     map.on('moveend', () => {
       const c = map.getCenter();
-      setCenter({ lat: c.lat, lng: c.lng });
+      const nextCenter = { lat: c.lat, lng: c.lng };
+      setCenter(nextCenter);
+      if (hasInteractedMapRef.current) {
+        hasSavedCenterRef.current = true;
+        saveMapCenter(storageKeyRef.current, nextCenter);
+      }
     });
 
     return () => {
+      el.removeEventListener('pointerdown', markMapInteraction);
+      el.removeEventListener('wheel', markMapInteraction);
       map.remove();
       mapRef.current = null;
       markersLayerRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const savedCenter = readSavedMapCenter(storageKey);
+    hasSavedCenterRef.current = savedCenter !== null;
+    hasInteractedMapRef.current = false;
+    const nextCenter = resolveFallbackMapCenter(savedCenter, []);
+    setCenter(nextCenter);
+    mapRef.current?.setView([nextCenter.lat, nextCenter.lng], 12, { animate: false });
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (hasSavedCenterRef.current || hasInteractedMapRef.current || filteredAnimals.length === 0) {
+      return;
+    }
+
+    const nextCenter = resolveFallbackMapCenter(
+      null,
+      filteredAnimals.map((animal) => ({
+        lat: animal.latitude,
+        lng: animal.longitude
+      }))
+    );
+    hasSavedCenterRef.current = true;
+    setCenter(nextCenter);
+    saveMapCenter(storageKey, nextCenter);
+    mapRef.current?.setView([nextCenter.lat, nextCenter.lng], 12, { animate: false });
+  }, [filteredAnimals, storageKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getCurrentPositionIfAlreadyGranted().then((location) => {
+      if (cancelled || !location || hasInteractedMapRef.current) return;
+      hasSavedCenterRef.current = true;
+      setCenter(location);
+      saveMapCenter(storageKey, location);
+      const map = mapRef.current;
+      if (map) {
+        map.setView([location.lat, location.lng], 15, { animate: true });
+        if (userMarkerRef.current) {
+          userMarkerRef.current.setLatLng([location.lat, location.lng]);
+        } else {
+          userMarkerRef.current = L.circleMarker([location.lat, location.lng], {
+            radius: 8,
+            color: '#1E4D3B',
+            fillColor: '#4CAF50',
+            fillOpacity: 0.9,
+            weight: 3
+          }).addTo(map);
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [storageKey]);
 
   // Wire tap-to-pin click handler
   useEffect(() => {
@@ -275,7 +354,11 @@ export const RescueMapView: React.FC<{
       (pos) => {
         setLocating(false);
         const { latitude, longitude } = pos.coords;
-        setCenter({ lat: latitude, lng: longitude });
+        const nextCenter = { lat: latitude, lng: longitude };
+        hasSavedCenterRef.current = true;
+        hasInteractedMapRef.current = true;
+        setCenter(nextCenter);
+        saveMapCenter(storageKeyRef.current, nextCenter);
         const map = mapRef.current;
         if (map) {
           map.setView([latitude, longitude], 15, { animate: true });

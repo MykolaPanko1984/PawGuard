@@ -40,6 +40,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -147,6 +148,7 @@ fun InteractiveRescueMap(
     onAnimalPinClick: (AnimalRecord) -> Unit = {},
     onMapTap: (Double, Double) -> Unit = { _, _ -> },
     onRequestMyLocation: (() -> Unit)? = null,
+    onMapCenterChange: (Double, Double) -> Unit = { _, _ -> },
     enablePanGestures: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -162,6 +164,7 @@ fun InteractiveRescueMap(
     var mapLat by rememberSaveable { mutableDoubleStateOf(safeMapLatitude(centerLat)) }
     var mapLon by rememberSaveable { mutableDoubleStateOf(safeMapLongitude(centerLon)) }
     var zoom by rememberSaveable { mutableIntStateOf(initialZoom.coerceIn(4, 17)) }
+    val currentOnMapCenterChange by rememberUpdatedState(onMapCenterChange)
 
     LaunchedEffect(centerLat, centerLon) {
         mapLat = safeMapLatitude(centerLat)
@@ -245,6 +248,7 @@ fun InteractiveRescueMap(
                         val (newLat, newLon) = worldToLatLon(newWorldX, newWorldY, zoom)
                         mapLat = newLat
                         mapLon = newLon
+                        currentOnMapCenterChange(newLat, newLon)
                         if (zoomChange > 1.25f && zoom < 17) {
                             zoom++
                         } else if (zoomChange < 0.78f && zoom > 4) {
