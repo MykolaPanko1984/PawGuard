@@ -11,6 +11,7 @@ import {
   User as UserIcon
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { AuthorFooter } from './AuthorFooter';
 import { IosInstallBanner } from './Banners';
 
 export const AuthScreen: React.FC = () => {
@@ -378,8 +379,9 @@ export const AuthScreen: React.FC = () => {
         )}
       </main>
 
-      <div className="mx-auto w-full max-w-md">
+      <div className="mx-auto w-full max-w-md space-y-2">
         <IosInstallBanner strings={strings} />
+        <AuthorFooter />
       </div>
     </div>
   );

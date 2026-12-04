@@ -2,6 +2,7 @@
   "name": "pawguard-pwa",
   "private": true,
   "version": "1.0.0",
+  "author": "Mykola Panko",
   "type": "module",
   "scripts": {
     "dev": "vite",

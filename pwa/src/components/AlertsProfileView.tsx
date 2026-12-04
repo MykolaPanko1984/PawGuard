@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { AlertTriangle, Bell, LogOut, UserCircle } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { STATUS_COLORS, formatTimestamp } from '../types/models';
+import { AuthorFooter } from './AuthorFooter';
 import { AccountStatusPill, IosInstallBanner, PendingApprovalBanner } from './Banners';
 
 export const AlertsProfileView: React.FC = () => {
@@ -170,6 +171,8 @@ export const AlertsProfileView: React.FC = () => {
             </div>
           )}
         </section>
+
+        <AuthorFooter className="pt-2" />
       </div>
     </div>
   );

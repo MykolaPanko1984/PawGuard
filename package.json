@@ -1,6 +1,7 @@
 {
   "name": "pawguard-rules-tests",
   "private": true,
+  "author": "Mykola Panko",
   "description": "Pinned Firebase CLI and Firestore Security Rules test dependencies for PawGuard",
   "scripts": {
     "test:rules": "firebase emulators:exec --project demo-no-project --only firestore \"node --test firestore.test.js\"",
