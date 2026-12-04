@@ -165,6 +165,8 @@ service cloud.firestore {
         isOptionalString(d, 'shelterName', 150) &&
         d.age is string && d.age.size() <= 40 &&
         d.sex in ['MALE', 'FEMALE', 'UNKNOWN'] &&
+        (!('sterilizationStatus' in d) || d.sterilizationStatus == null ||
+          d.sterilizationStatus in ['sterilized', 'not_sterilized', 'unknown']) &&
         d.tagNumber is string && d.tagNumber.size() <= 60 &&
         isValidTags(d) &&
         d.healthNotes is string && d.healthNotes.size() <= 2000 &&
@@ -185,6 +187,7 @@ service cloud.firestore {
         (!('createdByApprovedUser' in d) || d.createdByApprovedUser is bool) &&
         d.createdByUid is string && d.createdByUid.size() >= 1 && d.createdByUid.size() <= 128 &&
         d.createdByName is string && d.createdByName.size() >= 1 && d.createdByName.size() <= 80 &&
+        isOptionalString(d, 'createdByEmail', 150) &&
         d.updatedByUid is string && d.updatedByUid.size() >= 1 && d.updatedByUid.size() <= 128 &&
         d.updatedByName is string && d.updatedByName.size() >= 1 && d.updatedByName.size() <= 80 &&
         d.createdAt is timestamp && d.createdAt <= request.time &&
@@ -305,12 +308,13 @@ service cloud.firestore {
 
     function hasOnlyAnimalKeys(data) {
       return data.keys().hasOnly([
-        'registryScope', 'name', 'species', 'status', 'shelterName', 'age', 'sex', 'tagNumber', 'tags',
+        'registryScope', 'name', 'species', 'status', 'shelterName', 'age', 'sex',
+        'sterilizationStatus', 'tagNumber', 'tags',
         'healthNotes', 'vaccinations', 'urgentAdoption', 'urgentReason',
         'latitude', 'longitude', 'locationLabel', 'medicalCardName',
         'medicalCardMimeType', 'medicalCardSummary', 'coverPhotoBase64',
         'photoCount', 'videoCount', 'videoLink', 'createdByApprovedUser',
-        'createdByUid', 'createdByName', 'updatedByUid', 'updatedByName',
+        'createdByUid', 'createdByName', 'createdByEmail', 'updatedByUid', 'updatedByName',
         'createdAt', 'updatedAt', 'updateHistory'
       ]);
     }
@@ -324,6 +328,7 @@ service cloud.firestore {
         inc.registryScope == cur.registryScope &&
         inc.createdByUid == cur.createdByUid &&
         inc.createdByName == cur.createdByName &&
+        (!('createdByEmail' in cur) || cur.createdByEmail == null || cur.createdByEmail == '' || inc.createdByEmail == cur.createdByEmail) &&
         inc.createdAt == cur.createdAt &&
         (!('createdByApprovedUser' in cur) || inc.createdByApprovedUser == cur.createdByApprovedUser) &&
         inc.updatedByUid == request.auth.uid &&

@@ -141,6 +141,8 @@ fun InteractiveRescueMap(
     centerLat: Double,
     centerLon: Double,
     initialZoom: Int = 13,
+    fitZoom: Int? = null,
+    cameraRequestNonce: Int = 0,
     pickerMode: Boolean = false,
     pickedLat: Double? = null,
     pickedLon: Double? = null,
@@ -163,9 +165,12 @@ fun InteractiveRescueMap(
     var mapLon by rememberSaveable { mutableDoubleStateOf(safeMapLongitude(centerLon)) }
     var zoom by rememberSaveable { mutableIntStateOf(initialZoom.coerceIn(4, 17)) }
 
-    LaunchedEffect(centerLat, centerLon) {
+    LaunchedEffect(centerLat, centerLon, fitZoom, cameraRequestNonce) {
         mapLat = safeMapLatitude(centerLat)
         mapLon = safeMapLongitude(centerLon)
+        if (fitZoom != null) {
+            zoom = fitZoom.coerceIn(4, 17)
+        }
     }
 
     val pulseTransition = rememberInfiniteTransition(label = "urgentPulse")

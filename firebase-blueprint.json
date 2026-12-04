@@ -95,6 +95,11 @@
           "enum": ["MALE", "FEMALE", "UNKNOWN"],
           "description": "Sex of the animal."
         },
+        "sterilizationStatus": {
+          "type": "string",
+          "enum": ["sterilized", "not_sterilized", "unknown"],
+          "description": "Sterilization status of the animal. Legacy records infer sterilized from the sterilized tag, otherwise unknown."
+        },
         "tagNumber": {
           "type": "string",
           "description": "Microchip or ear tag number."
@@ -170,6 +175,10 @@
         "createdByName": {
           "type": "string",
           "description": "Display name of the creator."
+        },
+        "createdByEmail": {
+          "type": "string",
+          "description": "Denormalized lowercase email of the volunteer who created the record for unique Name (email) attribution."
         },
         "updatedByUid": {
           "type": "string",

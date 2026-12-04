@@ -158,3 +158,27 @@ Single source of truth for cross-platform UI automation identifiers shared by:
 | `block_reason_input` | Both | Optional block reason text input inside Block User dialog (`testTagsAsResourceId = true` on Android) |
 | `confirm_block_user_btn` | Both | Confirm block button inside Block User dialog |
 
+## 8. Volunteer Search, Sorting, Sterilization & Synchronized Map Sheet
+
+| Locator ID | Platform Scope | Notes |
+|---|---|---|
+| `editor_sterilization_<sterilized\|not_sterilized\|unknown>` | Both | 3-option Sterilization Status selector in Pet Create/Edit form |
+| `sterilization_badge_<sterilized\|not_sterilized\|unknown>` | Both | Sterilization status badge on List cards, Detail header, Map preview card, and Map sorted results |
+| `animal_card_volunteer_<id>` | Both | Composite `Name (email)` volunteer attribution on Animals List cards |
+| `detail_volunteer_attribution` | Both | Composite `Name (email)` volunteer attribution on Animal Detail screen |
+| `volunteer_filter_button` | Both | Opens searchable volunteer picker (popover on Web, ModalBottomSheet on Android) |
+| `volunteer_picker_popover` / `volunteer_picker_sheet` | PWA / Android | Searchable volunteer selector container (hidden for `pending` users) |
+| `volunteer_search_input` | Both | Partial volunteer name or email search input inside volunteer picker |
+| `volunteer_option_all` | Both | Clear volunteer filter option |
+| `volunteer_option_<uid>` | Both | Unique volunteer row displaying `Name (email)` + pet count |
+| `my_pets_filter_chip` | Both | One-tap `"My Pets"` toggle (`createdByUid == currentUserId`) |
+| `sterilization_filter_<all\|sterilized\|not_sterilized\|unknown>` | Both | 4-option Sterilization filter chips synchronized across List & Map |
+| `sort_select` / `sort_dropdown_button` | PWA / Android | Sort mode selector (`newest`, `oldest`, `volunteer_asc`, `volunteer_desc`) |
+| `sort_option_<newest\|oldest\|volunteer_asc\|volunteer_desc>` | Android | Individual sort menu item inside Android sort `DropdownMenu` |
+| `filter_results_count` | Both | Synchronized `"Showing X of Y"` result counter |
+| `map_results_sheet` | Both | Collapsible Sorted Results Sheet anchored on Rescue Map (hidden for `pending` users) |
+| `map_results_sheet_toggle` | Both | Expand/collapse toggle bar for `map_results_sheet` |
+| `map_results_sheet_list` | Both | Scrollable sorted results list inside `map_results_sheet` |
+| `map_result_item_<id>` | Both | Tappable pet row in `map_results_sheet` that pans map and opens `map_preview_card` |
+| `map_empty_filter_banner` | Both | Synchronized empty-filter state banner on Rescue Map |
+| `map_reset_filters_button` / `clear_filters_button` | PWA / Android | One-tap reset filters CTA inside `map_empty_filter_banner` |

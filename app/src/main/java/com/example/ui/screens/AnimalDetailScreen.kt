@@ -93,6 +93,7 @@ import com.example.ui.components.FullScreenMediaViewer
 import com.example.ui.components.InteractiveRescueMap
 import com.example.ui.components.ShelterNameDialog
 import com.example.ui.components.StatusDropdownPill
+import com.example.ui.components.SterilizationStatusBadge
 import com.example.ui.components.UnverifiedSubmissionBadge
 import com.example.ui.components.formatRecordDateTime
 import com.example.ui.components.isValidWebUrl
@@ -387,6 +388,7 @@ fun AnimalDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            SterilizationStatusBadge(status = animal.resolvedSterilizationStatus())
                             if (animal.resolvedStatus() == AnimalStatus.IN_SHELTER && animal.shelterName.isNotBlank()) {
                                 MetaChip("${strings.shelterLabelPrefix}: ${animal.shelterName}")
                             }
@@ -397,7 +399,10 @@ fun AnimalDetailScreen(
                             if (videos.isNotEmpty() || !animal.videoLink.isNullOrBlank()) {
                                 MetaChip("${maxOf(videos.size, 1)} ${strings.videosCountSuffix}")
                             }
-                            MetaChip("${strings.createdByLabel}: ${animal.createdByName}")
+                            val volunteerLabel = animal.formattedVolunteerLabel()
+                            if (volunteerLabel.isNotBlank()) {
+                                MetaChip("${strings.createdByLabel}: $volunteerLabel")
+                            }
                         }
 
                         if (animal.tags.isNotEmpty()) {

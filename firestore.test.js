@@ -1851,6 +1851,110 @@ test("RBAC: Admin moderation (approve, block with reason, unblock, audit logs) +
   );
 });
 
+test("Animals: sterilizationStatus enum & denormalized createdByEmail immutability/backfill", async () => {
+  await seedRoles();
+  const volDb = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
+  const PENDING_UID = "pending_steril_vol";
+  const now = new Date(Date.now() - 3000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(PENDING_UID).set({
+      uid: PENDING_UID,
+      displayName: "Pending Dropper",
+      email: "pending.drop@example.com",
+      role: "volunteer",
+      status: "pending",
+      preferredLanguage: "en",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("animals").doc("legacy_pet_1").set(
+      validAnimalPayload(VOLUNTEER_UID, {
+        name: "Legacy Rex",
+        tags: ["sterilized"],
+      })
+    );
+  });
+
+  // Valid sterilizationStatus values + createdByEmail succeed on create
+  for (const status of ["sterilized", "not_sterilized", "unknown"]) {
+    await assertSucceeds(
+      volDb.collection("animals").doc(`steril_${status}`).set(
+        validAnimalPayload(VOLUNTEER_UID, {
+          sterilizationStatus: status,
+          createdByEmail: "olena@example.com",
+        })
+      )
+    );
+  }
+
+  // Pending user blind-drop create with sterilizationStatus & createdByEmail succeeds
+  const pendingDb = testEnv.authenticatedContext(PENDING_UID).firestore();
+  await assertSucceeds(
+    pendingDb.collection("animals").doc("pending_steril_pet").set(
+      validAnimalPayload(PENDING_UID, {
+        createdByApprovedUser: false,
+        createdByName: "Pending Dropper",
+        createdByEmail: "pending.drop@example.com",
+        updatedByName: "Pending Dropper",
+        sterilizationStatus: "not_sterilized",
+      })
+    )
+  );
+
+  // Invalid sterilizationStatus enum MUST fail
+  await assertFails(
+    volDb.collection("animals").doc("steril_invalid").set(
+      validAnimalPayload(VOLUNTEER_UID, {
+        sterilizationStatus: "maybe",
+        createdByEmail: "olena@example.com",
+      })
+    )
+  );
+
+  // Over-limit createdByEmail (>150 chars) MUST fail
+  await assertFails(
+    volDb.collection("animals").doc("email_too_long").set(
+      validAnimalPayload(VOLUNTEER_UID, {
+        sterilizationStatus: "unknown",
+        createdByEmail: `${"a".repeat(145)}@ex.com`,
+      })
+    )
+  );
+
+  // Existing non-empty createdByEmail is immutable on update
+  await assertFails(
+    volDb.collection("animals").doc("steril_sterilized").update({
+      createdByEmail: "spoofed@example.com",
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Updating sterilizationStatus on an existing animal succeeds
+  await assertSucceeds(
+    volDb.collection("animals").doc("steril_not_sterilized").update({
+      sterilizationStatus: "sterilized",
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Legacy animal without createdByEmail allows one-time backfill + sterilizationStatus update
+  await assertSucceeds(
+    volDb.collection("animals").doc("legacy_pet_1").update({
+      sterilizationStatus: "sterilized",
+      createdByEmail: "olena@example.com",
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+});
+
 
 
 

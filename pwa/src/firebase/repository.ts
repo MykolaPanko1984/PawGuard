@@ -35,6 +35,7 @@ import {
   PendingPhotoDraft,
   REGISTRY_SCOPE_PUBLIC,
   RecordDateEntry,
+  SterilizationStatus,
   UserProfile,
   UserRole,
   UserStatus,
@@ -44,10 +45,12 @@ import {
   normalizeRecordHistoryAction,
   resolveInitialSignupRole,
   resolveInitialSignupStatus,
+  resolveSterilizationStatus,
   resolveUserStatus,
   safeLat,
   safeLng,
-  sanitizeAnimalTags
+  sanitizeAnimalTags,
+  syncSterilizationTags
 } from '../types/models';
 
 export interface AnimalsSnapshotPayload {
@@ -63,6 +66,7 @@ export interface AnimalEditorPayload {
   shelterName: string;
   age: string;
   sex: AnimalSex;
+  sterilizationStatus: SterilizationStatus;
   tagNumber: string;
   tags: string[];
   healthNotes: string;
@@ -154,6 +158,9 @@ function parseAnimalDoc(snap: QueryDocumentSnapshot<DocumentData> | DocumentSnap
       action: normalizeRecordHistoryAction(String(entry.action ?? 'UPDATED'))
     }));
 
+  const tags = Array.isArray(d.tags) ? d.tags.map((t) => String(t)) : [];
+  const sterilizationStatus = resolveSterilizationStatus(d.sterilizationStatus, tags);
+
   return {
     id: snap.id,
     registryScope: String(d.registryScope ?? REGISTRY_SCOPE_PUBLIC),
@@ -163,8 +170,9 @@ function parseAnimalDoc(snap: QueryDocumentSnapshot<DocumentData> | DocumentSnap
     shelterName: String(d.shelterName ?? ''),
     age: String(d.age ?? ''),
     sex,
+    sterilizationStatus,
     tagNumber: String(d.tagNumber ?? ''),
-    tags: Array.isArray(d.tags) ? d.tags.map((t) => String(t)) : [],
+    tags,
     healthNotes: String(d.healthNotes ?? ''),
     vaccinations: Array.isArray(d.vaccinations) ? d.vaccinations.map((v) => String(v)) : [],
     urgentAdoption: Boolean(d.urgentAdoption),
@@ -181,6 +189,7 @@ function parseAnimalDoc(snap: QueryDocumentSnapshot<DocumentData> | DocumentSnap
     videoLink: typeof d.videoLink === 'string' ? d.videoLink : null,
     createdByUid: String(d.createdByUid ?? ''),
     createdByName: String(d.createdByName ?? ''),
+    createdByEmail: String(d.createdByEmail ?? ''),
     createdByApprovedUser: d.createdByApprovedUser !== false,
     updatedByUid: String(d.updatedByUid ?? ''),
     updatedByName: String(d.updatedByName ?? ''),
@@ -472,8 +481,13 @@ export async function createAnimalWithMedia(
       : null;
 
   const cleanName = payload.name.trim().slice(0, 80);
-  const cleanTags = sanitizeAnimalTags(payload.tags);
+  const sterilizationStatus: SterilizationStatus = resolveSterilizationStatus(
+    payload.sterilizationStatus,
+    payload.tags
+  );
+  const cleanTags = syncSterilizationTags(sanitizeAnimalTags(payload.tags), sterilizationStatus);
   const cleanVaccinations = buildSanitizedVaccinations(payload.vaccinations);
+  const actorEmail = (actor.email ?? '').trim().toLowerCase().slice(0, 150);
 
   const batch = writeBatch(db);
   const animalRef = doc(db, 'animals', animalId);
@@ -486,6 +500,7 @@ export async function createAnimalWithMedia(
     shelterName: payload.shelterName.trim().slice(0, 150),
     age: payload.age.trim().slice(0, 40),
     sex: payload.sex,
+    sterilizationStatus,
     tagNumber: payload.tagNumber.trim().slice(0, 60),
     tags: cleanTags,
     healthNotes: payload.healthNotes.trim().slice(0, 2000),
@@ -501,6 +516,7 @@ export async function createAnimalWithMedia(
     videoLink: payload.videoLink?.trim() ? payload.videoLink.trim().slice(0, 500) : null,
     createdByUid: actor.uid,
     createdByName: actor.displayName.slice(0, 80),
+    createdByEmail: actorEmail,
     createdByApprovedUser: actor.status === 'approved',
     updatedByUid: actor.uid,
     updatedByName: actor.displayName.slice(0, 80),
@@ -558,9 +574,14 @@ export async function updateAnimalWithMedia(
   const remainingSlots = Math.max(0, MAX_PET_PHOTOS - existingPhotoCount);
   const safeNewPhotos = newPhotos.slice(0, remainingSlots);
   const cleanName = payload.name.trim().slice(0, 80);
-  const cleanTags = sanitizeAnimalTags(payload.tags);
+  const sterilizationStatus: SterilizationStatus = resolveSterilizationStatus(
+    payload.sterilizationStatus,
+    payload.tags
+  );
+  const cleanTags = syncSterilizationTags(sanitizeAnimalTags(payload.tags), sterilizationStatus);
   const cleanVaccinations = buildSanitizedVaccinations(payload.vaccinations);
   const nextHistory = buildNextUpdateHistory(existing, actor.uid, actor.displayName);
+  const actorEmail = (actor.email ?? '').trim().toLowerCase().slice(0, 150);
 
   const coverPhotoBase64 =
     existing.coverPhotoBase64 ??
@@ -573,13 +594,14 @@ export async function updateAnimalWithMedia(
   const batch = writeBatch(db);
   const animalRef = doc(db, 'animals', existing.id);
 
-  batch.update(animalRef, {
+  const updatePayload: Record<string, unknown> = {
     name: cleanName,
     species: payload.species,
     status: payload.status,
     shelterName: payload.shelterName.trim().slice(0, 150),
     age: payload.age.trim().slice(0, 40),
     sex: payload.sex,
+    sterilizationStatus,
     tagNumber: payload.tagNumber.trim().slice(0, 60),
     tags: cleanTags,
     healthNotes: payload.healthNotes.trim().slice(0, 2000),
@@ -596,7 +618,13 @@ export async function updateAnimalWithMedia(
     updatedByName: actor.displayName.slice(0, 80),
     updatedAt: serverTimestamp(),
     updateHistory: nextHistory
-  });
+  };
+
+  if (!existing.createdByEmail && existing.createdByUid === actor.uid && actorEmail) {
+    updatePayload.createdByEmail = actorEmail;
+  }
+
+  batch.update(animalRef, updatePayload);
 
   for (const photo of safeNewPhotos) {
     if (photo.galleryBase64.length > MAX_MEDIA_BASE64_RULE_CHARS) continue;

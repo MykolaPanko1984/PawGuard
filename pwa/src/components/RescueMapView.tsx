@@ -2,10 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
   AlertTriangle,
+  ChevronDown,
+  ChevronUp,
   Crosshair,
+  ListOrdered,
   MapPin,
   Navigation,
   Plus,
+  RotateCcw,
   WifiOff,
   X
 } from 'lucide-react';
@@ -14,7 +18,8 @@ import {
   AnimalRecord,
   DEFAULT_LAT,
   DEFAULT_LNG,
-  STATUS_COLORS
+  STATUS_COLORS,
+  formatVolunteerDisplay
 } from '../types/models';
 import { PendingApprovalBanner } from './Banners';
 import { SearchFilterBar } from './SearchFilterBar';
@@ -61,6 +66,17 @@ function clusterAnimalsByZoom(animals: readonly AnimalRecord[], zoom: number): M
     const lng = list.reduce((sum, a) => sum + a.longitude, 0) / list.length;
     return { id: key, lat, lng, animals: list };
   });
+}
+
+function sterilizationBadgeStyle(status: AnimalRecord['sterilizationStatus']): string {
+  switch (status) {
+    case 'sterilized':
+      return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200';
+    case 'not_sterilized':
+      return 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200';
+    default:
+      return 'bg-surface-variant text-muted-fg';
+  }
 }
 
 export const OfflineMapFallbackOverlay: React.FC<{
@@ -118,7 +134,11 @@ export const RescueMapView: React.FC<{
   onCreateAtLocation: (lat: number, lng: number) => void;
 }> = ({ onCreateAtLocation }) => {
   const {
+    animals,
     filteredAnimals,
+    filter,
+    activeFilterCount,
+    clearFilters,
     isPending,
     canWrite,
     isOnline,
@@ -131,6 +151,7 @@ export const RescueMapView: React.FC<{
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const userMarkerRef = useRef<L.CircleMarker | null>(null);
+  const lastFittedFilterKeyRef = useRef<string | null>(null);
 
   const [zoom, setZoom] = useState(12);
   const [center, setCenter] = useState<{ lat: number; lng: number }>({
@@ -138,11 +159,23 @@ export const RescueMapView: React.FC<{
     lng: DEFAULT_LNG
   });
   const [previewAnimal, setPreviewAnimal] = useState<AnimalRecord | null>(null);
+  const [sheetExpanded, setSheetExpanded] = useState(false);
   const [locating, setLocating] = useState(false);
   const [tileErrors, setTileErrors] = useState(0);
   const [pinMode, setPinMode] = useState(false);
 
   const showOfflineOverlay = !isOnline || tileErrors >= 4;
+
+  // Keep previewAnimal synchronized when filters exclude it
+  useEffect(() => {
+    if (!previewAnimal) return;
+    const stillVisible = filteredAnimals.find((a) => a.id === previewAnimal.id);
+    if (!stillVisible) {
+      setPreviewAnimal(null);
+    } else if (stillVisible !== previewAnimal) {
+      setPreviewAnimal(stillVisible);
+    }
+  }, [filteredAnimals, previewAnimal]);
 
   // Initialize Leaflet map once
   useEffect(() => {
@@ -211,6 +244,64 @@ export const RescueMapView: React.FC<{
     };
   }, [pinMode, isPending, canWrite, onCreateAtLocation]);
 
+  // Smart auto-fit bounds ONLY when active filter criteria change (never fights manual panning)
+  const filterBoundsKey = useMemo(
+    () =>
+      JSON.stringify({
+        q: filter.searchQuery.trim().toLowerCase(),
+        sc: filter.searchScope,
+        tag: filter.selectedTag,
+        st: filter.status,
+        sp: filter.species,
+        u: filter.urgentOnly,
+        uv: filter.unverifiedOnly,
+        vol: filter.selectedVolunteerUid,
+        vq: filter.volunteerQuery.trim().toLowerCase(),
+        mine: filter.myPetsOnly,
+        ster: filter.sterilizationStatus
+      }),
+    [
+      filter.searchQuery,
+      filter.searchScope,
+      filter.selectedTag,
+      filter.status,
+      filter.species,
+      filter.urgentOnly,
+      filter.unverifiedOnly,
+      filter.selectedVolunteerUid,
+      filter.volunteerQuery,
+      filter.myPetsOnly,
+      filter.sterilizationStatus
+    ]
+  );
+
+  useEffect(() => {
+    if (isPending || filteredAnimals.length === 0) return;
+    const map = mapRef.current;
+    if (!map) return;
+
+    const isInitialLoad = lastFittedFilterKeyRef.current === null;
+    if (!isInitialLoad && lastFittedFilterKeyRef.current === filterBoundsKey) return;
+    lastFittedFilterKeyRef.current = filterBoundsKey;
+
+    if (filteredAnimals.length === 1) {
+      const only = filteredAnimals[0];
+      map.setView([only.latitude, only.longitude], 15, { animate: !isInitialLoad });
+    } else {
+      const bounds = L.latLngBounds(
+        filteredAnimals.map((a) => [a.latitude, a.longitude] as [number, number])
+      );
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, {
+          paddingTopLeft: [24, 180],
+          paddingBottomRight: [24, 110],
+          maxZoom: 15,
+          animate: !isInitialLoad
+        });
+      }
+    }
+  }, [filterBoundsKey, filteredAnimals, isPending]);
+
   const clusters = useMemo(
     () => (isPending ? [] : clusterAnimalsByZoom(filteredAnimals, zoom)),
     [filteredAnimals, isPending, zoom]
@@ -251,13 +342,14 @@ export const RescueMapView: React.FC<{
           className: 'pawguard-pin-icon',
           iconSize: [44, 44],
           iconAnchor: [22, 22],
-          html: `<div style="width:36px;height:36px;margin:4px;border-radius:9999px;background:${color};color:#fff;border:3px solid #fff;box-shadow:0 4px 10px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;font-size:15px;">${
+          html: `<div data-testid="map_pin_${animal.id}" style="width:36px;height:36px;margin:4px;border-radius:9999px;background:${color};color:#fff;border:3px solid #fff;box-shadow:0 4px 10px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;font-size:15px;">${
             animal.species === 'CAT' ? '🐱' : '🐶'
           }</div>`
         });
         const marker = L.marker([animal.latitude, animal.longitude], { icon });
         marker.on('click', (ev) => {
           L.DomEvent.stopPropagation(ev);
+          setSheetExpanded(false);
           setPreviewAnimal(animal);
         });
         marker.addTo(layer);
@@ -300,6 +392,22 @@ export const RescueMapView: React.FC<{
     );
   };
 
+  const handleFocusResultRow = (animal: AnimalRecord) => {
+    setSheetExpanded(false);
+    setPreviewAnimal(animal);
+    const map = mapRef.current;
+    if (map) {
+      map.setView([animal.latitude, animal.longitude], Math.max(map.getZoom(), 15), {
+        animate: true
+      });
+    }
+  };
+
+  const showEmptyFilterBanner =
+    !isPending && animals.length > 0 && filteredAnimals.length === 0 && activeFilterCount > 0;
+  const showSortedSheet =
+    !isPending && !previewAnimal && !showOfflineOverlay && filteredAnimals.length > 0;
+
   return (
     <div className="relative isolate flex h-full w-full flex-col overflow-hidden">
       {/* Floating unified search bar (or Pending Approval banner) */}
@@ -317,6 +425,25 @@ export const RescueMapView: React.FC<{
               {strings.tapMapToPin}
             </div>
           )}
+          {showEmptyFilterBanner && (
+            <div
+              data-testid="map_empty_filter_banner"
+              className="pointer-events-auto flex w-full items-center justify-between gap-2 rounded-2xl border border-border bg-surface/95 px-3.5 py-2.5 shadow-lg backdrop-blur-md"
+            >
+              <span className="text-xs font-medium text-muted-fg">
+                {strings.mapEmptyFilterHint}
+              </span>
+              <button
+                type="button"
+                data-testid="map_reset_filters_button"
+                onClick={clearFilters}
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl bg-primary px-3 text-xs font-semibold text-on-primary"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{strings.resetFiltersAction}</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -332,6 +459,81 @@ export const RescueMapView: React.FC<{
           onSelectAnimal={setSelectedAnimalId}
           strings={strings}
         />
+      )}
+
+      {/* Collapsible Sorted Results Sheet (reflects active sort order on Map view) */}
+      {showSortedSheet && (
+        <div
+          data-testid="map_results_sheet"
+          className="pointer-events-auto absolute bottom-4 left-3 right-20 z-[435] mx-auto max-w-lg rounded-2xl border border-border bg-surface/95 shadow-xl backdrop-blur-md"
+        >
+          <button
+            type="button"
+            data-testid="map_results_sheet_toggle"
+            aria-expanded={sheetExpanded}
+            onClick={() => setSheetExpanded((prev) => !prev)}
+            className="flex min-h-[46px] w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-xs font-semibold text-fg"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <ListOrdered className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              <span className="truncate">
+                {strings.mapSortedResultsLabel} ({filteredAnimals.length}) ·{' '}
+                {strings.sortLabels[filter.sortBy]}
+              </span>
+            </span>
+            {sheetExpanded ? (
+              <ChevronDown className="h-4 w-4 shrink-0 text-muted-fg" aria-hidden="true" />
+            ) : (
+              <ChevronUp className="h-4 w-4 shrink-0 text-muted-fg" aria-hidden="true" />
+            )}
+          </button>
+
+          {sheetExpanded && (
+            <div
+              data-testid="map_results_sheet_list"
+              className="max-h-60 space-y-1.5 overflow-y-auto border-t border-border/70 p-2.5"
+            >
+              {filteredAnimals.map((animal) => (
+                <button
+                  key={animal.id}
+                  type="button"
+                  data-testid={`map_result_item_${animal.id}`}
+                  onClick={() => handleFocusResultRow(animal)}
+                  className="flex min-h-[48px] w-full items-center justify-between gap-2 rounded-xl border border-border/80 bg-bg px-3 py-2 text-left transition hover:border-primary"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="text-base" aria-hidden="true">
+                      {animal.species === 'CAT' ? '🐱' : '🐶'}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-xs font-bold text-fg">
+                          {animal.name}
+                        </span>
+                        <span
+                          data-testid={`sterilization_badge_${animal.sterilizationStatus}`}
+                          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${sterilizationBadgeStyle(
+                            animal.sterilizationStatus
+                          )}`}
+                        >
+                          {strings.sterilizationLabels[animal.sterilizationStatus]}
+                        </span>
+                      </div>
+                      <p className="truncate text-[11px] text-muted-fg">
+                        {formatVolunteerDisplay(animal.createdByName, animal.createdByEmail)}
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: STATUS_COLORS[animal.status] }}
+                    aria-hidden="true"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       {/* Floating Map Action Controls */}
@@ -414,11 +616,28 @@ export const RescueMapView: React.FC<{
                 >
                   {strings.statusLabels[previewAnimal.status]}
                 </span>
+                <span
+                  data-testid={`sterilization_badge_${previewAnimal.sterilizationStatus}`}
+                  className={`rounded-full px-2 py-0.5 font-semibold ${sterilizationBadgeStyle(
+                    previewAnimal.sterilizationStatus
+                  )}`}
+                >
+                  {strings.sterilizationLabels[previewAnimal.sterilizationStatus]}
+                </span>
                 <span className="truncate text-muted-fg">
                   {previewAnimal.locationLabel ||
                     `${previewAnimal.latitude.toFixed(4)}, ${previewAnimal.longitude.toFixed(4)}`}
                 </span>
               </div>
+              {(previewAnimal.createdByName || previewAnimal.createdByEmail) && (
+                <p className="mt-1 truncate text-[11px] text-muted-fg">
+                  {strings.reportedByLabel}:{' '}
+                  {formatVolunteerDisplay(
+                    previewAnimal.createdByName,
+                    previewAnimal.createdByEmail
+                  )}
+                </p>
+              )}
             </div>
 
             <button

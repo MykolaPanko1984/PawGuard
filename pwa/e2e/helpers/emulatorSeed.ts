@@ -241,3 +241,87 @@ export async function setEmulatorEmailVerified(
     );
   }
 }
+
+/**
+ * Seeds an `/animals/{id}` document directly in the Firestore Emulator using the Emulator Admin
+ * bypass (`Authorization: Bearer owner`) so E2E tests can deterministically set up multi-volunteer
+ * and legacy-record datasets (including records omitting `sterilizationStatus` / `createdByEmail`).
+ */
+export async function seedEmulatorAnimal(animal: {
+  id: string;
+  name: string;
+  species?: 'DOG' | 'CAT';
+  status?: 'ON_STREET' | 'IN_SHELTER' | 'IN_FOSTER' | 'PLACED';
+  sterilizationStatus?: 'sterilized' | 'not_sterilized' | 'unknown';
+  tags?: string[];
+  latitude?: number;
+  longitude?: number;
+  locationLabel?: string;
+  createdByUid: string;
+  createdByName: string;
+  createdByEmail?: string;
+  createdByApprovedUser?: boolean;
+  timestampOffsetMs?: number;
+}): Promise<void> {
+  const firestoreOrigin = normalizeOrigin(DEFAULT_FIRESTORE_HOST);
+  const docUrl =
+    `${firestoreOrigin}/v1/projects/${encodeURIComponent(DEFAULT_PROJECT_ID)}` +
+    `/databases/${encodeURIComponent(DEFAULT_DATABASE_ID)}/documents/animals/${encodeURIComponent(animal.id)}`;
+
+  const tsIso = new Date(Date.now() - (animal.timestampOffsetMs ?? 5000)).toISOString();
+  const fields: Record<string, unknown> = {
+    registryScope: { stringValue: 'public_rescue' },
+    name: { stringValue: animal.name },
+    species: { stringValue: animal.species ?? 'DOG' },
+    status: { stringValue: animal.status ?? 'ON_STREET' },
+    shelterName: { stringValue: '' },
+    age: { stringValue: '2 years' },
+    sex: { stringValue: 'UNKNOWN' },
+    tagNumber: { stringValue: '' },
+    tags: {
+      arrayValue: {
+        values: (animal.tags ?? []).map((t) => ({ stringValue: t }))
+      }
+    },
+    healthNotes: { stringValue: 'Seeded E2E record' },
+    vaccinations: { arrayValue: {} },
+    urgentAdoption: { booleanValue: false },
+    urgentReason: { stringValue: '' },
+    latitude: { doubleValue: animal.latitude ?? 50.4501 },
+    longitude: { doubleValue: animal.longitude ?? 30.5234 },
+    locationLabel: { stringValue: animal.locationLabel ?? 'Kyiv Central' },
+    photoCount: { integerValue: '0' },
+    videoCount: { integerValue: '0' },
+    createdByUid: { stringValue: animal.createdByUid },
+    createdByName: { stringValue: animal.createdByName },
+    createdByApprovedUser: { booleanValue: animal.createdByApprovedUser ?? true },
+    updatedByUid: { stringValue: animal.createdByUid },
+    updatedByName: { stringValue: animal.createdByName },
+    createdAt: { timestampValue: tsIso },
+    updatedAt: { timestampValue: tsIso },
+    updateHistory: { arrayValue: {} }
+  };
+
+  if (animal.sterilizationStatus !== undefined) {
+    fields.sterilizationStatus = { stringValue: animal.sterilizationStatus };
+  }
+  if (animal.createdByEmail !== undefined) {
+    fields.createdByEmail = { stringValue: animal.createdByEmail };
+  }
+
+  const res = await fetch(docUrl, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer owner'
+    },
+    body: JSON.stringify({ fields })
+  });
+
+  if (!res.ok) {
+    throw new Error(
+      `Failed to seed Firestore Emulator animal animals/${animal.id} (HTTP ${res.status}): ${await res.text()}`
+    );
+  }
+}
+

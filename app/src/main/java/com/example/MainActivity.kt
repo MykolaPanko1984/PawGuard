@@ -277,6 +277,7 @@ internal fun PawGuardAuthenticatedShell(
     val animalsState by viewModel.animalsState.collectAsStateWithLifecycle()
     val filteredAnimals by viewModel.filteredAnimals.collectAsStateWithLifecycle()
     val availableTags by viewModel.availableTags.collectAsStateWithLifecycle()
+    val availableVolunteers by viewModel.availableVolunteers.collectAsStateWithLifecycle()
     val filters by viewModel.filters.collectAsStateWithLifecycle()
     val selectedMedia by viewModel.selectedAnimalMedia.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
@@ -696,7 +697,14 @@ internal fun PawGuardAuthenticatedShell(
                                     onSearchScopeChange = { viewModel.setSearchScope(it) },
                                     onSelectedTagChange = { viewModel.setSelectedTag(it) },
                                     onClearFilters = { viewModel.clearAllFilters() },
-                                    isPendingUser = isPendingUser
+                                    isPendingUser = isPendingUser,
+                                    onToggleUnverifiedOnly = { viewModel.toggleUnverifiedOnly() },
+                                    availableVolunteers = availableVolunteers,
+                                    onSelectVolunteer = { viewModel.selectVolunteer(it) },
+                                    onVolunteerQueryChange = { viewModel.setVolunteerQuery(it) },
+                                    onToggleMyPetsOnly = { viewModel.toggleMyPetsOnly() },
+                                    onSterilizationFilterChange = { viewModel.setSterilizationFilter(it) },
+                                    onSortChange = { viewModel.setSortOption(it) }
                                 )
                                 PawGuardTab.ANIMALS -> AnimalsListScreen(
                                     animals = filteredAnimals,
@@ -724,7 +732,13 @@ internal fun PawGuardAuthenticatedShell(
                                     onSelectedTagChange = { viewModel.setSelectedTag(it) },
                                     onClearFilters = { viewModel.clearAllFilters() },
                                     isPendingUser = isPendingUser,
-                                    onToggleUnverifiedOnly = { viewModel.toggleUnverifiedOnly() }
+                                    onToggleUnverifiedOnly = { viewModel.toggleUnverifiedOnly() },
+                                    availableVolunteers = availableVolunteers,
+                                    onSelectVolunteer = { viewModel.selectVolunteer(it) },
+                                    onVolunteerQueryChange = { viewModel.setVolunteerQuery(it) },
+                                    onToggleMyPetsOnly = { viewModel.toggleMyPetsOnly() },
+                                    onSterilizationFilterChange = { viewModel.setSterilizationFilter(it) },
+                                    onSortChange = { viewModel.setSortOption(it) }
                                 )
                                 PawGuardTab.ADMIN -> AdminDashboardScreen(
                                     animals = allAnimals,

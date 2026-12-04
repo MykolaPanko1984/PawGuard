@@ -8,9 +8,14 @@ import {
   AppLanguage,
   INITIAL_FILTER_STATE,
   UserProfile,
+  VolunteerOption,
+  applyFilterToUrlSearchParams,
   canUserWriteAnimals,
+  countActiveFilters,
+  extractVolunteerOptions,
+  filterAndSortAnimals,
   isActiveAdmin,
-  matchesAnimalFilter
+  parseFilterFromSearchParams
 } from '../types/models';
 import {
   FirebaseBundle,
@@ -74,6 +79,8 @@ interface AppContextValue {
   setActiveTab: (tab: AppTab) => void;
   animals: AnimalRecord[];
   filteredAnimals: AnimalRecord[];
+  availableVolunteers: VolunteerOption[];
+  activeFilterCount: number;
   animalsLoading: boolean;
   animalsError: string | null;
   isOnline: boolean;
@@ -131,7 +138,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
 
-  const [filter, setFilter] = useState<AnimalFilterState>(INITIAL_FILTER_STATE);
+  const [filter, setFilter] = useState<AnimalFilterState>(() => {
+    if (typeof window === 'undefined') return INITIAL_FILTER_STATE;
+    return parseFilterFromSearchParams(window.location.search);
+  });
   const [selectedAnimalId, setSelectedAnimalIdState] = useState<string | null>(
     readAnimalQueryParam
   );
@@ -324,6 +334,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [activeTab, isAdmin]);
 
+  // Synchronize filter + sort state to URL query params (preserving ?animal=) for approved users
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!user || accountStatus !== 'approved') return;
+    const url = new URL(window.location.href);
+    applyFilterToUrlSearchParams(url.searchParams, filter);
+    const nextSearch = url.searchParams.toString();
+    const nextUrl = `${url.pathname}${nextSearch ? `?${nextSearch}` : ''}${url.hash}`;
+    const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState({}, '', nextUrl);
+    }
+  }, [filter, user, accountStatus]);
+
   const setLanguage = useCallback(
     async (lang: AppLanguage) => {
       setLanguageState(lang);
@@ -448,7 +472,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
       url.searchParams.delete('animal');
-      window.history.replaceState({}, '', url.toString());
+      applyFilterToUrlSearchParams(url.searchParams, INITIAL_FILTER_STATE);
+      const nextSearch = url.searchParams.toString();
+      window.history.replaceState({}, '', `${url.pathname}${nextSearch ? `?${nextSearch}` : ''}${url.hash}`);
     }
   }, [firebase]);
 
@@ -510,9 +536,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [setSelectedAnimalId]
   );
 
+  const availableVolunteers = useMemo(
+    () => (accountStatus === 'approved' ? extractVolunteerOptions(animals, profile) : []),
+    [accountStatus, animals, profile]
+  );
+
+  const activeFilterCount = useMemo(() => countActiveFilters(filter), [filter]);
+
   const filteredAnimals = useMemo(
-    () => animals.filter((animal) => matchesAnimalFilter(animal, filter)),
-    [animals, filter]
+    () => filterAndSortAnimals(animals, filter, user?.uid),
+    [animals, filter, user?.uid]
   );
 
   const value: AppContextValue = {
@@ -546,6 +579,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActiveTab,
     animals,
     filteredAnimals,
+    availableVolunteers,
+    activeFilterCount,
     animalsLoading,
     animalsError,
     isOnline,

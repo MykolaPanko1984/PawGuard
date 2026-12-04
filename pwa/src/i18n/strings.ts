@@ -1,4 +1,14 @@
-import { AnimalSex, AnimalSpecies, AnimalStatus, AppLanguage, SearchScope, UserRole } from '../types/models';
+import {
+  AnimalSex,
+  AnimalSortOption,
+  AnimalSpecies,
+  AnimalStatus,
+  AppLanguage,
+  SearchScope,
+  SterilizationFilter,
+  SterilizationStatus,
+  UserRole
+} from '../types/models';
 
 export interface PwaStrings {
   appName: string;
@@ -170,6 +180,23 @@ export interface PwaStrings {
   authResetPasswordSent: string;
   authPasswordMismatchError: string;
   authEmailPendingHint: string;
+  // Sterilization, Volunteer Search & Sort, Map Results Sheet
+  sterilizationLabel: string;
+  sterilizationLabels: Record<SterilizationStatus, string>;
+  sterilizationFilterLabels: Record<SterilizationFilter, string>;
+  volunteerFilterLabel: string;
+  volunteerSearchPlaceholder: string;
+  allVolunteersOption: string;
+  noVolunteersFound: string;
+  myPetsToggle: string;
+  sortLabel: string;
+  sortLabels: Record<AnimalSortOption, string>;
+  showingResultsPrefix: string;
+  showingResultsOf: string;
+  mapSortedResultsLabel: string;
+  mapEmptyFilterHint: string;
+  resetFiltersAction: string;
+  reportedByLabel: string;
 }
 
 export const EN_STRINGS: PwaStrings = {
@@ -384,7 +411,37 @@ export const EN_STRINGS: PwaStrings = {
   authResetPasswordSent: 'Password reset link sent to your email.',
   authPasswordMismatchError: 'Passwords do not match.',
   authEmailPendingHint:
-    'New volunteer accounts start as Pending Approval until verified by an admin.'
+    'New volunteer accounts start as Pending Approval until verified by an admin.',
+  sterilizationLabel: 'Sterilization Status',
+  sterilizationLabels: {
+    sterilized: 'Sterilized',
+    not_sterilized: 'Not Sterilized',
+    unknown: 'Unknown'
+  },
+  sterilizationFilterLabels: {
+    ALL: 'All',
+    sterilized: 'Sterilized',
+    not_sterilized: 'Not Sterilized',
+    unknown: 'Unknown'
+  },
+  volunteerFilterLabel: 'Volunteer',
+  volunteerSearchPlaceholder: 'Search volunteer name or email…',
+  allVolunteersOption: 'All Volunteers',
+  noVolunteersFound: 'No matching volunteers',
+  myPetsToggle: 'My Pets',
+  sortLabel: 'Sort',
+  sortLabels: {
+    newest: 'Newest First',
+    oldest: 'Oldest First',
+    volunteer_asc: 'Volunteer A–Z',
+    volunteer_desc: 'Volunteer Z–A'
+  },
+  showingResultsPrefix: 'Showing',
+  showingResultsOf: 'of',
+  mapSortedResultsLabel: 'Sorted Results',
+  mapEmptyFilterHint: 'No pets match active filters',
+  resetFiltersAction: 'Reset Filters',
+  reportedByLabel: 'Reported by'
 };
 
 export const UK_STRINGS: PwaStrings = {
@@ -599,7 +656,37 @@ export const UK_STRINGS: PwaStrings = {
   authResetPasswordSent: 'Посилання для скидання пароля надіслано на пошту.',
   authPasswordMismatchError: 'Паролі не збігаються.',
   authEmailPendingHint:
-    'Нові акаунти волонтерів починають зі статусу «Очікує схвалення» до перевірки адміністратором.'
+    'Нові акаунти волонтерів починають зі статусу «Очікує схвалення» до перевірки адміністратором.',
+  sterilizationLabel: 'Статус стерилізації',
+  sterilizationLabels: {
+    sterilized: 'Стерилізована',
+    not_sterilized: 'Не стерилізована',
+    unknown: 'Невідомо'
+  },
+  sterilizationFilterLabels: {
+    ALL: 'Усі',
+    sterilized: 'Стерилізована',
+    not_sterilized: 'Не стерилізована',
+    unknown: 'Невідомо'
+  },
+  volunteerFilterLabel: 'Волонтер',
+  volunteerSearchPlaceholder: 'Пошук за ім’ям або email волонтера…',
+  allVolunteersOption: 'Усі волонтери',
+  noVolunteersFound: 'Волонтерів не знайдено',
+  myPetsToggle: 'Мої тварини',
+  sortLabel: 'Сортування',
+  sortLabels: {
+    newest: 'Спочатку новіші',
+    oldest: 'Спочатку старіші',
+    volunteer_asc: 'Волонтер А–Я',
+    volunteer_desc: 'Волонтер Я–А'
+  },
+  showingResultsPrefix: 'Показано',
+  showingResultsOf: 'з',
+  mapSortedResultsLabel: 'Відсортовані результати',
+  mapEmptyFilterHint: 'Немає тварин за активними фільтрами',
+  resetFiltersAction: 'Скинути фільтри',
+  reportedByLabel: 'Додав(ла)'
 };
 
 export function getStrings(lang: AppLanguage): PwaStrings {

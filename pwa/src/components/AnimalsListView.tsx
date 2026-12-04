@@ -5,10 +5,11 @@ import {
   Hash,
   MapPin,
   Plus,
-  RotateCcw
+  RotateCcw,
+  User as UserIcon
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { STATUS_COLORS, formatTimestamp } from '../types/models';
+import { STATUS_COLORS, formatTimestamp, formatVolunteerDisplay } from '../types/models';
 import { PendingApprovalBanner, UnverifiedSubmissionBadge } from './Banners';
 import { SearchFilterBar } from './SearchFilterBar';
 import { BlobImage } from './BlobImage';
@@ -173,6 +174,18 @@ export const AnimalsListView: React.FC<{
                     >
                       {strings.statusLabels[animal.status]}
                     </span>
+                    <span
+                      data-testid={`sterilization_badge_${animal.sterilizationStatus}`}
+                      className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                        animal.sterilizationStatus === 'sterilized'
+                          ? 'border-emerald-600/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : animal.sterilizationStatus === 'not_sterilized'
+                            ? 'border-amber-600/30 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                            : 'border-border bg-surface-variant text-muted-fg'
+                      }`}
+                    >
+                      {strings.sterilizationLabels[animal.sterilizationStatus]}
+                    </span>
                     <span className="text-muted-fg">
                       {strings.speciesLabels[animal.species]}
                       {animal.age ? ` • ${animal.age}` : ''}
@@ -213,12 +226,25 @@ export const AnimalsListView: React.FC<{
                     </div>
                   )}
 
-                  <p className="mt-2 flex items-center gap-1 text-[11px] text-muted-fg">
-                    <CalendarClock className="h-3 w-3 shrink-0" />
-                    <span>
-                      {formatTimestamp(animal.updatedAt ?? animal.createdAt, language)}
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-fg">
+                    <span className="inline-flex items-center gap-1">
+                      <CalendarClock className="h-3 w-3 shrink-0" />
+                      <span>
+                        {formatTimestamp(animal.updatedAt ?? animal.createdAt, language)}
+                      </span>
                     </span>
-                  </p>
+                    {formatVolunteerDisplay(animal.createdByName, animal.createdByEmail) && (
+                      <span
+                        data-testid={`animal_card_volunteer_${animal.id}`}
+                        className="inline-flex max-w-full items-center gap-1 truncate font-medium text-fg/80"
+                      >
+                        <UserIcon className="h-3 w-3 shrink-0 text-primary" />
+                        <span className="truncate">
+                          {formatVolunteerDisplay(animal.createdByName, animal.createdByEmail)}
+                        </span>
+                      </span>
+                    )}
+                  </div>
                 </div>
               </button>
             ))}
