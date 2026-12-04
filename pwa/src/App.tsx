@@ -25,6 +25,7 @@ import { AnimalDetailView } from './components/AnimalDetailView';
 import { AnimalEditorModal } from './components/AnimalEditorModal';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { AlertsProfileView } from './components/AlertsProfileView';
+import { AboutAppModal } from './components/AboutAppModal';
 
 interface EditorSession {
   animal: AnimalRecord | null;
@@ -65,6 +66,7 @@ const PawGuardShell: React.FC = () => {
   });
 
   const [editorSession, setEditorSession] = useState<EditorSession | null>(null);
+  const [showAboutModal, setShowAboutModal] = useState(false);
 
   const selectedAnimal = useMemo(
     () => (selectedAnimalId ? animals.find((a) => a.id === selectedAnimalId) ?? null : null),
@@ -155,11 +157,20 @@ const PawGuardShell: React.FC = () => {
     <div className="app-shell-dvh flex flex-col overflow-hidden bg-bg md:flex-row">
       {/* Adaptive Side Navigation Rail on Tablets / Desktops */}
       <aside className="hidden w-20 shrink-0 flex-col items-center border-r border-border bg-surface py-4 md:flex">
-        <img
-          src="/icon-192.png"
-          alt="PawGuard"
-          className="mb-6 h-10 w-10 rounded-xl shadow-sm"
-        />
+        <button
+          type="button"
+          onClick={() => setShowAboutModal(true)}
+          data-testid="rail_about_app_button"
+          aria-label={strings.aboutIconTooltip}
+          title={strings.aboutIconTooltip}
+          className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl transition hover:scale-105 hover:ring-2 hover:ring-primary/30 active:scale-95"
+        >
+          <img
+            src="/icon-192.png"
+            alt="PawGuard"
+            className="h-10 w-10 rounded-xl shadow-sm"
+          />
+        </button>
         <nav className="flex flex-1 flex-col items-center gap-2" aria-label="Main navigation">
           {navItems.map((item) => {
             const active = activeTab === item.id;
@@ -192,7 +203,14 @@ const PawGuardShell: React.FC = () => {
         {/* Top app bar */}
         <header className="safe-top shrink-0 border-b border-border bg-surface/95 backdrop-blur">
           <div className="flex items-center justify-between px-4 py-2.5">
-            <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setShowAboutModal(true)}
+              data-testid="topbar_about_app_button"
+              aria-label={strings.aboutIconTooltip}
+              title={strings.aboutIconTooltip}
+              className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-1.5 py-1 text-left transition hover:bg-surface-variant/80 active:scale-[0.98]"
+            >
               <img
                 src="/icon-192.png"
                 alt="PawGuard"
@@ -204,7 +222,7 @@ const PawGuardShell: React.FC = () => {
               >
                 {strings.appName}
               </span>
-            </div>
+            </button>
 
             <div className="flex items-center gap-2">
               <div
@@ -341,6 +359,13 @@ const PawGuardShell: React.FC = () => {
           }}
         />
       )}
+
+      {/* About PawGuard Modal */}
+      <AboutAppModal
+        open={showAboutModal}
+        onClose={() => setShowAboutModal(false)}
+        strings={strings}
+      />
 
       {/* Toast */}
       {toastMessage && (

@@ -312,6 +312,14 @@ interface AppStrings {
     val mapEmptyFilterHint: String
     val resetFiltersAction: String
     val reportedByLabel: String
+    val aboutAppTitle: String
+    val aboutAppDescription: String
+    val aboutVersionLabel: String
+    val aboutAuthorLabel: String
+    val aboutAuthorName: String
+    val aboutLinkedInCta: String
+    val aboutCloseAction: String
+    val aboutIconTooltip: String
 
     fun actionLabel(rawAction: String): String = when (rawAction.uppercase()) {
         "ANIMAL_CREATED" -> actionAnimalCreated
@@ -622,6 +630,14 @@ object EnStrings : AppStrings {
     override val mapEmptyFilterHint = "No pets match active filters"
     override val resetFiltersAction = "Reset Filters"
     override val reportedByLabel = "Reported by"
+    override val aboutAppTitle = "About PawGuard"
+    override val aboutAppDescription = "PawGuard helps rescue volunteers map homeless dogs and cats, scan veterinary cards with AI, track sterilization and care records, and coordinate urgent adoptions in real time."
+    override val aboutVersionLabel = "Version"
+    override val aboutAuthorLabel = "Author"
+    override val aboutAuthorName = "Mykola Panko"
+    override val aboutLinkedInCta = "LinkedIn Profile"
+    override val aboutCloseAction = "Close"
+    override val aboutIconTooltip = "About PawGuard"
 }
 
 @Immutable
@@ -917,6 +933,14 @@ object UkStrings : AppStrings {
     override val mapEmptyFilterHint = "Немає тварин за активними фільтрами"
     override val resetFiltersAction = "Скинути фільтри"
     override val reportedByLabel = "Додав(ла)"
+    override val aboutAppTitle = "Про PawGuard"
+    override val aboutAppDescription = "PawGuard допомагає волонтерам позначати безпритульних собак і котів на мапі, розпізнавати ветеринарні медкарти за допомогою ШІ, вести облік стерилізації та координувати термінове прилаштування в реальному часі."
+    override val aboutVersionLabel = "Версія"
+    override val aboutAuthorLabel = "Автор"
+    override val aboutAuthorName = "Микола Панько"
+    override val aboutLinkedInCta = "Профіль LinkedIn"
+    override val aboutCloseAction = "Закрити"
+    override val aboutIconTooltip = "Про PawGuard"
 }
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

@@ -197,6 +197,14 @@ export interface PwaStrings {
   mapEmptyFilterHint: string;
   resetFiltersAction: string;
   reportedByLabel: string;
+  aboutAppTitle: string;
+  aboutAppDescription: string;
+  aboutVersionLabel: string;
+  aboutAuthorLabel: string;
+  aboutAuthorName: string;
+  aboutLinkedInCta: string;
+  aboutCloseAction: string;
+  aboutIconTooltip: string;
 }
 
 export const EN_STRINGS: PwaStrings = {
@@ -441,7 +449,16 @@ export const EN_STRINGS: PwaStrings = {
   mapSortedResultsLabel: 'Sorted Results',
   mapEmptyFilterHint: 'No pets match active filters',
   resetFiltersAction: 'Reset Filters',
-  reportedByLabel: 'Reported by'
+  reportedByLabel: 'Reported by',
+  aboutAppTitle: 'About PawGuard',
+  aboutAppDescription:
+    'PawGuard helps rescue volunteers map homeless dogs and cats, track medical and sterilization records, work offline in the field, and coordinate urgent adoptions in real time.',
+  aboutVersionLabel: 'Version',
+  aboutAuthorLabel: 'Author',
+  aboutAuthorName: 'Mykola Panko',
+  aboutLinkedInCta: 'LinkedIn Profile',
+  aboutCloseAction: 'Close',
+  aboutIconTooltip: 'About PawGuard'
 };
 
 export const UK_STRINGS: PwaStrings = {
@@ -686,7 +703,16 @@ export const UK_STRINGS: PwaStrings = {
   mapSortedResultsLabel: 'Відсортовані результати',
   mapEmptyFilterHint: 'Немає тварин за активними фільтрами',
   resetFiltersAction: 'Скинути фільтри',
-  reportedByLabel: 'Додав(ла)'
+  reportedByLabel: 'Додав(ла)',
+  aboutAppTitle: 'Про PawGuard',
+  aboutAppDescription:
+    'PawGuard допомагає волонтерам позначати безпритульних собак і котів на мапі, вести медичні картки та облік стерилізації, працювати офлайн і координувати термінове прилаштування в реальному часі.',
+  aboutVersionLabel: 'Версія',
+  aboutAuthorLabel: 'Автор',
+  aboutAuthorName: 'Микола Панько',
+  aboutLinkedInCta: 'Профіль LinkedIn',
+  aboutCloseAction: 'Закрити',
+  aboutIconTooltip: 'Про PawGuard'
 };
 
 export function getStrings(lang: AppLanguage): PwaStrings {

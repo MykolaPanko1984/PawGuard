@@ -1,8 +1,28 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+function readSharedAppVersion(): string {
+  try {
+    const raw = readFileSync(resolve(__dirname, '../version.properties'), 'utf8');
+    const major = raw.match(/VERSION_MAJOR\s*=\s*(\d+)/)?.[1];
+    const minor = raw.match(/VERSION_MINOR\s*=\s*(\d+)/)?.[1];
+    const patch = raw.match(/VERSION_PATCH\s*=\s*(\d+)/)?.[1];
+    if (major && minor && patch) {
+      return `${major}.${minor}.${patch}`;
+    }
+  } catch {
+    // Fall back to package version if version.properties is unavailable
+  }
+  return '1.0.0';
+}
 
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(readSharedAppVersion())
+  },
   plugins: [
     react(),
     VitePWA({

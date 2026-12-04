@@ -57,6 +57,7 @@ import com.example.model.SyncBadgeState
 import com.example.model.UserProfile
 import com.example.model.UserRole
 import com.example.model.UserStatus
+import com.example.ui.components.AboutAppCard
 import com.example.ui.components.AccountStatusPill
 import com.example.ui.components.LanguageTogglePill
 import com.example.ui.components.PendingApprovalBanner
@@ -378,6 +379,11 @@ fun AlertsProfileScreen(
                     }
                 }
             }
+        }
+
+        // About PawGuard Card
+        item {
+            AboutAppCard()
         }
     }
 }
