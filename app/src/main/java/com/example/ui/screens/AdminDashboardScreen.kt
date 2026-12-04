@@ -855,6 +855,24 @@ private fun UserModerationRow(
                     }
                 }
 
+                if (currentRole == UserRole.ADMIN) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .align(Alignment.CenterVertically)
+                            .testTag("admin_also_volunteer_badge_${user.uid}")
+                    ) {
+                        Text(
+                            text = "+ ${strings.roleVolunteer}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
                 if (currentStatus == UserStatus.PENDING && !isSelf && !isProtected) {
                     Button(
                         onClick = onApprove,

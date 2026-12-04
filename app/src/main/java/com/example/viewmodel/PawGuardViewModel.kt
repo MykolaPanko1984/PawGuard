@@ -314,26 +314,63 @@ class PawGuardViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), UiState.Loading)
 
-    val filteredAnimals: StateFlow<List<AnimalRecord>> = combine(
-        animalsState,
-        filters
-    ) { state, filter ->
-        val all = (state as? UiState.Success)?.data ?: emptyList()
-        filterAndSortAnimals(all, filter, currentUserId)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+    val teamUsers: StateFlow<List<UserProfile>> = isActiveAdmin
+        .flatMapLatest { activeAdmin ->
+            if (activeAdmin) {
+                repository.observeAllUsersForAdmin().catch { error ->
+                    val firestoreError = unwrapFirestoreError(error)
+                    if (firestoreError == null && error is CancellationException) throw error
+                    Log.w(TAG, "Error observing team users", firestoreError ?: error)
+                    emit(emptyList())
+                }
+            } else {
+                flowOf(emptyList())
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    // Strictly RBAC-gated: pending/blocked/loading accounts never query /users
+    private val approvedDirectoryUsers: StateFlow<List<UserProfile>> = combine(
+        accountStatus,
+        isActiveAdmin
+    ) { status, activeAdmin -> status to activeAdmin }
+        .flatMapLatest { (status, activeAdmin) ->
+            when {
+                status != AccountAccessState.APPROVED -> flowOf(emptyList())
+                activeAdmin -> teamUsers
+                else -> repository.observeApprovedDirectoryUsers().catch { error ->
+                    val firestoreError = unwrapFirestoreError(error)
+                    if (firestoreError == null && error is CancellationException) throw error
+                    Log.w(TAG, "Error observing approved volunteer directory", firestoreError ?: error)
+                    emit(emptyList())
+                }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
     // Strictly RBAC-gated: pending/blocked/loading accounts never receive volunteer identities
     val availableVolunteers: StateFlow<List<VolunteerOption>> = combine(
         animalsState,
         accountStatus,
-        userProfile
-    ) { state, status, profile ->
+        userProfile,
+        approvedDirectoryUsers
+    ) { state, status, profile, directoryUsers ->
         if (status != AccountAccessState.APPROVED) {
             emptyList()
         } else {
             val all = (state as? UiState.Success)?.data ?: emptyList()
-            extractVolunteerOptions(all, profile)
+            extractVolunteerOptions(all, profile, directoryUsers)
         }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val filteredAnimals: StateFlow<List<AnimalRecord>> = combine(
+        animalsState,
+        filters,
+        availableVolunteers
+    ) { state, filter, volunteers ->
+        val all = (state as? UiState.Success)?.data ?: emptyList()
+        val volunteerLookup = volunteers.associateBy { it.uid }
+        filterAndSortAnimals(all, filter, currentUserId, volunteerLookup)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
     val availableTags: StateFlow<List<String>> = animalsState
@@ -357,21 +394,6 @@ class PawGuardViewModel(
                     Log.w(TAG, "Error observing media for $id", firestoreError ?: error)
                     emit(emptyList())
                 }
-            }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
-
-    val teamUsers: StateFlow<List<UserProfile>> = isActiveAdmin
-        .flatMapLatest { activeAdmin ->
-            if (activeAdmin) {
-                repository.observeAllUsersForAdmin().catch { error ->
-                    val firestoreError = unwrapFirestoreError(error)
-                    if (firestoreError == null && error is CancellationException) throw error
-                    Log.w(TAG, "Error observing team users", firestoreError ?: error)
-                    emit(emptyList())
-                }
-            } else {
-                flowOf(emptyList())
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
@@ -1201,17 +1223,50 @@ class PawGuardViewModel(
 
         internal fun extractVolunteerOptions(
             allAnimals: List<AnimalRecord>,
-            currentProfile: UserProfile? = null
+            currentProfile: UserProfile? = null,
+            directoryUsers: List<UserProfile> = emptyList()
         ): List<VolunteerOption> {
             data class Acc(
                 val uid: String,
                 var displayName: String,
                 var email: String,
                 var petCount: Int,
-                var latestSec: Long
+                var latestSec: Long,
+                var fromDirectory: Boolean
             )
 
             val map = linkedMapOf<String, Acc>()
+
+            fun seedDirectoryProfile(profile: UserProfile) {
+                if (!profile.isApprovedVolunteerOrAdmin()) return
+                val uid = profile.uid.ifBlank { profile.id }.trim()
+                if (uid.isEmpty()) return
+                val existing = map[uid]
+                if (existing == null) {
+                    map[uid] = Acc(
+                        uid = uid,
+                        displayName = profile.displayName.trim(),
+                        email = profile.email.trim(),
+                        petCount = 0,
+                        latestSec = 0L,
+                        fromDirectory = true
+                    )
+                } else {
+                    if (profile.displayName.isNotBlank()) existing.displayName = profile.displayName.trim()
+                    if (profile.email.isNotBlank()) existing.email = profile.email.trim()
+                    existing.fromDirectory = true
+                }
+            }
+
+            // 1. Seed all approved volunteers AND admins (every admin also holds volunteer role)
+            for (member in directoryUsers) {
+                seedDirectoryProfile(member)
+            }
+            if (currentProfile != null) {
+                seedDirectoryProfile(currentProfile)
+            }
+
+            // 2. Tally pet counts and retain historical authors from existing animal records
             for (animal in allAnimals) {
                 val uid = animal.createdByUid.trim()
                 if (uid.isEmpty()) continue
@@ -1223,14 +1278,24 @@ class PawGuardViewModel(
                         displayName = animal.createdByName.trim(),
                         email = animal.createdByEmail.trim(),
                         petCount = 1,
-                        latestSec = sec
+                        latestSec = sec,
+                        fromDirectory = false
                     )
                 } else {
                     existing.petCount += 1
-                    if (sec >= existing.latestSec) {
-                        if (animal.createdByName.isNotBlank()) existing.displayName = animal.createdByName.trim()
-                        if (animal.createdByEmail.isNotBlank()) existing.email = animal.createdByEmail.trim()
-                        existing.latestSec = sec
+                    if (!existing.fromDirectory) {
+                        if (sec >= existing.latestSec) {
+                            if (animal.createdByName.isNotBlank()) existing.displayName = animal.createdByName.trim()
+                            if (animal.createdByEmail.isNotBlank()) existing.email = animal.createdByEmail.trim()
+                            existing.latestSec = sec
+                        } else {
+                            if (existing.displayName.isBlank() && animal.createdByName.isNotBlank()) {
+                                existing.displayName = animal.createdByName.trim()
+                            }
+                            if (existing.email.isBlank() && animal.createdByEmail.isNotBlank()) {
+                                existing.email = animal.createdByEmail.trim()
+                            }
+                        }
                     } else {
                         if (existing.displayName.isBlank() && animal.createdByName.isNotBlank()) {
                             existing.displayName = animal.createdByName.trim()
@@ -1239,14 +1304,6 @@ class PawGuardViewModel(
                             existing.email = animal.createdByEmail.trim()
                         }
                     }
-                }
-            }
-
-            if (currentProfile != null) {
-                val own = map[currentProfile.uid]
-                if (own != null) {
-                    if (currentProfile.displayName.isNotBlank()) own.displayName = currentProfile.displayName.trim()
-                    if (currentProfile.email.isNotBlank()) own.email = currentProfile.email.trim()
                 }
             }
 
@@ -1270,7 +1327,8 @@ class PawGuardViewModel(
         internal fun filterAnimals(
             allAnimals: List<AnimalRecord>,
             filter: AnimalFilters,
-            currentUserId: String? = null
+            currentUserId: String? = null,
+            volunteerLookup: Map<String, VolunteerOption> = emptyMap()
         ): List<AnimalRecord> {
             val selectedTagClean = filter.selectedTag?.trim()?.trimStart('#')?.lowercase().orEmpty()
             val selectedVolUid = filter.selectedVolunteerUid?.trim().orEmpty()
@@ -1295,9 +1353,12 @@ class PawGuardViewModel(
                 val matchesSelectedVolunteer = selectedVolUid.isEmpty() ||
                     animal.createdByUid == selectedVolUid
                 val matchesVolunteerQuery = volQueryClean.isEmpty() || run {
-                    val label = formatVolunteerDisplay(animal.createdByName, animal.createdByEmail).lowercase(Locale.ROOT)
-                    animal.createdByName.lowercase(Locale.ROOT).contains(volQueryClean) ||
-                        animal.createdByEmail.lowercase(Locale.ROOT).contains(volQueryClean) ||
+                    val resolvedVol = volunteerLookup[animal.createdByUid]
+                    val effectiveName = animal.createdByName.ifBlank { resolvedVol?.displayName.orEmpty() }
+                    val effectiveEmail = animal.createdByEmail.ifBlank { resolvedVol?.email.orEmpty() }
+                    val label = formatVolunteerDisplay(effectiveName, effectiveEmail).lowercase(Locale.ROOT)
+                    effectiveName.lowercase(Locale.ROOT).contains(volQueryClean) ||
+                        effectiveEmail.lowercase(Locale.ROOT).contains(volQueryClean) ||
                         label.contains(volQueryClean)
                 }
 
@@ -1398,8 +1459,12 @@ class PawGuardViewModel(
         internal fun filterAndSortAnimals(
             allAnimals: List<AnimalRecord>,
             filter: AnimalFilters,
-            currentUserId: String? = null
-        ): List<AnimalRecord> = sortAnimals(filterAnimals(allAnimals, filter, currentUserId), filter.sortBy)
+            currentUserId: String? = null,
+            volunteerLookup: Map<String, VolunteerOption> = emptyMap()
+        ): List<AnimalRecord> = sortAnimals(
+            filterAnimals(allAnimals, filter, currentUserId, volunteerLookup),
+            filter.sortBy
+        )
 
         internal fun canEditAnimal(role: UserRole, currentUserId: String, animal: AnimalRecord): Boolean =
             role == UserRole.ADMIN || (

@@ -160,7 +160,10 @@ enum class UserRole(val wireValue: String) {
         VIEWER -> s.roleViewer
     }
 
-    fun canWrite(): Boolean = this == ADMIN || this == VOLUNTEER
+    /** Every admin also holds the volunteer role (write + volunteer directory inclusion). */
+    fun hasVolunteerRole(): Boolean = this == ADMIN || this == VOLUNTEER
+
+    fun canWrite(): Boolean = hasVolunteerRole()
 
     companion object {
         fun fromRaw(raw: String?): UserRole =
@@ -250,6 +253,11 @@ data class UserProfile(
         if (isBootstrappedAdminEmail(email)) UserStatus.APPROVED else UserStatus.fromRaw(status)
 
     fun isProtectedAdmin(): Boolean = isBootstrappedAdminEmail(email)
+
+    fun hasVolunteerRole(): Boolean = resolvedRole().hasVolunteerRole()
+
+    fun isApprovedVolunteerOrAdmin(): Boolean =
+        resolvedStatus() == UserStatus.APPROVED && hasVolunteerRole()
 }
 
 @Keep

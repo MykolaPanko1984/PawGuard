@@ -19,10 +19,13 @@ import {
 } from '../types/models';
 import {
   FirebaseBundle,
+  consumeGoogleRedirectPendingFlag,
   consumePendingRedirectResult,
   getFirebaseBundle,
+  getIosStandaloneRedirectFallbackError,
   isEmulatorModeEnabled,
   mapEmailAuthError,
+  mapGoogleAuthError,
   resolveFirebaseBundleAsync,
   sendPasswordResetForEmail,
   signInWithEmailPassword,
@@ -38,6 +41,7 @@ import {
   observeActivityLogs,
   observeAllUsersForAdmin,
   observeAnimals,
+  observeApprovedDirectoryUsers,
   observeUserProfile,
   unblockUser as unblockUserRepo,
   updateUserLanguage
@@ -152,6 +156,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
+  const [approvedDirectoryUsers, setApprovedDirectoryUsers] = useState<UserProfile[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const strings = useMemo(() => getStrings(language), [language]);
@@ -213,26 +218,67 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [firebase]);
 
-  // Auth listener + same-origin redirect result consumption
+  // Auth listener + redirect result consumption without startup race condition
   useEffect(() => {
     if (!configResolved) return;
     if (!firebase) {
       setAuthReady(true);
       return;
     }
-    void consumePendingRedirectResult(firebase.auth);
+    let active = true;
+    const hadPendingRedirect = consumeGoogleRedirectPendingFlag();
+    let redirectDone = !hadPendingRedirect;
+    let authSeen = false;
+    const initialLang = detectInitialLanguage();
+
+    const maybeFinishAuthBoot = () => {
+      if (active && redirectDone && authSeen) {
+        setAuthReady(true);
+      }
+    };
+
+    const redirectCheck = Promise.race([
+      consumePendingRedirectResult(firebase.auth, initialLang),
+      new Promise<{ signedIn: boolean; error: string | null }>((resolve) =>
+        window.setTimeout(
+          () => resolve({ signedIn: Boolean(firebase.auth.currentUser), error: null }),
+          4000
+        )
+      )
+    ]);
+
+    void redirectCheck.then(({ signedIn, error }) => {
+      if (!active) return;
+      if (error) {
+        setAuthError(error);
+      } else if (hadPendingRedirect && !signedIn && !firebase.auth.currentUser) {
+        setAuthError(getIosStandaloneRedirectFallbackError(initialLang));
+      }
+      redirectDone = true;
+      maybeFinishAuthBoot();
+    });
+
     const unsub = onAuthStateChanged(firebase.auth, (nextUser) => {
+      if (!active) return;
       setUser(nextUser);
-      setAuthReady(true);
-      if (!nextUser) {
+      if (nextUser) {
+        setAuthError(null);
+      } else {
         setProfile(null);
         setAnimals([]);
         setActivityLogs([]);
         setAllUsers([]);
+        setApprovedDirectoryUsers([]);
         setAnimalsLoading(false);
       }
+      authSeen = true;
+      maybeFinishAuthBoot();
     });
-    return unsub;
+
+    return () => {
+      active = false;
+      unsub();
+    };
   }, [firebase, configResolved]);
 
   // Bootstrap & observe user profile
@@ -332,6 +378,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return unsub;
   }, [firebase, user, isAdmin]);
 
+  // Approved non-admin directory listener (admins reuse allUsers; pending/blocked never subscribe)
+  useEffect(() => {
+    if (!firebase || !user || accountStatus !== 'approved' || isAdmin) {
+      setApprovedDirectoryUsers([]);
+      return;
+    }
+    const unsub = observeApprovedDirectoryUsers(firebase.db, setApprovedDirectoryUsers, (err) =>
+      console.warn('Approved directory listener warning:', err)
+    );
+    return unsub;
+  }, [firebase, user, accountStatus, isAdmin]);
+
   // If an active admin loses admin tab eligibility, switch back to map
   useEffect(() => {
     if (activeTab === 'admin' && !isAdmin) {
@@ -386,11 +444,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       await signInWithGoogleSmart(firebase.auth);
     } catch (err: unknown) {
-      setAuthError((err as { message?: string })?.message ?? 'Sign-in failed');
+      setAuthError(mapGoogleAuthError(err, language));
     } finally {
       setSigningIn(false);
     }
-  }, [firebase]);
+  }, [firebase, language]);
 
   const signInWithEmail = useCallback(
     async (email: string, password: string) => {
@@ -400,12 +458,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         await signInWithEmailPassword(firebase.auth, email, password);
       } catch (err: unknown) {
-        setAuthError(mapEmailAuthError(err));
+        setAuthError(mapEmailAuthError(err, language));
       } finally {
         setSigningIn(false);
       }
     },
-    [firebase]
+    [firebase, language]
   );
 
   const signUpWithEmail = useCallback(
@@ -416,12 +474,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         await signUpWithEmailPassword(firebase.auth, displayName, email, password);
       } catch (err: unknown) {
-        setAuthError(mapEmailAuthError(err));
+        setAuthError(mapEmailAuthError(err, language));
       } finally {
         setSigningIn(false);
       }
     },
-    [firebase]
+    [firebase, language]
   );
 
   const resetPassword = useCallback(
@@ -434,13 +492,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast(strings.authResetPasswordSent);
         return true;
       } catch (err: unknown) {
-        setAuthError(mapEmailAuthError(err));
+        setAuthError(mapEmailAuthError(err, language));
         return false;
       } finally {
         setSigningIn(false);
       }
     },
-    [firebase, showToast, strings.authResetPasswordSent]
+    [firebase, language, showToast, strings.authResetPasswordSent]
   );
 
   const signInWithEmulator = useCallback(
@@ -475,6 +533,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAnimals([]);
     setActivityLogs([]);
     setAllUsers([]);
+    setApprovedDirectoryUsers([]);
     setFilter(INITIAL_FILTER_STATE);
     setSelectedAnimalIdState(null);
     setActiveTab('map');
@@ -547,16 +606,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [setSelectedAnimalId]
   );
 
-  const availableVolunteers = useMemo(
-    () => (accountStatus === 'approved' ? extractVolunteerOptions(animals, profile) : []),
-    [accountStatus, animals, profile]
+  const volunteerDirectory = useMemo(
+    () => (accountStatus === 'approved' ? (isAdmin ? allUsers : approvedDirectoryUsers) : []),
+    [accountStatus, isAdmin, allUsers, approvedDirectoryUsers]
   );
+
+  const availableVolunteers = useMemo(
+    () =>
+      accountStatus === 'approved'
+        ? extractVolunteerOptions(animals, profile, volunteerDirectory)
+        : [],
+    [accountStatus, animals, profile, volunteerDirectory]
+  );
+
+  const volunteerLookup = useMemo(() => {
+    const map = new Map<string, VolunteerOption>();
+    for (const v of availableVolunteers) {
+      map.set(v.uid, v);
+    }
+    return map;
+  }, [availableVolunteers]);
 
   const activeFilterCount = useMemo(() => countActiveFilters(filter), [filter]);
 
   const filteredAnimals = useMemo(
-    () => filterAndSortAnimals(animals, filter, user?.uid),
-    [animals, filter, user?.uid]
+    () => filterAndSortAnimals(animals, filter, user?.uid, volunteerLookup),
+    [animals, filter, user?.uid, volunteerLookup]
   );
 
   const value: AppContextValue = {

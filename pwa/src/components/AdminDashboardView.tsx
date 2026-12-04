@@ -398,6 +398,15 @@ export const AdminDashboardView: React.FC = () => {
                         ))}
                       </select>
 
+                      {member.role === 'admin' && (
+                        <span
+                          data-testid={`admin_also_volunteer_badge_${member.uid}`}
+                          className="inline-flex min-h-[32px] items-center rounded-full bg-primary-container/70 px-2.5 text-[11px] font-semibold text-primary"
+                        >
+                          + {strings.roleLabels.volunteer}
+                        </span>
+                      )}
+
                       {member.status === 'pending' && !isSelf && !isProtected && (
                         <button
                           type="button"

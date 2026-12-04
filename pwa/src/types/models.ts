@@ -214,8 +214,16 @@ export interface ParsedVoiceIntake {
   rawTranscript: string;
 }
 
-export function canRoleWrite(role: UserRole | null | undefined): boolean {
+/**
+ * Every admin also holds the volunteer role (all admins and volunteers can rescue/log pets
+ * and appear in the volunteer filter directory).
+ */
+export function hasVolunteerRole(role: UserRole | null | undefined): boolean {
   return role === 'admin' || role === 'volunteer';
+}
+
+export function canRoleWrite(role: UserRole | null | undefined): boolean {
+  return hasVolunteerRole(role);
 }
 
 export function isPermanentAdminEmail(email: string | null | undefined): boolean {
@@ -252,6 +260,14 @@ export function isActiveAdmin(profile: UserProfile | null | undefined): boolean 
   if (!profile) return false;
   if (isProtectedAdminEmail(profile.email)) return true;
   return profile.role === 'admin' && profile.status === 'approved';
+}
+
+export function isApprovedVolunteerOrAdmin(
+  profile: Pick<UserProfile, 'role' | 'status' | 'email'> | null | undefined
+): boolean {
+  if (!profile) return false;
+  if (isProtectedAdminEmail(profile.email)) return true;
+  return resolveUserStatus(profile.status, profile.email) === 'approved' && hasVolunteerRole(profile.role);
 }
 
 export function canUserWriteAnimals(profile: UserProfile | null | undefined): boolean {
@@ -514,13 +530,55 @@ export function formatVolunteerDisplay(
 
 export function extractVolunteerOptions(
   animals: readonly AnimalRecord[],
-  currentUser?: Pick<UserProfile, 'uid' | 'displayName' | 'email'> | null
+  currentUser?: Pick<UserProfile, 'uid' | 'displayName' | 'email' | 'role' | 'status'> | null,
+  directoryUsers: readonly Pick<UserProfile, 'uid' | 'displayName' | 'email' | 'role' | 'status'>[] = []
 ): VolunteerOption[] {
   const map = new Map<
     string,
-    { uid: string; displayName: string; email: string; latestTs: number; petCount: number }
+    {
+      uid: string;
+      displayName: string;
+      email: string;
+      latestTs: number;
+      petCount: number;
+      fromDirectory: boolean;
+    }
   >();
 
+  // 1. Seed all approved volunteers AND admins (all admins also carry the volunteer role)
+  for (const user of directoryUsers) {
+    const uid = user.uid.trim();
+    if (!uid || !isApprovedVolunteerOrAdmin(user)) continue;
+    map.set(uid, {
+      uid,
+      displayName: user.displayName.trim(),
+      email: user.email.trim(),
+      latestTs: 0,
+      petCount: 0,
+      fromDirectory: true
+    });
+  }
+
+  // 2. Ensure the signed-in approved volunteer/admin is always present even before directory snapshot arrives
+  if (currentUser && currentUser.uid.trim() && isApprovedVolunteerOrAdmin(currentUser)) {
+    const uid = currentUser.uid.trim();
+    const existing = map.get(uid);
+    if (!existing) {
+      map.set(uid, {
+        uid,
+        displayName: currentUser.displayName.trim(),
+        email: currentUser.email.trim(),
+        latestTs: 0,
+        petCount: 0,
+        fromDirectory: true
+      });
+    } else {
+      if (currentUser.displayName.trim()) existing.displayName = currentUser.displayName.trim();
+      if (currentUser.email.trim()) existing.email = currentUser.email.trim();
+    }
+  }
+
+  // 3. Tally pet counts from animals and include any historical authors not currently in directoryUsers
   for (const animal of animals) {
     const uid = animal.createdByUid.trim();
     if (!uid) continue;
@@ -529,10 +587,20 @@ export function extractVolunteerOptions(
     const name = animal.createdByName.trim();
     const email = animal.createdByEmail.trim();
     if (!existing) {
-      map.set(uid, { uid, displayName: name, email, latestTs: ts, petCount: 1 });
+      map.set(uid, {
+        uid,
+        displayName: name,
+        email,
+        latestTs: ts,
+        petCount: 1,
+        fromDirectory: false
+      });
     } else {
       existing.petCount += 1;
-      if (ts >= existing.latestTs) {
+      if (existing.fromDirectory) {
+        if (!existing.displayName && name) existing.displayName = name;
+        if (!existing.email && email) existing.email = email;
+      } else if (ts >= existing.latestTs) {
         if (name) existing.displayName = name;
         if (email) existing.email = email;
         existing.latestTs = ts;
@@ -567,7 +635,8 @@ export function extractVolunteerOptions(
 export function matchesAnimalFilter(
   animal: AnimalRecord,
   filter: AnimalFilterState,
-  currentUserUid?: string | null
+  currentUserUid?: string | null,
+  volunteerLookup?: ReadonlyMap<string, VolunteerOption>
 ): boolean {
   if (filter.status !== 'ALL' && animal.status !== filter.status) return false;
   if (filter.species !== 'ALL' && animal.species !== filter.species) return false;
@@ -585,11 +654,14 @@ export function matchesAnimalFilter(
     if (animal.createdByUid !== filter.selectedVolunteerUid) return false;
   } else if (filter.volunteerQuery.trim()) {
     const vq = filter.volunteerQuery.trim().toLowerCase();
-    const label = formatVolunteerDisplay(animal.createdByName, animal.createdByEmail).toLowerCase();
+    const dirEntry = volunteerLookup?.get(animal.createdByUid);
+    const effectiveName = animal.createdByName.trim() || dirEntry?.displayName || '';
+    const effectiveEmail = animal.createdByEmail.trim() || dirEntry?.email || '';
+    const label = formatVolunteerDisplay(effectiveName, effectiveEmail).toLowerCase();
     const matchVol =
       label.includes(vq) ||
-      animal.createdByName.toLowerCase().includes(vq) ||
-      animal.createdByEmail.toLowerCase().includes(vq);
+      effectiveName.toLowerCase().includes(vq) ||
+      effectiveEmail.toLowerCase().includes(vq);
     if (!matchVol) return false;
   }
 
@@ -686,10 +758,11 @@ export function sortAnimals(
 export function filterAndSortAnimals(
   animals: readonly AnimalRecord[],
   filter: AnimalFilterState,
-  currentUserUid?: string | null
+  currentUserUid?: string | null,
+  volunteerLookup?: ReadonlyMap<string, VolunteerOption>
 ): AnimalRecord[] {
   return sortAnimals(
-    animals.filter((animal) => matchesAnimalFilter(animal, filter, currentUserUid)),
+    animals.filter((animal) => matchesAnimalFilter(animal, filter, currentUserUid, volunteerLookup)),
     filter.sortBy
   );
 }

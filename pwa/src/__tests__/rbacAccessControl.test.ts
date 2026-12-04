@@ -16,7 +16,7 @@ import {
   resolveInitialSignupStatus,
   resolveUserStatus
 } from '../types/models';
-import { mapEmailAuthError } from '../firebase/config';
+import { mapEmailAuthError, resolveSameOriginAuthDomain } from '../firebase/config';
 
 function makeProfile(overrides: Partial<UserProfile> = {}): UserProfile {
   return {
@@ -156,11 +156,46 @@ describe('RBAC, Admin Bootstrapping & Pending Blind-Drop Helpers', () => {
     expect(matchesAnimalFilter(unverifiedPet, { ...INITIAL_FILTER_STATE, unverifiedOnly: false })).toBe(true);
   });
 
-  it('maps Firebase Email/Password auth error codes to clear user-facing messages', () => {
+  it('maps Firebase Email/Password auth error codes to clear localized user-facing messages', () => {
     expect(mapEmailAuthError({ code: 'auth/operation-not-allowed' })).toContain('Firebase Console');
+    expect(mapEmailAuthError({ code: 'auth/operation-not-allowed' })).toContain('Sign in with Google');
+    expect(mapEmailAuthError({ code: 'auth/operation-not-allowed' }, 'uk')).toContain(
+      'Увійти через Google'
+    );
     expect(mapEmailAuthError({ code: 'auth/invalid-credential' })).toContain('Invalid email or password');
     expect(mapEmailAuthError({ code: 'auth/email-already-in-use' })).toContain('already exists');
     expect(mapEmailAuthError({ code: 'auth/weak-password' })).toContain('6 characters');
     expect(mapEmailAuthError({ code: 'auth/invalid-email' })).toContain('valid email');
+  });
+
+  it('keeps authorized firebaseapp.com authDomain on web.app (preventing redirect_uri_mismatch) and matches same-origin on firebaseapp.com', () => {
+    expect(
+      resolveSameOriginAuthDomain(
+        'gen-lang-client-0542576536.firebaseapp.com',
+        false,
+        'gen-lang-client-0542576536.web.app'
+      )
+    ).toBe('gen-lang-client-0542576536.firebaseapp.com');
+    expect(
+      resolveSameOriginAuthDomain(
+        'custom.firebaseapp.com',
+        false,
+        'gen-lang-client-0542576536.firebaseapp.com'
+      )
+    ).toBe('gen-lang-client-0542576536.firebaseapp.com');
+    expect(
+      resolveSameOriginAuthDomain(
+        'gen-lang-client-0542576536.firebaseapp.com',
+        false,
+        'localhost:5173'
+      )
+    ).toBe('gen-lang-client-0542576536.firebaseapp.com');
+    expect(
+      resolveSameOriginAuthDomain(
+        'gen-lang-client-0542576536.firebaseapp.com',
+        true,
+        'gen-lang-client-0542576536.firebaseapp.com'
+      )
+    ).toBe('gen-lang-client-0542576536.firebaseapp.com');
   });
 });

@@ -216,7 +216,7 @@ export const SearchFilterBar: React.FC<{
                   aria-hidden="true"
                 />
                 <input
-                  type="search"
+                  type="text"
                   value={filter.volunteerQuery}
                   onChange={(e) => {
                     const nextVal = e.target.value;

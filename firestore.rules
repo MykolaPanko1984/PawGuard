@@ -265,7 +265,8 @@ service cloud.firestore {
     match /users/{userId} {
       // Blocked and pending users may still get their own profile so the client can render status & blockReason.
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
-      allow list: if isAdmin();
+      // Admins may list all users; approved users may query approved team members for the volunteer filter dropdown.
+      allow list: if isAdmin() || (isApprovedUser() && resource.data.status == 'approved');
 
       allow create: if isSignedIn() &&
         isValidId(userId) &&

@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -392,4 +393,140 @@ class VolunteerSterilizationFilterTest {
         composeTestRule.onNodeWithTag("my_pets_filter_chip").assertDoesNotExist()
         composeTestRule.onNodeWithTag("sterilization_filter_sterilized").assertDoesNotExist()
     }
+
+    @Test
+    fun volunteerDirectory_includesApprovedVolunteersAndAdminsWithZeroPetsAndAdminHoldsVolunteerRole() {
+        assertTrue("Admin role must also hold volunteer role", UserRole.ADMIN.hasVolunteerRole())
+        assertTrue("Volunteer role holds volunteer role", UserRole.VOLUNTEER.hasVolunteerRole())
+        assertTrue("Viewer role does not hold volunteer role", !UserRole.VIEWER.hasVolunteerRole())
+
+        val admin1 = UserProfile(
+            id = "u_admin_1",
+            uid = "u_admin_1",
+            displayName = "Nick Panko",
+            email = "punkfranuk@gmail.com",
+            role = UserRole.ADMIN.wireValue,
+            status = UserStatus.APPROVED.wireValue
+        )
+        val admin2 = UserProfile(
+            id = "u_admin_2",
+            uid = "u_admin_2",
+            displayName = "Nick Panko",
+            email = "testtraveler23@gmail.com",
+            role = UserRole.ADMIN.wireValue,
+            status = UserStatus.APPROVED.wireValue
+        )
+        val olehVolunteer = UserProfile(
+            id = "u_oleh",
+            uid = "u_oleh",
+            displayName = "Oleh Brylkovsky",
+            email = "olehbr29@gmail.com",
+            role = UserRole.VOLUNTEER.wireValue,
+            status = UserStatus.APPROVED.wireValue
+        )
+        val pendingUser = UserProfile(
+            id = "u_pending",
+            uid = "u_pending",
+            displayName = "Pending Applicant",
+            email = "pending@pawguard.test",
+            role = UserRole.VOLUNTEER.wireValue,
+            status = UserStatus.PENDING.wireValue
+        )
+        val blockedUser = UserProfile(
+            id = "u_blocked",
+            uid = "u_blocked",
+            displayName = "Blocked User",
+            email = "blocked@pawguard.test",
+            role = UserRole.VOLUNTEER.wireValue,
+            status = UserStatus.BLOCKED.wireValue
+        )
+        val viewerUser = UserProfile(
+            id = "u_viewer",
+            uid = "u_viewer",
+            displayName = "Viewer Only",
+            email = "viewer@pawguard.test",
+            role = UserRole.VIEWER.wireValue,
+            status = UserStatus.APPROVED.wireValue
+        )
+
+        val legacyAdminPet = AnimalRecord(
+            id = "pet_legacy_admin",
+            name = "Patron",
+            species = AnimalSpecies.DOG.name,
+            status = AnimalStatus.ON_STREET.name,
+            createdByUid = "u_admin_1",
+            createdByName = "Nick Panko",
+            createdByEmail = "",
+            createdAt = Timestamp(1_760_000_500L, 0),
+            updatedAt = Timestamp(1_760_000_500L, 0)
+        )
+
+        // Pure extractor: includes both admins & Oleh (0 pets), excludes pending/blocked/viewer
+        val extracted = PawGuardViewModel.extractVolunteerOptions(
+            allAnimals = listOf(legacyAdminPet),
+            currentProfile = admin1,
+            directoryUsers = listOf(admin1, admin2, olehVolunteer, pendingUser, blockedUser, viewerUser)
+        )
+        assertEquals(listOf("u_admin_1", "u_admin_2", "u_oleh"), extracted.map { it.uid })
+        assertEquals("Nick Panko (punkfranuk@gmail.com)", extracted[0].formattedLabel)
+        assertEquals(1, extracted[0].petCount)
+        assertEquals("Nick Panko (testtraveler23@gmail.com)", extracted[1].formattedLabel)
+        assertEquals(0, extracted[1].petCount)
+        assertEquals("Oleh Brylkovsky (olehbr29@gmail.com)", extracted[2].formattedLabel)
+        assertEquals(0, extracted[2].petCount)
+
+        // ViewModel + Compose integration: searching "oleh" in Volunteer dropdown finds 0-pet volunteer Oleh
+        val repo = FakePawGuardRepository(
+            actorUid = "u_admin_1",
+            actorName = "Nick Panko",
+            initialProfile = admin1,
+            initialAnimals = listOf(legacyAdminPet),
+            initialUsers = listOf(admin1, admin2, olehVolunteer, pendingUser, blockedUser, viewerUser)
+        )
+        val languagePrefs = FakeLanguagePreferences(AppLanguage.EN)
+        val viewModel = createViewModel(
+            repo = repo,
+            uid = "u_admin_1",
+            email = "punkfranuk@gmail.com",
+            displayName = "Nick Panko",
+            languagePrefs = languagePrefs
+        )
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides EnStrings) {
+                PawGuardTheme {
+                    PawGuardAuthenticatedShell(
+                        currentUserId = "u_admin_1",
+                        languagePreferences = languagePrefs,
+                        deepLinkAnimalId = null,
+                        onDeepLinkConsumed = {},
+                        viewModelOverride = viewModel
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Navigate to Animals and open Volunteer filter sheet
+        composeTestRule.onNodeWithTag("nav_tab_animals").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("volunteer_filter_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("volunteer_search_input").performTextInput("oleh")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("volunteer_option_u_oleh").assertIsDisplayed()
+
+        // Dismiss sheet and verify Admin tab shows + Volunteer badge on Admin accounts
+        composeTestRule.onNodeWithTag("volunteer_option_u_oleh").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("nav_tab_admin").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("admin_dashboard_screen")
+            .performScrollToNode(hasAnyDescendant(hasTestTag("admin_also_volunteer_badge_u_admin_1")))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("admin_also_volunteer_badge_u_admin_1")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
 }
+

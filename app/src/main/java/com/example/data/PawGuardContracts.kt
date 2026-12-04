@@ -29,6 +29,7 @@ interface PawGuardRepositoryContract {
     suspend fun ensureUserProfile(preferredLanguage: String): Result<UserProfile>
     fun observeUserProfile(uid: String): Flow<UserProfile?>
     fun observeAllUsersForAdmin(): Flow<List<UserProfile>>
+    fun observeApprovedDirectoryUsers(): Flow<List<UserProfile>>
     fun observeAnimals(): Flow<AnimalsSnapshotResult>
     fun observeAnimalMedia(animalId: String): Flow<List<AnimalMedia>>
     fun observeActivityLogs(isAdmin: Boolean, currentUid: String): Flow<List<ActivityLog>>

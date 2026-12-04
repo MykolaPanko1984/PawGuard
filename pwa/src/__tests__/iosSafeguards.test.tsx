@@ -128,10 +128,13 @@ describe('iOS Safari PWA safeguards', () => {
     const firebaseCfgSrc = readFileSync(resolve(__dirname, '../firebase/config.ts'), 'utf8');
     expect(firebaseCfgSrc).toContain('popupRedirectResolver: browserPopupRedirectResolver');
     expect(firebaseCfgSrc).toContain('Emulator sign-in is disabled outside emulator mode.');
+    expect(firebaseCfgSrc).toContain('[browserLocalPersistence, indexedDBLocalPersistence]');
+    expect(firebaseCfgSrc).not.toContain('preferRedirect');
 
     const authSrc = readFileSync(resolve(__dirname, '../components/AuthScreen.tsx'), 'utf8');
     expect(authSrc).toContain('{isEmulatorMode && (');
     expect(authSrc).toContain('data-testid="google_sign_in_button"');
+    expect(authSrc).toContain('safe-top-pad safe-bottom-pad');
 
     expect(editorSrc).toContain('noValidate');
     expect(editorSrc).toContain('data-testid="editor_name_error"');

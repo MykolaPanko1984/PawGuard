@@ -240,6 +240,35 @@ class PawGuardRepository(
         )
     }
 
+    override fun observeApprovedDirectoryUsers(): Flow<List<UserProfile>> = flow {
+        val uid = requireUserId()
+        val path = "users"
+        emitAll(
+            db.collection("users")
+                .whereEqualTo("status", UserStatus.APPROVED.wireValue)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        UserProfile::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                        .filter { it.isApprovedVolunteerOrAdmin() }
+                        .sortedBy { it.displayName.lowercase() }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val toLog = firestoreError ?: (error as? Exception)
+                    if (toLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(toLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
     override fun observeAnimals(): Flow<AnimalsSnapshotResult> = flow {
         val uid = requireUserId()
         val path = "animals"

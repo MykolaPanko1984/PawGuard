@@ -8,7 +8,7 @@ export const BlockedAccountView: React.FC = () => {
   return (
     <div
       data-testid="blocked_account_screen"
-      className="app-shell-dvh safe-top safe-bottom flex flex-col justify-between bg-bg px-5 py-6"
+      className="app-shell-dvh safe-top-pad safe-bottom-pad flex flex-col justify-between bg-bg px-5"
     >
       <div className="mx-auto flex w-full max-w-md items-center justify-end">
         <div className="inline-flex rounded-full border border-border bg-surface p-1 shadow-sm">

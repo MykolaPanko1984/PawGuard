@@ -66,6 +66,14 @@ select {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+.safe-top-pad {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 1.5rem);
+}
+
+.safe-bottom-pad {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1.5rem);
+}
+
 .leaflet-container {
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
   background: rgb(var(--surface-variant));

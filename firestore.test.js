@@ -1955,6 +1955,74 @@ test("Animals: sterilizationStatus enum & denormalized createdByEmail immutabili
   );
 });
 
+test("Users directory: approved users can list approved team members for volunteer dropdown while pending/blocked remain blocked", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 3000);
+  const APPROVED_VOL_2 = "approved_oleh_uid";
+  const PENDING_UID = "pending_dir_uid";
+  const BLOCKED_UID = "blocked_dir_uid";
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(ADMIN_UID).update({ status: "approved" });
+    await db.collection("users").doc(VOLUNTEER_UID).update({ status: "approved" });
+    await db.collection("users").doc(APPROVED_VOL_2).set({
+      uid: APPROVED_VOL_2,
+      displayName: "Oleh Brylkovsky",
+      email: "olehbr29@gmail.com",
+      role: "volunteer",
+      status: "approved",
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("users").doc(PENDING_UID).set({
+      uid: PENDING_UID,
+      displayName: "Pending Applicant",
+      email: "pending@example.com",
+      role: "volunteer",
+      status: "pending",
+      preferredLanguage: "en",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("users").doc(BLOCKED_UID).set({
+      uid: BLOCKED_UID,
+      displayName: "Blocked Account",
+      email: "blocked@example.com",
+      role: "volunteer",
+      status: "blocked",
+      preferredLanguage: "en",
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const volDb = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
+  const pendingDb = testEnv.authenticatedContext(PENDING_UID).firestore();
+  const blockedDb = testEnv.authenticatedContext(BLOCKED_UID).firestore();
+
+  // Approved volunteer CAN list approved team directory (for volunteer filter dropdown)
+  const snap = await assertSucceeds(
+    volDb.collection("users").where("status", "==", "approved").get()
+  );
+  const returnedIds = snap.docs.map((d) => d.id).sort();
+  assert.ok(returnedIds.includes(ADMIN_UID), "Approved admin must be returned in approved directory");
+  assert.ok(returnedIds.includes(APPROVED_VOL_2), "Approved volunteer with 0 pets must be returned");
+  assert.ok(!returnedIds.includes(PENDING_UID), "Pending user must never be returned");
+  assert.ok(!returnedIds.includes(BLOCKED_UID), "Blocked user must never be returned");
+
+  // Approved volunteer still CANNOT list pending, blocked, unfiltered /users, or direct-get another profile
+  await assertFails(volDb.collection("users").where("status", "==", "pending").get());
+  await assertFails(volDb.collection("users").where("status", "==", "blocked").get());
+  await assertFails(volDb.collection("users").get());
+  await assertFails(volDb.collection("users").doc(APPROVED_VOL_2).get());
+
+  // Pending & blocked users CANNOT query approved directory (SEC-FILT-01 preserved)
+  await assertFails(pendingDb.collection("users").where("status", "==", "approved").get());
+  await assertFails(blockedDb.collection("users").where("status", "==", "approved").get());
+});
+
 
 
 

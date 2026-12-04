@@ -4,11 +4,13 @@ import {
   AnimalRecord,
   INITIAL_FILTER_STATE,
   REGISTRY_SCOPE_PUBLIC,
+  UserProfile,
   applyFilterToUrlSearchParams,
   countActiveFilters,
   extractVolunteerOptions,
   filterAndSortAnimals,
   formatVolunteerDisplay,
+  hasVolunteerRole,
   parseFilterFromSearchParams,
   resolveSterilizationStatus,
   syncSterilizationTags
@@ -108,6 +110,109 @@ describe('Volunteer composite display & option extraction', () => {
       formattedLabel: 'bob@pawguard.test',
       petCount: 1
     });
+  });
+
+  it('includes approved volunteers and admins with 0 pets from directory while excluding pending/blocked/viewers', () => {
+    expect(hasVolunteerRole('admin')).toBe(true);
+    expect(hasVolunteerRole('volunteer')).toBe(true);
+    expect(hasVolunteerRole('viewer')).toBe(false);
+
+    const makeUser = (overrides: Partial<UserProfile> & { uid: string }): UserProfile => ({
+      id: overrides.uid,
+      displayName: 'User',
+      email: 'user@example.com',
+      role: 'volunteer',
+      status: 'approved',
+      statusUpdatedBy: null,
+      statusUpdatedAt: null,
+      blockReason: null,
+      preferredLanguage: 'en',
+      createdAt: null,
+      updatedAt: null,
+      ...overrides
+    });
+
+    const directoryUsers: UserProfile[] = [
+      makeUser({
+        uid: 'u_admin_1',
+        displayName: 'Nick Panko',
+        email: 'punkfranuk@gmail.com',
+        role: 'admin',
+        status: 'approved',
+        preferredLanguage: 'uk'
+      }),
+      makeUser({
+        uid: 'u_admin_2',
+        displayName: 'Nick Panko',
+        email: 'testtraveler23@gmail.com',
+        role: 'admin',
+        status: 'approved',
+        preferredLanguage: 'uk'
+      }),
+      makeUser({
+        uid: 'u_oleh',
+        displayName: 'Oleh Brylkovsky',
+        email: 'olehbr29@gmail.com',
+        role: 'volunteer',
+        status: 'approved',
+        preferredLanguage: 'uk'
+      }),
+      makeUser({
+        uid: 'u_pending',
+        displayName: 'Pending Person',
+        email: 'pending@example.com',
+        role: 'volunteer',
+        status: 'pending'
+      }),
+      makeUser({
+        uid: 'u_blocked',
+        displayName: 'Blocked Person',
+        email: 'blocked@example.com',
+        role: 'volunteer',
+        status: 'blocked'
+      }),
+      makeUser({
+        uid: 'u_viewer',
+        displayName: 'Read Only Viewer',
+        email: 'viewer@example.com',
+        role: 'viewer',
+        status: 'approved'
+      })
+    ];
+
+    const pets = [
+      makePet({
+        id: 'p_admin1',
+        createdByUid: 'u_admin_1',
+        createdByName: 'Nick Panko',
+        createdByEmail: '' // legacy animal missing email, should inherit from directory
+      })
+    ];
+
+    const options = extractVolunteerOptions(pets, directoryUsers[0], directoryUsers);
+    expect(options.map((v) => v.uid)).toEqual(['u_admin_1', 'u_admin_2', 'u_oleh']);
+    expect(options.find((v) => v.uid === 'u_admin_1')).toMatchObject({
+      formattedLabel: 'Nick Panko (punkfranuk@gmail.com)',
+      petCount: 1
+    });
+    expect(options.find((v) => v.uid === 'u_admin_2')).toMatchObject({
+      formattedLabel: 'Nick Panko (testtraveler23@gmail.com)',
+      petCount: 0
+    });
+    expect(options.find((v) => v.uid === 'u_oleh')).toMatchObject({
+      formattedLabel: 'Oleh Brylkovsky (olehbr29@gmail.com)',
+      petCount: 0
+    });
+
+    // Lookup also lets volunteerQuery match legacy pet missing createdByEmail
+    const lookup = new Map(options.map((v) => [v.uid, v]));
+    const matchedByEmail = filterAndSortAnimals(
+      pets,
+      { ...INITIAL_FILTER_STATE, volunteerQuery: 'punkfranuk@gmail.com' },
+      'u_admin_1',
+      lookup
+    );
+    expect(matchedByEmail.map((p) => p.id)).toEqual(['p_admin1']);
   });
 });
 

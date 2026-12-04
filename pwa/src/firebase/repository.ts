@@ -40,6 +40,7 @@ import {
   UserRole,
   UserStatus,
   buildNextUpdateHistory,
+  isApprovedVolunteerOrAdmin,
   isBootstrappedAdminEmail,
   isProtectedAdminEmail,
   normalizeRecordHistoryAction,
@@ -416,6 +417,29 @@ export function observeAllUsersForAdmin(
     (snap) => {
       const users = snap.docs
         .map(parseUserDoc)
+        .sort((a, b) => a.displayName.localeCompare(b.displayName));
+      onNext(users);
+    },
+    (err) => onError(err)
+  );
+}
+
+/**
+ * Observes approved volunteers & admins for the volunteer filter dropdown.
+ * Strictly obeys firestore.rules: requires status == 'approved' filter and approved caller.
+ */
+export function observeApprovedDirectoryUsers(
+  db: Firestore,
+  onNext: (users: UserProfile[]) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  const q = query(collection(db, 'users'), where('status', '==', 'approved'));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const users = snap.docs
+        .map(parseUserDoc)
+        .filter((u) => isApprovedVolunteerOrAdmin(u))
         .sort((a, b) => a.displayName.localeCompare(b.displayName));
       onNext(users);
     },

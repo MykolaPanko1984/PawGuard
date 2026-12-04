@@ -48,9 +48,16 @@ export const AlertsProfileView: React.FC = () => {
             </div>
             {profile && (
               <div className="flex flex-col items-end gap-1">
-                <span className="rounded-full bg-primary-container px-3 py-1 text-xs font-bold text-primary">
-                  {strings.roleLabels[profile.role]}
-                </span>
+                <div className="flex flex-wrap items-center justify-end gap-1">
+                  <span className="rounded-full bg-primary-container px-3 py-1 text-xs font-bold text-primary">
+                    {strings.roleLabels[profile.role]}
+                  </span>
+                  {profile.role === 'admin' && (
+                    <span className="rounded-full border border-primary/30 bg-primary-container/50 px-2.5 py-1 text-[11px] font-semibold text-primary">
+                      + {strings.roleLabels.volunteer}
+                    </span>
+                  )}
+                </div>
                 <AccountStatusPill status={profile.status} strings={strings} />
               </div>
             )}

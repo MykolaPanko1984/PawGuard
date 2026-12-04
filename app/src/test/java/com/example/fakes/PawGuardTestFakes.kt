@@ -261,6 +261,13 @@ class FakePawGuardRepository(
     override fun observeAllUsersForAdmin(): Flow<List<UserProfile>> =
         _profiles.map { it.values.toList() }
 
+    override fun observeApprovedDirectoryUsers(): Flow<List<UserProfile>> =
+        _profiles.map { map ->
+            map.values
+                .filter { it.isApprovedVolunteerOrAdmin() }
+                .sortedBy { it.displayName.lowercase() }
+        }
+
     override fun observeAnimals(): Flow<AnimalsSnapshotResult> = flow {
         observeAnimalsSubscriptions++
         val error = animalsLoadError
