@@ -42,12 +42,14 @@ jobs:
         working-directory: pwa
         run: npm ci
 
-      - name: TypeScript typecheck
+      - name: TypeScript typecheck (App & E2E)
         if: github.event_name != 'pull_request'
         working-directory: pwa
-        run: npm run typecheck
+        run: |
+          npm run typecheck
+          npm run typecheck:e2e
 
-      - name: Run PWA unit & component tests
+      - name: Run PWA unit & iPhone safeguard tests
         if: github.event_name != 'pull_request'
         working-directory: pwa
         run: npm test
@@ -68,13 +70,17 @@ jobs:
           VITE_GEMINI_FALLBACK_MODEL: ${{ vars.VITE_GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash-lite' }}
         run: npm run build
 
-      - name: Verify Service Worker excludes /__/auth redirects
+      - name: Verify Service Worker & iPhone/Volunteer bundle safeguards
         run: |
           if ! grep -q '__/' pwa/dist/sw.js; then
             echo "ERROR: Generated sw.js is missing navigateFallbackDenylist for /__/"
             exit 1
           fi
-          echo "Verified sw.js excludes /__/ Firebase Auth routes."
+          if ! grep -rq 'admin_also_volunteer_badge_' pwa/dist/assets/; then
+            echo "ERROR: Built PWA bundle is missing admin + volunteer directory updates"
+            exit 1
+          fi
+          echo "Verified sw.js excludes /__/ Firebase Auth routes and bundle contains volunteer directory safeguards."
 
       - name: Check Firebase deploy secret availability
         id: deploy_guard

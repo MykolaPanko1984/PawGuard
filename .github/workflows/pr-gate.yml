@@ -70,37 +70,54 @@ jobs:
           npm ci --no-audit --no-fund
           npm --prefix pwa ci --no-audit --no-fund
 
-      - name: Type-check PWA
-        run: npm --prefix pwa run typecheck
+      - name: Type-check PWA & E2E suite
+        run: |
+          npm --prefix pwa run typecheck
+          npm --prefix pwa run typecheck:e2e
 
-      - name: Run PWA unit tests
+      - name: Run PWA unit & iPhone safeguard tests
         run: npm --prefix pwa run test
 
-      - name: Cache Playwright browsers
+      - name: Run Firestore security rules tests
+        run: npm run test:rules
+
+      - name: Cache Playwright browsers (Chromium & WebKit)
         id: playwright-cache
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('pwa/package-lock.json') }}-chromium
+          key: playwright-${{ runner.os }}-${{ hashFiles('pwa/package-lock.json') }}-chromium-webkit
 
-      - name: Install Playwright Chromium
+      - name: Install Playwright Chromium & WebKit (iPhone Safari engine)
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         working-directory: pwa
-        run: npx playwright install chromium
+        run: npx playwright install chromium webkit
 
       - name: Install Playwright system dependencies
         working-directory: pwa
-        run: npx playwright install-deps chromium
+        run: npx playwright install-deps chromium webkit
 
-      - name: Run Playwright E2E against Firebase Auth and Firestore Emulators
+      - name: Run Playwright E2E (Pixel 7 Chromium & iPhone 14 WebKit) against Firebase Emulators
         env:
+          CI: 'true'
           E2E_WEB_EMAIL: ${{ secrets.E2E_WEB_EMAIL || 'e2e-web@pawguard.test' }}
           E2E_WEB_PASSWORD: ${{ secrets.E2E_WEB_PASSWORD || 'PawGuardWebE2E!2026' }}
         run: |
           ./node_modules/.bin/firebase emulators:exec \
             --project demo-pawguard \
             --only auth,firestore \
-            'npm --prefix pwa run test:e2e -- --project="Pixel 7 (Chromium)" --workers=2'
+            'npm --prefix pwa run test:e2e -- --project="Pixel 7 (Chromium)" --project="iPhone 14 (WebKit)" --workers=2'
+
+      - name: Upload Playwright failure traces & screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-gate-playwright-report
+          path: |
+            pwa/playwright-report/
+            pwa/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   android-tests:
     name: Android Unit Tests
