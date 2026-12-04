@@ -33,6 +33,7 @@ import com.example.model.UserRole
 import com.example.ui.screens.AlertsProfileScreen
 import com.example.ui.screens.AnimalEditorScreen
 import com.example.ui.screens.RescueMapScreen
+import com.example.ui.screens.resolveInitialMapCenter
 import com.example.ui.theme.PawGuardTheme
 import com.example.viewmodel.AiParseState
 import com.example.viewmodel.AnimalFilters
@@ -60,6 +61,64 @@ class PawGuardPlatformBehaviorRobolectricTest {
 
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    @Test
+    fun `map center fallback prefers saved location then animal then Kyiv`() {
+        assertEquals(
+            48.9226 to 24.7111,
+            resolveInitialMapCenter(48.9226 to 24.7111, 50.4501 to 30.5234)
+        )
+        assertEquals(
+            48.9226 to 24.7111,
+            resolveInitialMapCenter(null, 48.9226 to 24.7111)
+        )
+        assertEquals(
+            50.4501 to 30.5234,
+            resolveInitialMapCenter(null, null)
+        )
+        assertEquals(
+            48.9226 to 24.7111,
+            resolveInitialMapCenter(91.0 to 200.0, 48.9226 to 24.7111)
+        )
+    }
+
+    @Test
+    fun `map restores the saved center before animal or city fallback`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).denyPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
+        app.getSharedPreferences("map_center_preferences", Context.MODE_PRIVATE)
+            .edit()
+            .putString("last_latitude", "48.9226")
+            .putString("last_longitude", "24.7111")
+            .commit()
+
+        var capturedAddCoords: Pair<Double, Double>? = null
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides EnStrings) {
+                PawGuardTheme {
+                    RescueMapScreen(
+                        animals = emptyList(),
+                        filters = AnimalFilters(),
+                        userRole = UserRole.VOLUNTEER,
+                        onStatusFilterChange = {},
+                        onToggleUrgentOnly = {},
+                        onUpdateAnimalStatus = { _, _ -> },
+                        onOpenAnimalDetail = {},
+                        onAddAnimalAtLocation = { lat, lon -> capturedAddCoords = lat to lon },
+                        onShowMessage = {}
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("map_add_animal_fab").performClick()
+        composeTestRule.waitForIdle()
+
+        val coords = requireNotNull(capturedAddCoords) { "Expected restored map center" }
+        assertEquals(48.9226, coords.first, 0.0001)
+        assertEquals(24.7111, coords.second, 0.0001)
+    }
 
     private fun permissionResultOwner(permissionResult: Boolean): ActivityResultRegistryOwner {
         val registry = object : ActivityResultRegistry() {
@@ -114,6 +173,50 @@ class PawGuardPlatformBehaviorRobolectricTest {
 
         assertFalse("GPS fetcher must not run when permission is denied", fetchInvoked)
         assertEquals(listOf(EnStrings.locationPermissionDenied), messages)
+    }
+
+    @Test
+    fun `already granted location permission centers map on startup without prompting`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
+        app.getSharedPreferences("map_center_preferences", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+
+        var fetchInvoked = false
+        var capturedAddCoords: Pair<Double, Double>? = null
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides EnStrings) {
+                PawGuardTheme {
+                    RescueMapScreen(
+                        animals = emptyList(),
+                        filters = AnimalFilters(),
+                        userRole = UserRole.VOLUNTEER,
+                        onStatusFilterChange = {},
+                        onToggleUrgentOnly = {},
+                        onUpdateAnimalStatus = { _, _ -> },
+                        onOpenAnimalDetail = {},
+                        onAddAnimalAtLocation = { lat, lon -> capturedAddCoords = lat to lon },
+                        onShowMessage = {},
+                        locationFetcher = LocationFetcher { onSuccess, _ ->
+                            fetchInvoked = true
+                            onSuccess(48.9226, 24.7111)
+                        }
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        assertTrue("Granted permission should trigger startup location lookup", fetchInvoked)
+        composeTestRule.onNodeWithTag("map_add_animal_fab").performClick()
+        composeTestRule.waitForIdle()
+
+        val coords = requireNotNull(capturedAddCoords) { "Expected captured map center" }
+        assertEquals(48.9226, coords.first, 0.0001)
+        assertEquals(24.7111, coords.second, 0.0001)
     }
 
     @Test

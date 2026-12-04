@@ -2,6 +2,8 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -116,6 +118,7 @@ import com.example.viewmodel.SearchScope
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.ln
 import kotlin.math.max
@@ -151,6 +154,33 @@ private fun computeCameraFitForAnimals(animals: List<AnimalRecord>): Triple<Doub
         (ln(360.0 / (span * 2.2)) / ln(2.0)).toInt().coerceIn(4, 15)
     }
     return Triple(centerLat, centerLon, zoom)
+}
+
+private const val MAP_CENTER_PREFERENCES = "map_center_preferences"
+private const val MAP_CENTER_LATITUDE_KEY = "last_latitude"
+private const val MAP_CENTER_LONGITUDE_KEY = "last_longitude"
+private const val DEFAULT_MAP_LATITUDE = 50.4501
+private const val DEFAULT_MAP_LONGITUDE = 30.5234
+
+internal fun resolveInitialMapCenter(
+    savedCenter: Pair<Double, Double>?,
+    animalCenter: Pair<Double, Double>?
+): Pair<Double, Double> {
+    if (savedCenter != null && isValidMapCenter(savedCenter.first, savedCenter.second)) return savedCenter
+    if (animalCenter != null && isValidMapCenter(animalCenter.first, animalCenter.second)) return animalCenter
+    return DEFAULT_MAP_LATITUDE to DEFAULT_MAP_LONGITUDE
+}
+
+private fun isValidMapCenter(latitude: Double, longitude: Double): Boolean =
+    latitude.isFinite() && latitude in -85.0..85.0 &&
+        longitude.isFinite() && longitude in -180.0..180.0
+
+private fun readSavedMapCenter(preferences: SharedPreferences): Pair<Double, Double>? {
+    val latitude = preferences.getString(MAP_CENTER_LATITUDE_KEY, null)?.toDoubleOrNull()
+        ?: return null
+    val longitude = preferences.getString(MAP_CENTER_LONGITUDE_KEY, null)?.toDoubleOrNull()
+        ?: return null
+    return (latitude to longitude).takeIf { isValidMapCenter(latitude, longitude) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -189,14 +219,28 @@ fun RescueMapScreen(
     val fusedLocationClient = remember(context) {
         LocationServices.getFusedLocationProviderClient(context)
     }
+    val mapCenterPreferences = remember(context) {
+        context.getSharedPreferences(MAP_CENTER_PREFERENCES, Context.MODE_PRIVATE)
+    }
+    val savedMapCenter = remember(mapCenterPreferences) {
+        readSavedMapCenter(mapCenterPreferences)
+    }
+    val initialMapCenter = resolveInitialMapCenter(
+        savedMapCenter,
+        animals.firstOrNull()?.let { it.latitude to it.longitude }
+    )
 
     var selectedPinId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingShelterAnimal by remember { mutableStateOf<AnimalRecord?>(null) }
     var showVolunteerSheet by remember { mutableStateOf(false) }
     var filtersExpanded by rememberSaveable { mutableStateOf(true) }
     var resultsSheetExpanded by rememberSaveable { mutableStateOf(false) }
-    var mapCenterLat by rememberSaveable { mutableDoubleStateOf(animals.firstOrNull()?.latitude ?: 50.4501) }
-    var mapCenterLon by rememberSaveable { mutableDoubleStateOf(animals.firstOrNull()?.longitude ?: 30.5234) }
+    var mapCenterLat by rememberSaveable { mutableDoubleStateOf(initialMapCenter.first) }
+    var mapCenterLon by rememberSaveable { mutableDoubleStateOf(initialMapCenter.second) }
+    var hasInitialCenterResolved by rememberSaveable {
+        mutableStateOf(savedMapCenter != null || animals.isNotEmpty())
+    }
+    var hasUserMovedMap by remember { mutableStateOf(false) }
     var fitZoom by rememberSaveable { mutableStateOf<Int?>(null) }
     var cameraRequestNonce by rememberSaveable { mutableIntStateOf(0) }
     var lastFittedFilterKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -240,6 +284,7 @@ fun RescueMapScreen(
         val isInitial = lastFittedFilterKey == null
         if (!isInitial && lastFittedFilterKey == filterBoundsKey) return@LaunchedEffect
         lastFittedFilterKey = filterBoundsKey
+        if (isInitial && (savedMapCenter != null || hasUserMovedMap)) return@LaunchedEffect
         // Only auto-fit when filters are actively narrowing or on initial non-empty dataset
         if (filters.activeFilterCount() > 0 || isInitial) {
             computeCameraFitForAnimals(animals)?.let { (lat, lon, z) ->
@@ -251,28 +296,39 @@ fun RescueMapScreen(
         }
     }
 
-    fun fetchFreshLocation() {
+    fun fetchFreshLocation(
+        showUnavailable: Boolean = true,
+        onlyIfMapUnchanged: Boolean = false
+    ) {
+        fun applyLocation(latitude: Double, longitude: Double) {
+            if (onlyIfMapUnchanged && hasUserMovedMap) return
+            if (!isValidMapCenter(latitude, longitude)) {
+                if (showUnavailable) onShowMessage(strings.locationUnavailable)
+                return
+            }
+            mapCenterLat = latitude
+            mapCenterLon = longitude
+            fitZoom = 15
+            cameraRequestNonce++
+            hasInitialCenterResolved = true
+            if (!onlyIfMapUnchanged) hasUserMovedMap = true
+        }
+
+        fun showUnavailableIfNeeded() {
+            if (showUnavailable) onShowMessage(strings.locationUnavailable)
+        }
+
         if (locationFetcher != null) {
             locationFetcher.fetchCurrentLocation(
-                onSuccess = { lat, lon ->
-                    mapCenterLat = lat
-                    mapCenterLon = lon
-                    fitZoom = 15
-                    cameraRequestNonce++
-                },
-                onUnavailable = {
-                    onShowMessage(strings.locationUnavailable)
-                }
+                onSuccess = { lat, lon -> applyLocation(lat, lon) },
+                onUnavailable = { showUnavailableIfNeeded() }
             )
             return
         }
         fusedLocationClient.lastLocation
             .addOnSuccessListener { loc ->
                 if (loc != null) {
-                    mapCenterLat = loc.latitude
-                    mapCenterLon = loc.longitude
-                    fitZoom = 15
-                    cameraRequestNonce++
+                    applyLocation(loc.latitude, loc.longitude)
                 } else {
                     val tokenSource = CancellationTokenSource()
                     fusedLocationClient.getCurrentLocation(
@@ -280,21 +336,38 @@ fun RescueMapScreen(
                         tokenSource.token
                     ).addOnSuccessListener { fresh ->
                         if (fresh != null) {
-                            mapCenterLat = fresh.latitude
-                            mapCenterLon = fresh.longitude
-                            fitZoom = 15
-                            cameraRequestNonce++
+                            applyLocation(fresh.latitude, fresh.longitude)
                         } else {
-                            onShowMessage(strings.locationUnavailable)
+                            showUnavailableIfNeeded()
                         }
                     }.addOnFailureListener {
-                        onShowMessage(strings.locationUnavailable)
+                        showUnavailableIfNeeded()
                     }
                 }
             }
             .addOnFailureListener {
-                onShowMessage(strings.locationUnavailable)
+                showUnavailableIfNeeded()
             }
+    }
+
+    LaunchedEffect(Unit) {
+        if (savedMapCenter != null || hasUserMovedMap) return@LaunchedEffect
+        val hasLocationPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasLocationPermission) {
+            fetchFreshLocation(showUnavailable = false, onlyIfMapUnchanged = true)
+        }
+    }
+
+    LaunchedEffect(mapCenterLat, mapCenterLon, hasInitialCenterResolved) {
+        if (!hasInitialCenterResolved) return@LaunchedEffect
+        delay(350)
+        mapCenterPreferences.edit()
+            .putString(MAP_CENTER_LATITUDE_KEY, mapCenterLat.toString())
+            .putString(MAP_CENTER_LONGITUDE_KEY, mapCenterLon.toString())
+            .apply()
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -308,6 +381,7 @@ fun RescueMapScreen(
     }
 
     fun requestGpsCenter() {
+        hasUserMovedMap = true
         val hasPerm = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.ACCESS_COARSE_LOCATION
@@ -336,6 +410,8 @@ fun RescueMapScreen(
                     selectedPinId = animal.id
                     mapCenterLat = animal.latitude
                     mapCenterLon = animal.longitude
+                    hasInitialCenterResolved = true
+                    hasUserMovedMap = true
                     cameraRequestNonce++
                 }
             },
@@ -343,6 +419,8 @@ fun RescueMapScreen(
                 if (isPendingUser && userRole.canWrite()) {
                     mapCenterLat = lat
                     mapCenterLon = lon
+                    hasInitialCenterResolved = true
+                    hasUserMovedMap = true
                     onAddAnimalAtLocation(lat, lon)
                 } else {
                     selectedPinId = null
@@ -350,6 +428,12 @@ fun RescueMapScreen(
                 }
             },
             onRequestMyLocation = { requestGpsCenter() },
+            onMapCenterChange = { lat, lon ->
+                mapCenterLat = lat
+                mapCenterLon = lon
+                hasInitialCenterResolved = true
+                hasUserMovedMap = true
+            },
             modifier = Modifier.fillMaxSize()
         )
 
