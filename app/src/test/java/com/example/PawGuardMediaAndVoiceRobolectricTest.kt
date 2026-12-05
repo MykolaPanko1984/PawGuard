@@ -2,6 +2,7 @@ package com.example
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.media.ExifInterface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -542,6 +543,36 @@ class PawGuardMediaAndVoiceRobolectricTest {
         }
         assertTrue("Encoded base64 must stay <= 205,000 chars for Firestore rule compliance", encoded.length <= 205_000)
         assertTrue("Encoded base64 must be non-empty", encoded.isNotEmpty())
+    }
+
+    @Test
+    fun mediaProcessor_appliesExifOrientationForPortraitAndLandscapePhotos() {
+        // Raw phone camera sensor captures landscape (40x20) and stores EXIF ROTATE_90 / ROTATE_270 for vertical ("book") photos
+        val portrait90Src = Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val portrait90 = MediaProcessor.applyExifOrientation(portrait90Src, ExifInterface.ORIENTATION_ROTATE_90)
+        assertEquals("EXIF ROTATE_90 must produce vertical (book) width", 20, portrait90.width)
+        assertEquals("EXIF ROTATE_90 must produce vertical (book) height", 40, portrait90.height)
+        assertTrue("Rotated portrait photo must have height > width", portrait90.height > portrait90.width)
+        portrait90.recycle()
+
+        val portrait270Src = Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+        val portrait270 = MediaProcessor.applyExifOrientation(portrait270Src, ExifInterface.ORIENTATION_ROTATE_270)
+        assertEquals("EXIF ROTATE_270 must produce vertical (book) width", 20, portrait270.width)
+        assertEquals("EXIF ROTATE_270 must produce vertical (book) height", 40, portrait270.height)
+        portrait270.recycle()
+
+        val landscapeNormalSrc = Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GREEN) }
+        val landscapeNormal = MediaProcessor.applyExifOrientation(landscapeNormalSrc, ExifInterface.ORIENTATION_NORMAL)
+        assertEquals("EXIF NORMAL must keep horizontal width", 40, landscapeNormal.width)
+        assertEquals("EXIF NORMAL must keep horizontal height", 20, landscapeNormal.height)
+        assertTrue("Landscape photo must keep width > height", landscapeNormal.width > landscapeNormal.height)
+        landscapeNormal.recycle()
+
+        val landscape180Src = Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.YELLOW) }
+        val landscape180 = MediaProcessor.applyExifOrientation(landscape180Src, ExifInterface.ORIENTATION_ROTATE_180)
+        assertEquals("EXIF ROTATE_180 must keep horizontal width", 40, landscape180.width)
+        assertEquals("EXIF ROTATE_180 must keep horizontal height", 20, landscape180.height)
+        landscape180.recycle()
     }
 
     @Test

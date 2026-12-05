@@ -400,6 +400,7 @@ class MedicalCardAiService : MedicalCardAiContract {
     }
 
     private fun decodeScaledImage(context: Context, uri: Uri): Bitmap? {
+        val orientation = MediaProcessor.readExifOrientation(context, uri)
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { stream ->
             BitmapFactory.decodeStream(stream, null, boundsOpts)
@@ -411,9 +412,10 @@ class MedicalCardAiService : MedicalCardAiContract {
             sampleSize *= 2
         }
         val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        return context.contentResolver.openInputStream(uri)?.use { stream ->
+        val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
             BitmapFactory.decodeStream(stream, null, decodeOpts)
-        }
+        } ?: return null
+        return MediaProcessor.applyExifOrientation(decoded, orientation)
     }
 
     companion object {

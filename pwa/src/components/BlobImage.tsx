@@ -6,6 +6,7 @@ interface BlobImageProps {
   mimeType?: string;
   alt: string;
   className?: string;
+  onDimensions?: (width: number, height: number) => void;
 }
 
 /**
@@ -16,7 +17,8 @@ export const BlobImage: React.FC<BlobImageProps> = ({
   base64,
   mimeType = 'image/jpeg',
   alt,
-  className
+  className,
+  onDimensions
 }) => {
   const [src, setSrc] = useState<string | null>(null);
 
@@ -47,6 +49,14 @@ export const BlobImage: React.FC<BlobImageProps> = ({
       alt={alt}
       loading="lazy"
       decoding="async"
+      style={{ imageOrientation: 'from-image' }}
+      onLoad={(e) => {
+        const w = e.currentTarget.naturalWidth;
+        const h = e.currentTarget.naturalHeight;
+        if (w > 0 && h > 0) {
+          onDimensions?.(w, h);
+        }
+      }}
       className={className}
     />
   );

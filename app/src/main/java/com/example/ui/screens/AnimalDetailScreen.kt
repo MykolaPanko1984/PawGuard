@@ -240,14 +240,18 @@ fun AnimalDetailScreen(
             if (photos.isNotEmpty()) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     itemsIndexed(photos, key = { _, it -> it.id }) { index, photo ->
+                        var isPortrait by remember(photo.id, photo.dataBase64) { mutableStateOf(false) }
+                        val cardWidth = if (isPortrait) 180.dp else 280.dp
+                        val cardHeight = if (isPortrait) 240.dp else 210.dp
                         Surface(
                             shape = RoundedCornerShape(22.dp),
                             shadowElevation = 4.dp,
                             modifier = Modifier
-                                .size(width = 270.dp, height = 210.dp)
+                                .size(width = cardWidth, height = cardHeight)
                                 .testTag("detail_photo_$index")
                                 .clickable {
                                     viewerPages = photos.mapIndexed { idx, item ->
@@ -266,6 +270,7 @@ fun AnimalDetailScreen(
                                 Base64PhotoBox(
                                     base64 = photo.dataBase64,
                                     contentDescription = photo.fileName,
+                                    onDimensions = { w, h -> isPortrait = h > w },
                                     modifier = Modifier.fillMaxSize()
                                 )
                                 Box(

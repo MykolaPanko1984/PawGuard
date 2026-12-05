@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -578,7 +579,8 @@ fun Base64PhotoBox(
     base64: String?,
     contentDescription: String,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Crop
+    contentScale: ContentScale = ContentScale.Crop,
+    onDimensions: ((Int, Int) -> Unit)? = null
 ) {
     val cachedBitmap = remember(base64) {
         if (base64.isNullOrBlank()) null else base64BitmapCache.get(bitmapCacheKey(base64))
@@ -601,6 +603,10 @@ fun Base64PhotoBox(
             base64BitmapCache.put(key, decoded)
         }
         value = decoded
+    }
+
+    LaunchedEffect(bitmap) {
+        bitmap?.let { onDimensions?.invoke(it.width, it.height) }
     }
 
     if (bitmap != null) {

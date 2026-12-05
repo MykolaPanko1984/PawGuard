@@ -1,4 +1,3 @@
-import imageCompression from 'browser-image-compression';
 import {
   MAX_COVER_BASE64_RULE_CHARS,
   MAX_MEDIA_BASE64_RULE_CHARS,
@@ -28,10 +27,30 @@ function releaseCanvas(canvas: HTMLCanvasElement): void {
   canvas.height = 0;
 }
 
-async function decodeToDrawable(
-  blob: Blob,
-  maxDimension: number
-): Promise<{
+/**
+ * Scales natural upright dimensions while strictly preserving portrait ("book": height > width)
+ * vs landscape (horizontal: width > height) orientation.
+ */
+export function computeOrientedDimensions(
+  naturalWidth: number,
+  naturalHeight: number,
+  maxEdge: number
+): { width: number; height: number } {
+  const safeW = Math.max(1, naturalWidth);
+  const safeH = Math.max(1, naturalHeight);
+  const scale = Math.min(1, maxEdge / Math.max(safeW, safeH));
+  return {
+    width: Math.max(1, Math.round(safeW * scale)),
+    height: Math.max(1, Math.round(safeH * scale))
+  };
+}
+
+/**
+ * Decodes an image Blob in its true upright EXIF orientation (`from-image`) WITHOUT passing
+ * `resizeWidth`/`resizeHeight` to `createImageBitmap` (which swaps/distorts portrait EXIF photos
+ * on several Chrome & WebKit builds).
+ */
+async function decodeUprightDrawable(blob: Blob): Promise<{
   source: CanvasImageSource;
   width: number;
   height: number;
@@ -39,43 +58,25 @@ async function decodeToDrawable(
 }> {
   if (typeof createImageBitmap === 'function') {
     try {
-      const probe = await createImageBitmap(blob);
-      const scale = Math.min(1, maxDimension / Math.max(probe.width, probe.height));
-      const targetW = Math.max(1, Math.round(probe.width * scale));
-      const targetH = Math.max(1, Math.round(probe.height * scale));
-      if (scale < 1) {
-        probe.close();
-        try {
-          const resized = await createImageBitmap(blob, {
-            resizeWidth: targetW,
-            resizeHeight: targetH,
-            resizeQuality: 'high'
-          });
-          return {
-            source: resized,
-            width: resized.width,
-            height: resized.height,
-            cleanup: () => resized.close()
-          };
-        } catch {
-          // Fallback to standard decode when Safari lacks resizeWidth option
-          const fallbackBmp = await createImageBitmap(blob);
-          return {
-            source: fallbackBmp,
-            width: fallbackBmp.width,
-            height: fallbackBmp.height,
-            cleanup: () => fallbackBmp.close()
-          };
-        }
-      }
+      const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
       return {
-        source: probe,
-        width: probe.width,
-        height: probe.height,
-        cleanup: () => probe.close()
+        source: bmp,
+        width: bmp.width,
+        height: bmp.height,
+        cleanup: () => bmp.close()
       };
     } catch {
-      // Fall through to HTMLImageElement decoding
+      try {
+        const fallbackBmp = await createImageBitmap(blob);
+        return {
+          source: fallbackBmp,
+          width: fallbackBmp.width,
+          height: fallbackBmp.height,
+          cleanup: () => fallbackBmp.close()
+        };
+      } catch {
+        // Fall through to HTMLImageElement decoding
+      }
     }
   }
 
@@ -98,31 +99,47 @@ async function decodeToDrawable(
   });
 }
 
-async function encodeWithinBase64Budget(
-  sourceBlob: Blob,
+function drawToBoundedCanvas(
+  source: CanvasImageSource,
+  sourceWidth: number,
+  sourceHeight: number,
+  maxEdge: number
+): HTMLCanvasElement {
+  const { width, height } = computeOrientedDimensions(sourceWidth, sourceHeight, maxEdge);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    releaseCanvas(canvas);
+    throw new Error('Canvas 2D context unavailable');
+  }
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(source, 0, 0, width, height);
+  return canvas;
+}
+
+function encodeCanvasWithinBudget(
+  baseCanvas: HTMLCanvasElement,
   initialMaxEdge: number,
   targetChars: number,
   hardCeilingChars: number
-): Promise<string> {
+): string {
   let maxEdge = initialMaxEdge;
   let lastBase64 = '';
 
   for (let pass = 0; pass < 4; pass++) {
-    const decoded = await decodeToDrawable(sourceBlob, maxEdge);
-    const canvas = document.createElement('canvas');
+    const workingCanvas = drawToBoundedCanvas(
+      baseCanvas,
+      baseCanvas.width,
+      baseCanvas.height,
+      maxEdge
+    );
     try {
-      const scale = Math.min(1, maxEdge / Math.max(decoded.width, decoded.height));
-      canvas.width = Math.max(1, Math.round(decoded.width * scale));
-      canvas.height = Math.max(1, Math.round(decoded.height * scale));
-
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Canvas 2D context unavailable');
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(decoded.source, 0, 0, canvas.width, canvas.height);
-
       for (const quality of [0.82, 0.72, 0.62, 0.5, 0.4]) {
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const dataUrl = workingCanvas.toDataURL('image/jpeg', quality);
         const raw = stripDataUrlPrefix(dataUrl);
         lastBase64 = raw;
         if (raw.length <= targetChars && raw.length <= hardCeilingChars) {
@@ -130,8 +147,7 @@ async function encodeWithinBase64Budget(
         }
       }
     } finally {
-      decoded.cleanup();
-      releaseCanvas(canvas);
+      releaseCanvas(workingCanvas);
     }
     maxEdge = Math.max(240, Math.round(maxEdge * 0.72));
   }
@@ -143,48 +159,44 @@ async function encodeWithinBase64Budget(
 }
 
 /**
- * Progressively downscales 12–48 MP iPhone photos one-by-one before Canvas JPEG encoding
- * to prevent iOS Safari WebKit canvas memory crashes, producing:
+ * Decodes a photo once in its upright EXIF orientation (`from-image`), draws it into a single
+ * bounded upright canvas (preserving vertical portrait vs horizontal landscape), and produces:
  *  - galleryBase64 <= 205,000 chars (under 220,000 firestore.rules cap)
- *  - coverBase64   <=  60,000 chars (well under 180,000 firestore.rules cap & 4x lower egress)
+ *  - coverBase64   <=  60,000 chars (well under 220,000 firestore.rules cap & 4x lower egress)
  */
 export async function compressPhotoForPawGuard(file: File): Promise<CompressedPhotoPair> {
-  let workingBlob: Blob = file;
-
-  // Step 1: Use browser-image-compression progressive downscaling on large files (> 1.5 MB)
-  // to safely shrink 12–48 MP iPhone photos before touching Canvas.
-  if (file.size > 1_500_000) {
-    try {
-      workingBlob = await imageCompression(file, {
-        maxSizeMB: 0.8,
-        maxWidthOrHeight: 1280,
-        useWebWorker: false,
-        fileType: 'image/jpeg'
-      });
-    } catch {
-      workingBlob = file;
-    }
+  const decoded = await decodeUprightDrawable(file);
+  let uprightMaster: HTMLCanvasElement | null = null;
+  try {
+    uprightMaster = drawToBoundedCanvas(decoded.source, decoded.width, decoded.height, 1024);
+  } finally {
+    // Immediately free the full-resolution camera bitmap before encoding JPEG passes
+    decoded.cleanup();
   }
 
-  const galleryBase64 = await encodeWithinBase64Budget(
-    workingBlob,
-    1024,
-    TARGET_MEDIA_BASE64_CHARS,
-    MAX_MEDIA_BASE64_RULE_CHARS
-  );
+  try {
+    const galleryBase64 = encodeCanvasWithinBudget(
+      uprightMaster,
+      1024,
+      TARGET_MEDIA_BASE64_CHARS,
+      MAX_MEDIA_BASE64_RULE_CHARS
+    );
 
-  const coverBase64 = await encodeWithinBase64Budget(
-    workingBlob,
-    480,
-    TARGET_COVER_BASE64_CHARS,
-    MAX_COVER_BASE64_RULE_CHARS
-  );
+    const coverBase64 = encodeCanvasWithinBudget(
+      uprightMaster,
+      480,
+      TARGET_COVER_BASE64_CHARS,
+      MAX_COVER_BASE64_RULE_CHARS
+    );
 
-  return {
-    galleryBase64,
-    coverBase64,
-    mimeType: 'image/jpeg'
-  };
+    return {
+      galleryBase64,
+      coverBase64,
+      mimeType: 'image/jpeg'
+    };
+  } finally {
+    releaseCanvas(uprightMaster);
+  }
 }
 
 /**

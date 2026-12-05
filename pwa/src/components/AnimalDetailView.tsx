@@ -60,6 +60,9 @@ export const AnimalDetailView: React.FC<{
 
   const [media, setMedia] = useState<AnimalMedia[]>([]);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const [photoOrientations, setPhotoOrientations] = useState<
+    Record<number, 'portrait' | 'landscape'>
+  >({});
   const [showOlderHistory, setShowOlderHistory] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [shelterPromptStatus, setShelterPromptStatus] = useState<AnimalStatus | null>(null);
@@ -284,21 +287,34 @@ export const AnimalDetailView: React.FC<{
         <div className="mx-auto max-w-xl space-y-4">
           {/* Gallery */}
           {galleryBase64List.length > 0 ? (
-            <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1">
-              {galleryBase64List.map((b64, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setLightboxImage(b64)}
-                  className="relative h-60 w-72 shrink-0 overflow-hidden rounded-2xl border border-border bg-surface-variant"
-                >
-                  <BlobImage
-                    base64={b64}
-                    alt={`${animal.name} photo ${idx + 1}`}
-                    className="h-full w-full object-cover"
-                  />
-                </button>
-              ))}
+            <div className="no-scrollbar flex items-center gap-2.5 overflow-x-auto pb-1">
+              {galleryBase64List.map((b64, idx) => {
+                const isPortrait = photoOrientations[idx] === 'portrait';
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    data-testid={`detail_photo_${idx}`}
+                    data-orientation={isPortrait ? 'portrait' : 'landscape'}
+                    onClick={() => setLightboxImage(b64)}
+                    className={`relative shrink-0 overflow-hidden rounded-2xl border border-border bg-surface-variant ${
+                      isPortrait ? 'h-64 w-48' : 'h-56 w-72'
+                    }`}
+                  >
+                    <BlobImage
+                      base64={b64}
+                      alt={`${animal.name} photo ${idx + 1}`}
+                      onDimensions={(w, h) => {
+                        const next = h > w ? 'portrait' : 'landscape';
+                        setPhotoOrientations((prev) =>
+                          prev[idx] === next ? prev : { ...prev, [idx]: next }
+                        );
+                      }}
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                );
+              })}
             </div>
           ) : (
             <div className="flex h-40 items-center justify-center rounded-2xl border border-dashed border-border bg-surface text-xs text-muted-fg">
