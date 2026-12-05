@@ -1,7 +1,6 @@
 ---
 name: PR Reviewer
 description: "Principal PR Reviewer that audits pull request diffs against PawGuard architecture, security, offline-first, and test quality rules, blocks accidental commits from untracked issue/, and returns structured [CODE]/[TEST] findings, a Verdict, and a deterministic ROUTE_TO directive (max 2 iterations)."
-model: ['Claude Sonnet 4', 'GPT-4.1', 'Gemini 2.5 Pro']
 tools: ['codebase', 'search', 'usages', 'problems']
 handoffs:
   - label: "Return [TEST] Findings to QA Automation"

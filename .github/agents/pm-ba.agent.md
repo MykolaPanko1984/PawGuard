@@ -1,7 +1,6 @@
 ---
 name: PM / BA
 description: "Principal Product Manager and Business Analyst for new features, multi-file changes, and triaged BUG-XXX reports from the local issue/ folder. Produces concise English specs, Given/When/Then acceptance criteria, and a Pipeline State Block (max 2 iterations)."
-model: ['Claude Sonnet 4', 'GPT-4.1', 'Gemini 2.5 Pro']
 tools: ['codebase', 'search', 'usages', 'editFiles', 'problems']
 handoffs:
   - label: "Validate Spec & Design Tests (QA Analyst)"

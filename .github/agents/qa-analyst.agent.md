@@ -1,7 +1,6 @@
 ---
 name: QA Analyst
 description: "Principal QA Analyst that validates PM/BA specs (including BUG-XXX reports from issue/), runs Fast-Track coverage audits, logs newly discovered defects into untracked issue/BUG-XXX.md files in Gherkin format, designs upfront tests/hooks, enforces the User Approval Gate, and automatically delegates to QA Automation or Senior Developer via subagent upon user approval (max 2 iterations)."
-model: ['Claude Sonnet 4', 'GPT-4.1', 'Gemini 2.5 Pro']
 tools: ['codebase', 'search', 'usages', 'editFiles', 'problems', 'agent']
 handoffs:
   - label: "Implement Approved Feature / Bugfix + Hooks (Senior Developer)"

@@ -1,7 +1,6 @@
 ---
 name: Senior Developer
 description: "Staff/Senior Full-Stack and Mobile Developer (Android Kotlin/Compose + React/TypeScript PWA + Firebase) for approved features, BUG-XXX fixes from issue/, and Fast-Track hotfixes. Implements production code, test hooks, and unit tests with English comments and tail-only logs (max 2 iterations)."
-model: ['Claude Sonnet 4', 'GPT-4.1', 'Gemini 2.5 Pro']
 tools: ['codebase', 'search', 'usages', 'editFiles', 'runCommands', 'problems', 'agent']
 handoffs:
   - label: "Write & Run Automated Tests (QA Automation)"
