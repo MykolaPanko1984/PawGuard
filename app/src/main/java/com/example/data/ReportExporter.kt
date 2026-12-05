@@ -38,12 +38,13 @@ object ReportExporter {
             // UTF-8 BOM so Excel and Google Sheets decode Ukrainian Cyrillic cleanly
             sb.append('\uFEFF')
             sb.appendLine(
-                "ID,Name,Species,Status,ShelterName,AdopterName,AdopterPhone,AdopterAddress,Age,Sex,TagNumber,UrgentAdoption,UrgentReason,HealthNotes,Vaccinations,Location,Latitude,Longitude,MedicalCard,Photos,Videos,CreatedBy,UpdatedAt"
+                "ID,Name,Species,Status,ShelterName,AdopterName,AdopterPhone,AdopterAddress,FosterName,FosterPhone,FosterAddress,Age,Sex,TagNumber,UrgentAdoption,UrgentReason,HealthNotes,Vaccinations,Location,Latitude,Longitude,MedicalCard,Photos,Videos,CreatedBy,UpdatedAt"
             )
             val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
             for (animal in animals) {
                 val updated = animal.updatedAt?.toDate()?.let { dateFmt.format(it) } ?: ""
                 val isPlaced = animal.resolvedStatus() == AnimalStatus.PLACED
+                val isFoster = animal.resolvedStatus() == AnimalStatus.IN_FOSTER
                 val shelterValue = if (animal.resolvedStatus() == AnimalStatus.IN_SHELTER) animal.shelterName else ""
                 val row = listOf(
                     animal.id,
@@ -54,6 +55,9 @@ object ReportExporter {
                     if (isPlaced) animal.adopterName else "",
                     if (isPlaced) animal.adopterPhone else "",
                     if (isPlaced) animal.adopterAddress else "",
+                    if (isFoster) animal.fosterName else "",
+                    if (isFoster) animal.fosterPhone else "",
+                    if (isFoster) animal.fosterAddress else "",
                     animal.age,
                     animal.resolvedSex().label(strings),
                     animal.tagNumber,

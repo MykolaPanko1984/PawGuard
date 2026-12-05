@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MyLocation
@@ -119,6 +120,7 @@ import com.example.ui.components.VoiceIntakeSheet
 import com.example.ui.components.isValidWebUrl
 import com.example.ui.theme.StatusPlacedGreen
 import com.example.ui.theme.adopterSectionColors
+import com.example.ui.theme.fosterSectionColors
 import com.example.viewmodel.AiParseState
 import com.example.viewmodel.VoiceParseState
 import com.google.android.gms.location.LocationServices
@@ -170,6 +172,9 @@ fun AnimalEditorScreen(
     var adopterName by rememberSaveable { mutableStateOf(existingAnimal?.adopterName ?: "") }
     var adopterPhone by rememberSaveable { mutableStateOf(existingAnimal?.adopterPhone ?: "") }
     var adopterAddress by rememberSaveable { mutableStateOf(existingAnimal?.adopterAddress ?: "") }
+    var fosterName by rememberSaveable { mutableStateOf(existingAnimal?.fosterName ?: "") }
+    var fosterPhone by rememberSaveable { mutableStateOf(existingAnimal?.fosterPhone ?: "") }
+    var fosterAddress by rememberSaveable { mutableStateOf(existingAnimal?.fosterAddress ?: "") }
     var age by rememberSaveable { mutableStateOf(existingAnimal?.age ?: "") }
     var sexName by rememberSaveable { mutableStateOf((existingAnimal?.resolvedSex() ?: AnimalSex.UNKNOWN).name) }
     var sterilizationWire by rememberSaveable {
@@ -537,30 +542,29 @@ fun AnimalEditorScreen(
     }
 
     val activeMedicalCardPages = remember(draftMedicalDocs, existingMedicalDocs, medicalCardName) {
-        val source = if (draftMedicalDocs.isNotEmpty()) {
-            draftMedicalDocs.mapIndexed { idx, doc ->
-                FullScreenMediaPage(
-                    id = doc.id,
-                    title = medicalCardName ?: doc.fileName,
-                    subtitle = if (draftMedicalDocs.size > 1) "${strings.pageLabel} ${idx + 1}/${draftMedicalDocs.size}" else doc.fileName,
-                    dataBase64 = doc.dataBase64,
-                    mimeType = doc.mimeType,
-                    localPdfPath = doc.localUri
-                )
-            }
-        } else {
-            existingMedicalDocs.mapIndexed { idx, doc ->
-                FullScreenMediaPage(
-                    id = doc.id,
-                    title = medicalCardName ?: doc.fileName,
-                    subtitle = if (existingMedicalDocs.size > 1) "${strings.pageLabel} ${idx + 1}/${existingMedicalDocs.size}" else doc.fileName,
-                    dataBase64 = doc.dataBase64,
-                    mimeType = doc.mimeType,
-                    localPdfPath = doc.localUri
-                )
-            }
+        val totalPages = existingMedicalDocs.size + draftMedicalDocs.size
+        val existingPages = existingMedicalDocs.mapIndexed { idx, doc ->
+            FullScreenMediaPage(
+                id = doc.id,
+                title = medicalCardName ?: doc.fileName.ifBlank { strings.medicalCardTitle },
+                subtitle = if (totalPages > 1) "${strings.pageLabel} ${idx + 1}/$totalPages" else doc.fileName,
+                dataBase64 = doc.dataBase64,
+                mimeType = doc.mimeType,
+                localPdfPath = doc.localUri
+            )
         }
-        source
+        val draftPages = draftMedicalDocs.mapIndexed { idx, doc ->
+            val pageNum = existingMedicalDocs.size + idx + 1
+            FullScreenMediaPage(
+                id = doc.id,
+                title = medicalCardName ?: doc.fileName.ifBlank { strings.medicalCardTitle },
+                subtitle = if (totalPages > 1) "${strings.pageLabel} $pageNum/$totalPages" else doc.fileName,
+                dataBase64 = doc.dataBase64,
+                mimeType = doc.mimeType,
+                localPdfPath = doc.localUri
+            )
+        }
+        existingPages + draftPages
     }
 
     Scaffold(
@@ -743,14 +747,26 @@ fun AnimalEditorScreen(
                         }
                     }
 
-                    if (!medicalCardName.isNullOrBlank()) {
+                    fun clearMedicalCardMetadata() {
+                        medicalCardName = null
+                        medicalCardMimeType = null
+                        medicalCardSummary = null
+                        pickedMedicalUriStr = null
+                        onResetAiState()
+                    }
+
+                    if (!medicalCardName.isNullOrBlank() ||
+                        !medicalCardSummary.isNullOrBlank() ||
+                        existingMedicalDocs.isNotEmpty() ||
+                        draftMedicalDocs.isNotEmpty()
+                    ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "📎 $medicalCardName" + if (activeMedicalCardPages.size > 1) {
+                                text = "📎 ${medicalCardName ?: strings.medicalCardTitle}" + if (activeMedicalCardPages.size > 1) {
                                     " (${activeMedicalCardPages.size} ${strings.pagesCountSuffix})"
                                 } else "",
                                 style = MaterialTheme.typography.labelMedium,
@@ -772,6 +788,227 @@ fun AnimalEditorScreen(
                                     Icon(Icons.Default.OpenInFull, contentDescription = null, modifier = Modifier.size(15.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text(strings.viewFullSize, maxLines = 1)
+                                }
+                            }
+                            if (existingMedicalDocs.isEmpty() && draftMedicalDocs.isEmpty()) {
+                                IconButton(
+                                    onClick = { clearMedicalCardMetadata() },
+                                    modifier = Modifier.testTag("editor_clear_medcard_btn")
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = strings.removeMedicalDoc,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (existingMedicalDocs.isNotEmpty() || draftMedicalDocs.isNotEmpty()) {
+                        val totalMedDocs = existingMedicalDocs.size + draftMedicalDocs.size
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            itemsIndexed(existingMedicalDocs, key = { _, it -> "existing_med_${it.id}" }) { index, existingDoc ->
+                                Box(modifier = Modifier.size(96.dp)) {
+                                    if (!existingDoc.dataBase64.isNullOrBlank()) {
+                                        Base64PhotoBox(
+                                            base64 = existingDoc.dataBase64,
+                                            contentDescription = existingDoc.fileName.ifBlank { strings.medicalCardTitle },
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .testTag("editor_existing_medcard_$index")
+                                                .clickable {
+                                                    viewerPages = activeMedicalCardPages
+                                                    viewerInitialIndex = index
+                                                }
+                                        )
+                                    } else {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surface,
+                                            shape = RoundedCornerShape(14.dp),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .testTag("editor_existing_medcard_$index")
+                                                .clickable {
+                                                    viewerPages = activeMedicalCardPages
+                                                    viewerInitialIndex = index
+                                                }
+                                        ) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center,
+                                                modifier = Modifier.padding(8.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Description,
+                                                    contentDescription = existingDoc.fileName.ifBlank { strings.medicalCardTitle },
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(26.dp)
+                                                )
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(
+                                                    text = existingDoc.fileName.ifBlank { "PDF" },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (totalMedDocs > 1) {
+                                        Surface(
+                                            color = Color.Black.copy(alpha = 0.65f),
+                                            shape = RoundedCornerShape(6.dp),
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(6.dp)
+                                        ) {
+                                            Text(
+                                                text = "${index + 1}/$totalMedDocs",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+
+                                    if (canDeleteExistingMedia(existingDoc)) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("editor_remove_existing_medcard_$index")
+                                                .clickable {
+                                                    if (existingDoc.id !in removedExistingMediaIds) {
+                                                        removedExistingMediaIds.add(existingDoc.id)
+                                                    }
+                                                    val remainingExisting = existingMedicalDocs.count { it.id != existingDoc.id }
+                                                    if (remainingExisting == 0 && draftMedicalDocs.isEmpty()) {
+                                                        clearMedicalCardMetadata()
+                                                    }
+                                                }
+                                        ) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(24.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.Black.copy(alpha = 0.72f))
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Close,
+                                                    contentDescription = strings.removeMedicalDoc,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            itemsIndexed(draftMedicalDocs, key = { _, it -> "draft_med_${it.id}" }) { index, draftDoc ->
+                                val viewerIdx = existingMedicalDocs.size + index
+                                Box(modifier = Modifier.size(96.dp)) {
+                                    if (!draftDoc.dataBase64.isNullOrBlank()) {
+                                        Base64PhotoBox(
+                                            base64 = draftDoc.dataBase64,
+                                            contentDescription = draftDoc.fileName.ifBlank { strings.medicalCardTitle },
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .testTag("editor_draft_medcard_$index")
+                                                .clickable {
+                                                    viewerPages = activeMedicalCardPages
+                                                    viewerInitialIndex = viewerIdx
+                                                }
+                                        )
+                                    } else {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surface,
+                                            shape = RoundedCornerShape(14.dp),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .testTag("editor_draft_medcard_$index")
+                                                .clickable {
+                                                    viewerPages = activeMedicalCardPages
+                                                    viewerInitialIndex = viewerIdx
+                                                }
+                                        ) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center,
+                                                modifier = Modifier.padding(8.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Description,
+                                                    contentDescription = draftDoc.fileName.ifBlank { strings.medicalCardTitle },
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(26.dp)
+                                                )
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(
+                                                    text = draftDoc.fileName.ifBlank { "PDF" },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (totalMedDocs > 1) {
+                                        Surface(
+                                            color = Color.Black.copy(alpha = 0.65f),
+                                            shape = RoundedCornerShape(6.dp),
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(6.dp)
+                                        ) {
+                                            Text(
+                                                text = "${viewerIdx + 1}/$totalMedDocs",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("editor_remove_draft_medcard_$index")
+                                            .clickable {
+                                                removeDraft(draftDoc)
+                                                val remainingDrafts = draftMedicalDocs.count { it.id != draftDoc.id }
+                                                if (existingMedicalDocs.isEmpty() && remainingDrafts == 0) {
+                                                    clearMedicalCardMetadata()
+                                                }
+                                            }
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(24.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.72f))
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Close,
+                                                contentDescription = strings.removeMedicalDoc,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -978,6 +1215,102 @@ fun AnimalEditorScreen(
                     }
                 }
 
+                if (status == AnimalStatus.IN_FOSTER) {
+                    val fosterColors = fosterSectionColors()
+                    val fosterFieldColors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedBorderColor = fosterColors.accentColor,
+                        focusedLabelColor = fosterColors.accentColor,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = fosterColors.containerColor,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, fosterColors.borderColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("editor_foster_section")
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(14.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Home,
+                                    contentDescription = null,
+                                    tint = fosterColors.accentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = strings.sectionFosterContact,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = fosterColors.accentColor
+                                )
+                            }
+                            OutlinedTextField(
+                                value = fosterName,
+                                onValueChange = { fosterName = it.take(120) },
+                                label = { Text(strings.fieldFosterName) },
+                                placeholder = { Text(strings.fosterNamePlaceholder) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = null
+                                    )
+                                },
+                                colors = fosterFieldColors,
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("editor_foster_name_input")
+                            )
+                            OutlinedTextField(
+                                value = fosterPhone,
+                                onValueChange = { fosterPhone = it.take(40) },
+                                label = { Text(strings.fieldFosterPhone) },
+                                placeholder = { Text(strings.fosterPhonePlaceholder) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Phone,
+                                        contentDescription = null
+                                    )
+                                },
+                                colors = fosterFieldColors,
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("editor_foster_phone_input")
+                            )
+                            OutlinedTextField(
+                                value = fosterAddress,
+                                onValueChange = { fosterAddress = it.take(250) },
+                                label = { Text(strings.fieldFosterAddress) },
+                                placeholder = { Text(strings.fosterAddressPlaceholder) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Home,
+                                        contentDescription = null
+                                    )
+                                },
+                                colors = fosterFieldColors,
+                                minLines = 2,
+                                maxLines = 3,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("editor_foster_address_input")
+                            )
+                        }
+                    }
+                }
+
                 // Sex Chips
                 Text(strings.fieldSex, style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1012,26 +1345,36 @@ fun AnimalEditorScreen(
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = age,
-                        onValueChange = { age = it },
-                        label = { Text(strings.fieldAge) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("editor_age_input")
-                    )
-                    OutlinedTextField(
-                        value = tagNumber,
-                        onValueChange = { tagNumber = it },
-                        label = { Text(strings.fieldTagNumber) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("editor_microchip_input")
-                    )
-                }
+                OutlinedTextField(
+                    value = age,
+                    onValueChange = { age = it },
+                    label = {
+                        Text(
+                            text = strings.fieldAge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("editor_age_input")
+                )
+                OutlinedTextField(
+                    value = tagNumber,
+                    onValueChange = { tagNumber = it },
+                    label = {
+                        Text(
+                            text = strings.fieldTagNumber,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("editor_microchip_input")
+                )
 
                 // Multi-value custom tags section
                 val commitTagInput: (String) -> Unit = { raw ->
@@ -1332,7 +1675,13 @@ fun AnimalEditorScreen(
                     OutlinedTextField(
                         value = newVaccineInput,
                         onValueChange = { newVaccineInput = it },
-                        placeholder = { Text(strings.addVaccinationHint) },
+                        placeholder = {
+                            Text(
+                                text = strings.addVaccinationHint,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         singleLine = true,
                         modifier = Modifier
                             .weight(1f)
@@ -1347,7 +1696,9 @@ fun AnimalEditorScreen(
                             }
                         },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.testTag("editor_add_vaccine_btn")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("editor_add_vaccine_btn")
                     ) {
                         Text(strings.addBtn)
                     }
@@ -1607,9 +1958,11 @@ fun AnimalEditorScreen(
                         videoLinkError = strings.invalidVideoUrlError
                         return@Button
                     }
+                    val removedPhotoIds = existingMedia
+                        .filter { it.resolvedMediaType() == MediaType.PHOTO && it.id in removedExistingMediaIds }
                     val coverPhoto = remainingExistingPhotos.firstOrNull()?.dataBase64
                         ?: draftPhotos.firstOrNull()?.dataBase64
-                        ?: if (removedExistingMediaIds.isEmpty()) existingAnimal?.coverPhotoBase64 else null
+                        ?: if (removedPhotoIds.isEmpty()) existingAnimal?.coverPhotoBase64 else null
                     val finalTags = syncSterilizationTags(
                         sanitizeAnimalTags(customTags.toList() + parseTagInputBatch(newTagInput)),
                         sterilizationStatus
@@ -1623,6 +1976,9 @@ fun AnimalEditorScreen(
                         adopterName = if (status == AnimalStatus.PLACED) adopterName.trim() else "",
                         adopterPhone = if (status == AnimalStatus.PLACED) adopterPhone.trim() else "",
                         adopterAddress = if (status == AnimalStatus.PLACED) adopterAddress.trim() else "",
+                        fosterName = if (status == AnimalStatus.IN_FOSTER) fosterName.trim() else "",
+                        fosterPhone = if (status == AnimalStatus.IN_FOSTER) fosterPhone.trim() else "",
+                        fosterAddress = if (status == AnimalStatus.IN_FOSTER) fosterAddress.trim() else "",
                         age = age.trim(),
                         sex = sex.name,
                         sterilizationStatus = sterilizationStatus.wireValue,

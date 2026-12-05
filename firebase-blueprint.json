@@ -98,6 +98,18 @@
           "type": "string",
           "description": "Optional new owner address when status is PLACED (max 250 chars)."
         },
+        "fosterName": {
+          "type": "string",
+          "description": "Optional foster carer name when status is IN_FOSTER (max 120 chars)."
+        },
+        "fosterPhone": {
+          "type": "string",
+          "description": "Optional foster carer phone number when status is IN_FOSTER (max 40 chars)."
+        },
+        "fosterAddress": {
+          "type": "string",
+          "description": "Optional foster carer address when status is IN_FOSTER (max 250 chars)."
+        },
         "age": {
           "type": "string",
           "description": "Estimated age (e.g., 2 years, 6 months)."

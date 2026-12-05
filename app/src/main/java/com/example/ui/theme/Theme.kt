@@ -109,3 +109,18 @@ fun adopterSectionColors(): AdopterSectionColors {
         accentColor = accentColor
     )
 }
+
+@Composable
+fun fosterSectionColors(): AdopterSectionColors {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val containerColor = FosterBlueTint
+        .copy(alpha = if (isDark) 0.12f else 0.10f)
+        .compositeOver(MaterialTheme.colorScheme.background)
+    val borderColor = FosterBlueBorder.copy(alpha = if (isDark) 0.35f else 0.30f)
+    val accentColor = if (isDark) FosterBlueAccentDark else FosterBlueAccentLight
+    return AdopterSectionColors(
+        containerColor = containerColor,
+        borderColor = borderColor,
+        accentColor = accentColor
+    )
+}

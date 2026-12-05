@@ -124,7 +124,7 @@ class ReportExportTest {
 
                 val lines = csv.trim().lines()
                 assertEquals("Header + 2 data rows expected", 3, lines.size)
-                assertTrue(lines[0].contains("ID,Name,Species,Status,ShelterName,AdopterName,AdopterPhone,AdopterAddress,Age,Sex,TagNumber"))
+                assertTrue(lines[0].contains("ID,Name,Species,Status,ShelterName,AdopterName,AdopterPhone,AdopterAddress,FosterName,FosterPhone,FosterAddress,Age,Sex,TagNumber"))
 
                 // Formula neutralization on =, +, @, non-numeric -, while preserving negative coordinate -33.8688
                 val row1 = lines[1]

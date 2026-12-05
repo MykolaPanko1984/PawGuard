@@ -62,7 +62,10 @@ interface PawGuardRepositoryContract {
         shelterName: String? = null,
         adopterName: String? = null,
         adopterPhone: String? = null,
-        adopterAddress: String? = null
+        adopterAddress: String? = null,
+        fosterName: String? = null,
+        fosterPhone: String? = null,
+        fosterAddress: String? = null
     ): Result<WriteOutcome>
 
     suspend fun deleteAnimal(

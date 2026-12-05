@@ -61,7 +61,7 @@ Every document ID across all collections must satisfy `isValidId(id)`:
 
 **Required Keys on Create:** `registryScope`, `name`, `species`, `status`, `age`, `sex`, `tagNumber`, `healthNotes`, `vaccinations`, `urgentAdoption`, `urgentReason`, `latitude`, `longitude`, `locationLabel`, `photoCount`, `videoCount`, `createdByUid`, `createdByName`, `updatedByUid`, `updatedByName`, `createdAt`, `updatedAt`.
 
-**Optional Allowed Keys:** `shelterName`, `adopterName`, `adopterPhone`, `adopterAddress`, `tags`, `medicalCardName`, `medicalCardMimeType`, `medicalCardSummary`, `coverPhotoBase64`, `videoLink`, `updateHistory`.
+**Optional Allowed Keys:** `shelterName`, `adopterName`, `adopterPhone`, `adopterAddress`, `fosterName`, `fosterPhone`, `fosterAddress`, `tags`, `medicalCardName`, `medicalCardMimeType`, `medicalCardSummary`, `coverPhotoBase64`, `videoLink`, `updateHistory`.
 
 | Field | Type | Constraints |
 | :--- | :--- | :--- |
@@ -73,6 +73,9 @@ Every document ID across all collections must satisfy `isValidId(id)`:
 | `adopterName` | `string?` | Optional, `<= 120` chars (new owner full name when `status == "PLACED"`). |
 | `adopterPhone` | `string?` | Optional, `<= 40` chars (new owner phone number when `status == "PLACED"`). |
 | `adopterAddress` | `string?` | Optional, `<= 250` chars (new owner address when `status == "PLACED"`). |
+| `fosterName` | `string?` | Optional, `<= 120` chars (foster carer full name when `status == "IN_FOSTER"`). |
+| `fosterPhone` | `string?` | Optional, `<= 40` chars (foster carer phone number when `status == "IN_FOSTER"`). |
+| `fosterAddress` | `string?` | Optional, `<= 250` chars (foster carer address when `status == "IN_FOSTER"`). |
 | `age` | `string` | `<= 40` chars. |
 | `sex` | `string` | Enum: `"MALE" \| "FEMALE" \| "UNKNOWN"`. |
 | `tagNumber` | `string` | Optional ID/microchip/ear-tag string, `<= 60` chars. |

@@ -37,6 +37,7 @@ import com.example.ui.theme.PawGuardTheme
 import com.example.viewmodel.AiParseState
 import com.example.viewmodel.VoiceParseState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -277,6 +278,91 @@ class PawGuardMediaAndVoiceRobolectricTest {
         composeTestRule.onNodeWithTag("editor_photo_counter").performScrollTo()
             .assertTextContains("2 / 3", substring = true)
         composeTestRule.onNodeWithTag("editor_add_photos_button").assertIsEnabled()
+    }
+
+    @Test
+    fun editorScreen_deletesIndividualAndAllMedicalCardDocsSameAsPhotos() {
+        val imgB64 = sampleTinyBase64()
+        val existingAnimal = AnimalRecord(
+            id = "anm_med_del_1",
+            name = "Rex",
+            medicalCardName = "vet_exam.pdf",
+            medicalCardMimeType = "application/pdf",
+            medicalCardSummary = "Annual checkup ok",
+            createdByUid = "u1"
+        )
+        val medDocs = listOf(
+            AnimalMedia(
+                id = "med_doc_1",
+                animalId = existingAnimal.id,
+                mediaType = MediaType.MEDICAL_CARD.name,
+                fileName = "vet_exam.pdf (1/2)",
+                mimeType = "application/pdf",
+                dataBase64 = imgB64,
+                uploadedByUid = "u1"
+            ),
+            AnimalMedia(
+                id = "med_doc_2",
+                animalId = existingAnimal.id,
+                mediaType = MediaType.MEDICAL_CARD.name,
+                fileName = "vet_exam.pdf (2/2)",
+                mimeType = "application/pdf",
+                dataBase64 = imgB64,
+                uploadedByUid = "u1"
+            )
+        )
+        var savedRecord: AnimalRecord? = null
+        var removedIdsCaptured: List<String> = emptyList()
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides EnStrings) {
+                PawGuardTheme {
+                    AnimalEditorScreen(
+                        existingAnimal = existingAnimal,
+                        existingMedia = medDocs,
+                        initialLat = 50.45,
+                        initialLon = 30.52,
+                        aiParseState = AiParseState.Idle,
+                        isSaving = false,
+                        onParseMedicalCard = { _, _, _ -> },
+                        onResetAiState = {},
+                        onSave = { _, _, _, _ -> },
+                        onSaveWithRemovals = { record, _, _, _, removedIds, _ ->
+                            savedRecord = record
+                            removedIdsCaptured = removedIds
+                        },
+                        onBack = {},
+                        userRole = UserRole.VOLUNTEER,
+                        currentUserId = "u1"
+                    )
+                }
+            }
+        }
+
+        // Both medical card pages are visible with remove buttons
+        composeTestRule.onNodeWithTag("editor_existing_medcard_0").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("editor_existing_medcard_1").assertIsDisplayed()
+
+        // Remove first doc -> second doc remains and medicalCardName stays intact
+        composeTestRule.onNodeWithTag("editor_remove_existing_medcard_0").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("editor_existing_medcard_0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("editor_existing_medcard_1").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("editor_preview_medcard_btn").assertIsDisplayed()
+
+        // Remove remaining doc -> medical card thumbnails & metadata clear
+        composeTestRule.onNodeWithTag("editor_remove_existing_medcard_0").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("editor_existing_medcard_0").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("editor_preview_medcard_btn").assertDoesNotExist()
+
+        // Save -> both medical doc IDs passed in removedMediaIds and metadata cleared
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(listOf("med_doc_1", "med_doc_2"), removedIdsCaptured)
+        assertNull(savedRecord?.medicalCardName)
+        assertNull(savedRecord?.medicalCardMimeType)
+        assertNull(savedRecord?.medicalCardSummary)
     }
 
     @Test

@@ -6,6 +6,7 @@ import {
   ChevronUp,
   Clock,
   Edit3,
+  FileText,
   Hash,
   Home,
   Lock,
@@ -27,7 +28,8 @@ import {
   buildRecordTimeline,
   formatTimestamp,
   formatVolunteerDisplay,
-  hasAdopterInfo
+  hasAdopterInfo,
+  hasFosterInfo
 } from '../types/models';
 import {
   deleteAnimalRecord,
@@ -66,6 +68,10 @@ export const AnimalDetailView: React.FC<{
   const [adopterNameInput, setAdopterNameInput] = useState(animal.adopterName);
   const [adopterPhoneInput, setAdopterPhoneInput] = useState(animal.adopterPhone);
   const [adopterAddressInput, setAdopterAddressInput] = useState(animal.adopterAddress);
+  const [fosterPromptOpen, setFosterPromptOpen] = useState(false);
+  const [fosterNameInput, setFosterNameInput] = useState(animal.fosterName);
+  const [fosterPhoneInput, setFosterPhoneInput] = useState(animal.fosterPhone);
+  const [fosterAddressInput, setFosterAddressInput] = useState(animal.fosterAddress);
   const [deleting, setDeleting] = useState(false);
 
   const isLockedPlaced = animal.status === 'PLACED' && !isAdmin;
@@ -78,17 +84,26 @@ export const AnimalDetailView: React.FC<{
     return observeAnimalMedia(
       firebase.db,
       animal.id,
-      (items) => setMedia(items.filter((m) => m.mediaType === 'PHOTO' && m.dataBase64)),
+      (items) => setMedia(items),
       (err) => console.warn('Media observe error:', err)
     );
   }, [firebase, animal.id]);
 
+  const photoMedia = useMemo(
+    () => media.filter((m) => m.mediaType === 'PHOTO' && m.dataBase64),
+    [media]
+  );
+  const medicalDocs = useMemo(
+    () => media.filter((m) => m.mediaType === 'MEDICAL_CARD'),
+    [media]
+  );
+
   const galleryBase64List = useMemo(() => {
-    if (media.length > 0) {
-      return media.map((m) => m.dataBase64!).filter(Boolean);
+    if (photoMedia.length > 0) {
+      return photoMedia.map((m) => m.dataBase64!).filter(Boolean);
     }
     return animal.coverPhotoBase64 ? [animal.coverPhotoBase64] : [];
-  }, [media, animal.coverPhotoBase64]);
+  }, [photoMedia, animal.coverPhotoBase64]);
 
   const timeline = useMemo(() => buildRecordTimeline(animal), [animal]);
   const latestNode = timeline.find((n) => n.kind === 'LATEST_UPDATE') ?? null;
@@ -98,7 +113,8 @@ export const AnimalDetailView: React.FC<{
   const commitStatusChange = async (
     nextStatus: AnimalStatus,
     shelterName: string,
-    adopterInfo?: { adopterName: string; adopterPhone: string; adopterAddress: string }
+    adopterInfo?: { adopterName: string; adopterPhone: string; adopterAddress: string },
+    fosterInfo?: { fosterName: string; fosterPhone: string; fosterAddress: string }
   ) => {
     if (!firebase || !profile) return;
     setUpdatingStatus(true);
@@ -112,10 +128,12 @@ export const AnimalDetailView: React.FC<{
           onFailure: (error) => showToast(`${strings.offlineWriteFailed}: ${error.message}`)
         },
         shelterName,
-        adopterInfo
+        adopterInfo,
+        fosterInfo
       );
       setShelterPromptStatus(null);
       setAdopterPromptOpen(false);
+      setFosterPromptOpen(false);
     } catch (err: unknown) {
       showToast((err as { message?: string })?.message ?? 'Status update failed');
     } finally {
@@ -127,12 +145,23 @@ export const AnimalDetailView: React.FC<{
     if (nextStatus === animal.status) return;
     if (nextStatus === 'IN_SHELTER') {
       setAdopterPromptOpen(false);
+      setFosterPromptOpen(false);
       setShelterInput(animal.shelterName);
       setShelterPromptStatus(nextStatus);
       return;
     }
+    if (nextStatus === 'IN_FOSTER') {
+      setShelterPromptStatus(null);
+      setAdopterPromptOpen(false);
+      setFosterNameInput(animal.fosterName);
+      setFosterPhoneInput(animal.fosterPhone);
+      setFosterAddressInput(animal.fosterAddress);
+      setFosterPromptOpen(true);
+      return;
+    }
     if (nextStatus === 'PLACED') {
       setShelterPromptStatus(null);
+      setFosterPromptOpen(false);
       setAdopterNameInput(animal.adopterName);
       setAdopterPhoneInput(animal.adopterPhone);
       setAdopterAddressInput(animal.adopterAddress);
@@ -141,6 +170,7 @@ export const AnimalDetailView: React.FC<{
     }
     setShelterPromptStatus(null);
     setAdopterPromptOpen(false);
+    setFosterPromptOpen(false);
     void commitStatusChange(nextStatus, animal.shelterName);
   };
 
@@ -478,6 +508,76 @@ export const AnimalDetailView: React.FC<{
                     </div>
                   </div>
                 )}
+
+                {fosterPromptOpen && (
+                  <div
+                    data-testid="detail_foster_prompt"
+                    className="mt-3 space-y-2.5 rounded-xl border border-blue-600/30 bg-blue-500/10 p-3"
+                  >
+                    <div>
+                      <p className="flex items-center gap-1.5 text-xs font-bold text-blue-700 dark:text-blue-300">
+                        <Home className="h-3.5 w-3.5 shrink-0" />
+                        <span>{strings.fosterSectionTitle}</span>
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-fg">
+                        {strings.fosterPromptHint}
+                      </p>
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={fosterNameInput}
+                      data-testid="detail_prompt_foster_name"
+                      onChange={(e) => setFosterNameInput(e.target.value)}
+                      placeholder={`${strings.fosterNameLabel} (${strings.fosterNamePlaceholder})`}
+                      className="min-h-[44px] w-full rounded-xl border border-border bg-surface px-3 text-base text-fg"
+                    />
+                    <input
+                      type="tel"
+                      inputMode="tel"
+                      maxLength={40}
+                      value={fosterPhoneInput}
+                      data-testid="detail_prompt_foster_phone"
+                      onChange={(e) => setFosterPhoneInput(e.target.value)}
+                      placeholder={`${strings.fosterPhoneLabel} (${strings.fosterPhonePlaceholder})`}
+                      className="min-h-[44px] w-full rounded-xl border border-border bg-surface px-3 text-base text-fg"
+                    />
+                    <textarea
+                      rows={2}
+                      maxLength={250}
+                      value={fosterAddressInput}
+                      data-testid="detail_prompt_foster_address"
+                      onChange={(e) => setFosterAddressInput(e.target.value)}
+                      placeholder={`${strings.fosterAddressLabel} (${strings.fosterAddressPlaceholder})`}
+                      className="w-full rounded-xl border border-border bg-surface p-3 text-base text-fg"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={updatingStatus}
+                        data-testid="detail_prompt_foster_save"
+                        onClick={() =>
+                          void commitStatusChange('IN_FOSTER', '', undefined, {
+                            fosterName: fosterNameInput,
+                            fosterPhone: fosterPhoneInput,
+                            fosterAddress: fosterAddressInput
+                          })
+                        }
+                        className="min-h-[44px] flex-1 rounded-xl bg-blue-600 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                      >
+                        {strings.save}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="detail_prompt_foster_cancel"
+                        onClick={() => setFosterPromptOpen(false)}
+                        className="min-h-[44px] rounded-xl border border-border bg-surface px-3 text-xs font-semibold text-fg"
+                      >
+                        {strings.cancel}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -550,6 +650,47 @@ export const AnimalDetailView: React.FC<{
             </section>
           )}
 
+          {/* Foster Care Contact Card (IN_FOSTER pets) */}
+          {animal.status === 'IN_FOSTER' && hasFosterInfo(animal) && (
+            <section
+              data-testid="detail_foster_card"
+              className="space-y-2.5 rounded-2xl border border-blue-600/30 bg-blue-500/10 p-4 shadow-sm"
+            >
+              <h2 className="flex items-center gap-1.5 font-display text-sm font-bold text-blue-700 dark:text-blue-300">
+                <Home className="h-4 w-4 shrink-0" />
+                <span>{strings.fosterSectionTitle}</span>
+              </h2>
+              {animal.fosterName.trim() && (
+                <p
+                  data-testid="detail_foster_name"
+                  className="flex items-center gap-2 text-sm font-semibold text-fg"
+                >
+                  <UserIcon className="h-4 w-4 shrink-0 text-muted-fg" />
+                  <span>{animal.fosterName}</span>
+                </p>
+              )}
+              {animal.fosterPhone.trim() && (
+                <a
+                  href={`tel:${animal.fosterPhone.trim()}`}
+                  data-testid="detail_foster_phone"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-1 text-sm font-semibold text-blue-700 underline decoration-blue-600/40 underline-offset-2 hover:text-blue-800 dark:text-blue-300"
+                >
+                  <Phone className="h-4 w-4 shrink-0" />
+                  <span>{animal.fosterPhone}</span>
+                </a>
+              )}
+              {animal.fosterAddress.trim() && (
+                <p
+                  data-testid="detail_foster_address"
+                  className="flex items-start gap-2 text-sm text-fg"
+                >
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-fg" />
+                  <span className="whitespace-pre-wrap">{animal.fosterAddress}</span>
+                </p>
+              )}
+            </section>
+          )}
+
           {/* Location & Maps */}
           <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
             <div className="flex items-start justify-between gap-3">
@@ -583,7 +724,11 @@ export const AnimalDetailView: React.FC<{
           </section>
 
           {/* Health Notes & Vaccinations */}
-          {(animal.healthNotes || animal.vaccinations.length > 0 || animal.medicalCardSummary) && (
+          {(animal.healthNotes ||
+            animal.vaccinations.length > 0 ||
+            animal.medicalCardName ||
+            animal.medicalCardSummary ||
+            medicalDocs.length > 0) && (
             <section className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-sm">
               {animal.healthNotes && (
                 <div>
@@ -615,14 +760,47 @@ export const AnimalDetailView: React.FC<{
                 </div>
               )}
 
-              {animal.medicalCardSummary && (
-                <div className="rounded-xl bg-surface-variant p-3 text-xs text-fg">
-                  <p className="font-semibold text-primary">
-                    {animal.medicalCardName || 'Medical Card Summary'}
+              {(animal.medicalCardName || animal.medicalCardSummary || medicalDocs.length > 0) && (
+                <div
+                  data-testid="detail_medcard_section"
+                  className="space-y-2.5 rounded-xl bg-surface-variant p-3 text-xs text-fg"
+                >
+                  <p className="flex items-center gap-1.5 font-semibold text-primary">
+                    <FileText className="h-3.5 w-3.5 shrink-0" />
+                    <span>{animal.medicalCardName || strings.medicalCardTitle}</span>
                   </p>
-                  <p className="mt-1 whitespace-pre-wrap leading-relaxed">
-                    {animal.medicalCardSummary}
-                  </p>
+                  {animal.medicalCardSummary && (
+                    <p className="whitespace-pre-wrap leading-relaxed">
+                      {animal.medicalCardSummary}
+                    </p>
+                  )}
+                  {medicalDocs.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-0.5">
+                      {medicalDocs.map((docItem, idx) => (
+                        <button
+                          key={docItem.id}
+                          type="button"
+                          data-testid={`detail_medcard_doc_${idx}`}
+                          disabled={!docItem.dataBase64}
+                          onClick={() => docItem.dataBase64 && setLightboxImage(docItem.dataBase64)}
+                          className="relative h-20 w-20 overflow-hidden rounded-xl border border-border bg-surface text-left"
+                        >
+                          {docItem.dataBase64 ? (
+                            <BlobImage
+                              base64={docItem.dataBase64}
+                              alt={docItem.fileName || strings.medicalCardTitle}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full flex-col items-center justify-center p-1.5 text-center text-[10px] text-muted-fg">
+                              <FileText className="mb-1 h-5 w-5 text-primary" />
+                              <span className="line-clamp-2 break-all">{docItem.fileName || 'PDF'}</span>
+                            </div>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </section>

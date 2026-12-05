@@ -949,7 +949,10 @@ class PawGuardViewModel(
         shelterName: String? = null,
         adopterName: String? = null,
         adopterPhone: String? = null,
-        adopterAddress: String? = null
+        adopterAddress: String? = null,
+        fosterName: String? = null,
+        fosterPhone: String? = null,
+        fosterAddress: String? = null
     ) {
         val strings = stringsFor(language.value)
         if (accountStatus.value != AccountAccessState.APPROVED) {
@@ -969,6 +972,9 @@ class PawGuardViewModel(
         val normalizedAdopterName = adopterName?.trim()
         val normalizedAdopterPhone = adopterPhone?.trim()
         val normalizedAdopterAddress = adopterAddress?.trim()
+        val normalizedFosterName = fosterName?.trim()
+        val normalizedFosterPhone = fosterPhone?.trim()
+        val normalizedFosterAddress = fosterAddress?.trim()
         val shelterChanged = newStatus == AnimalStatus.IN_SHELTER &&
             normalizedShelter != null &&
             normalizedShelter != animal.shelterName.trim()
@@ -977,7 +983,12 @@ class PawGuardViewModel(
                 (normalizedAdopterPhone != null && normalizedAdopterPhone != animal.adopterPhone.trim()) ||
                 (normalizedAdopterAddress != null && normalizedAdopterAddress != animal.adopterAddress.trim())
             )
-        if (animal.resolvedStatus() == newStatus && !shelterChanged && !adopterChanged) return
+        val fosterChanged = newStatus == AnimalStatus.IN_FOSTER && (
+            (normalizedFosterName != null && normalizedFosterName != animal.fosterName.trim()) ||
+                (normalizedFosterPhone != null && normalizedFosterPhone != animal.fosterPhone.trim()) ||
+                (normalizedFosterAddress != null && normalizedFosterAddress != animal.fosterAddress.trim())
+            )
+        if (animal.resolvedStatus() == newStatus && !shelterChanged && !adopterChanged && !fosterChanged) return
 
         viewModelScope.launch {
             val result = repository.updateAnimalStatus(
@@ -988,7 +999,10 @@ class PawGuardViewModel(
                 shelterName = normalizedShelter,
                 adopterName = normalizedAdopterName,
                 adopterPhone = normalizedAdopterPhone,
-                adopterAddress = normalizedAdopterAddress
+                adopterAddress = normalizedAdopterAddress,
+                fosterName = normalizedFosterName,
+                fosterPhone = normalizedFosterPhone,
+                fosterAddress = normalizedFosterAddress
             )
             result.fold(
                 onSuccess = { outcome ->
@@ -1002,9 +1016,15 @@ class PawGuardViewModel(
                     } else {
                         ""
                     }
+                    val effectiveFoster = if (newStatus == AnimalStatus.IN_FOSTER) {
+                        (normalizedFosterName ?: animal.fosterName).trim()
+                    } else {
+                        ""
+                    }
                     val statusSuffix = when {
                         effectiveShelter.isNotEmpty() -> "${newStatus.label(strings)} ($effectiveShelter)"
                         effectiveAdopter.isNotEmpty() -> "${newStatus.label(strings)} ($effectiveAdopter)"
+                        effectiveFoster.isNotEmpty() -> "${newStatus.label(strings)} ($effectiveFoster)"
                         else -> newStatus.label(strings)
                     }
                     val msg = if (outcome == WriteOutcome.QUEUED_OFFLINE) {
@@ -1402,11 +1422,15 @@ class PawGuardViewModel(
                     val matchesLocation = animal.locationLabel.lowercase().contains(token) ||
                         animal.shelterName.lowercase().contains(token) ||
                         animal.adopterAddress.lowercase().contains(token) ||
+                        animal.fosterAddress.lowercase().contains(token) ||
                         formattedCoords.contains(token)
                     val matchesNotes = animal.healthNotes.lowercase().contains(token)
                     val matchesAdopter = animal.adopterName.lowercase().contains(token) ||
                         animal.adopterPhone.lowercase().contains(token) ||
-                        animal.adopterAddress.lowercase().contains(token)
+                        animal.adopterAddress.lowercase().contains(token) ||
+                        animal.fosterName.lowercase().contains(token) ||
+                        animal.fosterPhone.lowercase().contains(token) ||
+                        animal.fosterAddress.lowercase().contains(token)
 
                     when (filter.searchScope) {
                         SearchScope.NAME -> matchesName

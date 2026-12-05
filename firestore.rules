@@ -100,8 +100,7 @@ service cloud.firestore {
 
     // --- VALIDATION BLUEPRINTS ---
     function isOptionalString(data, field, maxLen) {
-      let v = data.get(field, null);
-      return v == null || (v is string && v.size() <= maxLen);
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
     }
 
     function isOptionalTimestamp(data, field) {
@@ -158,16 +157,17 @@ service cloud.firestore {
       );
     }
 
-    function isValidAnimal(data) {
-      let d = data;
-      return d.registryScope == 'public_rescue' &&
-        d.name is string && d.name.size() >= 1 && d.name.size() <= 80 &&
+    function isValidAnimalMutable(d) {
+      return d.name is string && d.name.size() >= 1 && d.name.size() <= 80 &&
         d.species in ['DOG', 'CAT'] &&
         d.status in ['PLACED', 'IN_SHELTER', 'IN_FOSTER', 'ON_STREET'] &&
         isOptionalString(d, 'shelterName', 150) &&
         isOptionalString(d, 'adopterName', 120) &&
         isOptionalString(d, 'adopterPhone', 40) &&
         isOptionalString(d, 'adopterAddress', 250) &&
+        isOptionalString(d, 'fosterName', 120) &&
+        isOptionalString(d, 'fosterPhone', 40) &&
+        isOptionalString(d, 'fosterAddress', 250) &&
         d.age is string && d.age.size() <= 40 &&
         d.sex in ['MALE', 'FEMALE', 'UNKNOWN'] &&
         (!('sterilizationStatus' in d) || d.sterilizationStatus == null ||
@@ -189,15 +189,20 @@ service cloud.firestore {
         d.photoCount is int && d.photoCount >= 0 && d.photoCount <= 20 &&
         d.videoCount is int && d.videoCount >= 0 && d.videoCount <= 10 &&
         isOptionalString(d, 'videoLink', 500) &&
+        d.updatedByUid is string && d.updatedByUid.size() >= 1 && d.updatedByUid.size() <= 128 &&
+        d.updatedByName is string && d.updatedByName.size() >= 1 && d.updatedByName.size() <= 80 &&
+        d.updatedAt is timestamp && d.updatedAt <= request.time &&
+        isValidUpdateHistory(d);
+    }
+
+    function isValidAnimal(d) {
+      return d.registryScope == 'public_rescue' &&
         (!('createdByApprovedUser' in d) || d.createdByApprovedUser is bool) &&
         d.createdByUid is string && d.createdByUid.size() >= 1 && d.createdByUid.size() <= 128 &&
         d.createdByName is string && d.createdByName.size() >= 1 && d.createdByName.size() <= 80 &&
         isOptionalString(d, 'createdByEmail', 150) &&
-        d.updatedByUid is string && d.updatedByUid.size() >= 1 && d.updatedByUid.size() <= 128 &&
-        d.updatedByName is string && d.updatedByName.size() >= 1 && d.updatedByName.size() <= 80 &&
         d.createdAt is timestamp && d.createdAt <= request.time &&
-        d.updatedAt is timestamp && d.updatedAt <= request.time &&
-        isValidUpdateHistory(d);
+        isValidAnimalMutable(d);
     }
 
     function isValidMedia(data) {
@@ -312,10 +317,11 @@ service cloud.firestore {
         !isBootstrappedAdminEmail(existing().email);
     }
 
-    function hasOnlyAnimalKeys(data) {
-      return data.keys().hasOnly([
+    function allowedAnimalKeys() {
+      return [
         'registryScope', 'name', 'species', 'status', 'shelterName',
-        'adopterName', 'adopterPhone', 'adopterAddress', 'age', 'sex',
+        'adopterName', 'adopterPhone', 'adopterAddress',
+        'fosterName', 'fosterPhone', 'fosterAddress', 'age', 'sex',
         'sterilizationStatus', 'tagNumber', 'tags',
         'healthNotes', 'vaccinations', 'urgentAdoption', 'urgentReason',
         'latitude', 'longitude', 'locationLabel', 'medicalCardName',
@@ -323,12 +329,17 @@ service cloud.firestore {
         'photoCount', 'videoCount', 'videoLink', 'createdByApprovedUser',
         'createdByUid', 'createdByName', 'createdByEmail', 'updatedByUid', 'updatedByName',
         'createdAt', 'updatedAt', 'updateHistory'
-      ]);
+      ];
+    }
+
+    function hasOnlyAnimalKeys(data) {
+      return data.keys().hasOnly(allowedAnimalKeys());
     }
 
     function canUpdateAnimal(animalId) {
       let inc = request.resource.data;
       let cur = resource.data;
+      let changed = inc.diff(cur).affectedKeys();
       return isSignedIn() &&
         isValidId(animalId) &&
         (cur.status == 'PLACED' ? isAdmin() : canWriteAnimals()) &&
@@ -336,11 +347,12 @@ service cloud.firestore {
         inc.createdByUid == cur.createdByUid &&
         inc.createdByName == cur.createdByName &&
         (!('createdByEmail' in cur) || cur.createdByEmail == null || cur.createdByEmail == '' || inc.createdByEmail == cur.createdByEmail) &&
+        (!('createdByEmail' in changed) || isOptionalString(inc, 'createdByEmail', 150)) &&
         inc.createdAt == cur.createdAt &&
         (!('createdByApprovedUser' in cur) || inc.createdByApprovedUser == cur.createdByApprovedUser) &&
         inc.updatedByUid == request.auth.uid &&
-        hasOnlyAnimalKeys(inc) &&
-        isValidAnimal(inc);
+        changed.hasOnly(allowedAnimalKeys()) &&
+        isValidAnimalMutable(inc);
     }
 
     // --- COLLECTION: ANIMALS ---

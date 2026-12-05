@@ -79,6 +79,14 @@ export interface PwaStrings {
   adopterAddressLabel: string;
   adopterAddressPlaceholder: string;
   adopterPromptHint: string;
+  fosterSectionTitle: string;
+  fosterNameLabel: string;
+  fosterNamePlaceholder: string;
+  fosterPhoneLabel: string;
+  fosterPhonePlaceholder: string;
+  fosterAddressLabel: string;
+  fosterAddressPlaceholder: string;
+  fosterPromptHint: string;
   ageLabel: string;
   sexLabel: string;
   idTagLabel: string;
@@ -98,6 +106,9 @@ export interface PwaStrings {
   photosHelper: string;
   compressingPhotos: string;
   maxPhotosReached: string;
+  medicalCardTitle: string;
+  removeMedicalDoc: string;
+  removePhoto: string;
   draftRestored: string;
   placedLockedHint: string;
   viewerReadOnlyHint: string;
@@ -289,6 +300,14 @@ export const EN_STRINGS: PwaStrings = {
   adopterAddressLabel: 'Address',
   adopterAddressPlaceholder: 'e.g. 12 Shevchenka St, Kyiv',
   adopterPromptHint: 'Optional — enter the new owner’s name, phone, and address or leave blank to save.',
+  fosterSectionTitle: 'Foster Care Contact',
+  fosterNameLabel: 'Foster Carer Name',
+  fosterNamePlaceholder: 'e.g. Iryna Melnyk',
+  fosterPhoneLabel: 'Phone Number',
+  fosterPhonePlaceholder: 'e.g. +380 50 123 4567',
+  fosterAddressLabel: 'Address',
+  fosterAddressPlaceholder: 'e.g. 18 Svobody Ave, Lviv',
+  fosterPromptHint: 'Optional — enter the foster carer’s name, phone, and address or leave blank to save.',
   ageLabel: 'Approximate age',
   sexLabel: 'Sex',
   idTagLabel: 'Microchip / Ear tag ID',
@@ -308,6 +327,9 @@ export const EN_STRINGS: PwaStrings = {
   photosHelper: 'Compressed automatically for fast field sync (cover ≤ 60 KB, gallery ≤ 205 KB).',
   compressingPhotos: 'Compressing photo…',
   maxPhotosReached: 'Maximum 3 photos per animal reached.',
+  medicalCardTitle: 'Veterinary Medical Card',
+  removeMedicalDoc: 'Remove medical document',
+  removePhoto: 'Remove photo',
   draftRestored: 'Restored unsaved form draft',
   placedLockedHint: 'Placed records can only be edited by an Admin.',
   viewerReadOnlyHint: 'Your Viewer role is read-only. Ask an Admin for Volunteer access.',
@@ -552,6 +574,14 @@ export const UK_STRINGS: PwaStrings = {
   adopterAddressLabel: 'Адреса',
   adopterAddressPlaceholder: 'напр. вул. Шевченка, 12, Київ',
   adopterPromptHint: 'Необов’язково — введіть ім’я, телефон та адресу нового власника або залиште порожнім.',
+  fosterSectionTitle: 'Контакти перетримки',
+  fosterNameLabel: 'Ім’я опікуна перетримки',
+  fosterNamePlaceholder: 'напр. Ірина Мельник',
+  fosterPhoneLabel: 'Номер телефону',
+  fosterPhonePlaceholder: 'напр. +380 50 123 4567',
+  fosterAddressLabel: 'Адреса',
+  fosterAddressPlaceholder: 'напр. просп. Свободи, 18, Львів',
+  fosterPromptHint: 'Необов’язково — введіть ім’я, телефон та адресу перетримки або залиште порожнім.',
   ageLabel: 'Приблизний вік',
   sexLabel: 'Стать',
   idTagLabel: 'Мікрочіп / бирка ID',
@@ -571,6 +601,9 @@ export const UK_STRINGS: PwaStrings = {
   photosHelper: 'Автоматичне стиснення для швидкої синхронізації (обкладинка ≤ 60 КБ, фото ≤ 205 КБ).',
   compressingPhotos: 'Стиснення фото…',
   maxPhotosReached: 'Досягнуто максимум 3 фото на тварину.',
+  medicalCardTitle: 'Ветеринарна медкарта',
+  removeMedicalDoc: 'Видалити меддокумент',
+  removePhoto: 'Видалити фото',
   draftRestored: 'Відновлено незбережену чернетку',
   placedLockedHint: 'Записи зі статусом «Прилаштовано» може редагувати лише Адмін.',
   viewerReadOnlyHint: 'Роль «Глядач» лише для перегляду. Зверніться до Адміна за роллю Волонтера.',

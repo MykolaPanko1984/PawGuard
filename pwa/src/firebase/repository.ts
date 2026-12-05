@@ -68,6 +68,9 @@ export interface AnimalEditorPayload {
   adopterName: string;
   adopterPhone: string;
   adopterAddress: string;
+  fosterName: string;
+  fosterPhone: string;
+  fosterAddress: string;
   age: string;
   sex: AnimalSex;
   sterilizationStatus: SterilizationStatus;
@@ -81,6 +84,7 @@ export interface AnimalEditorPayload {
   longitude: number;
   locationLabel: string;
   videoLink?: string | null;
+  clearMedicalCard?: boolean;
 }
 
 function generateDocId(prefix: string): string {
@@ -175,6 +179,9 @@ function parseAnimalDoc(snap: QueryDocumentSnapshot<DocumentData> | DocumentSnap
     adopterName: String(d.adopterName ?? ''),
     adopterPhone: String(d.adopterPhone ?? ''),
     adopterAddress: String(d.adopterAddress ?? ''),
+    fosterName: String(d.fosterName ?? ''),
+    fosterPhone: String(d.fosterPhone ?? ''),
+    fosterAddress: String(d.fosterAddress ?? ''),
     age: String(d.age ?? ''),
     sex,
     sterilizationStatus,
@@ -531,6 +538,9 @@ export async function createAnimalWithMedia(
     adopterName: payload.status === 'PLACED' ? payload.adopterName.trim().slice(0, 120) : '',
     adopterPhone: payload.status === 'PLACED' ? payload.adopterPhone.trim().slice(0, 40) : '',
     adopterAddress: payload.status === 'PLACED' ? payload.adopterAddress.trim().slice(0, 250) : '',
+    fosterName: payload.status === 'IN_FOSTER' ? payload.fosterName.trim().slice(0, 120) : '',
+    fosterPhone: payload.status === 'IN_FOSTER' ? payload.fosterPhone.trim().slice(0, 40) : '',
+    fosterAddress: payload.status === 'IN_FOSTER' ? payload.fosterAddress.trim().slice(0, 250) : '',
     age: payload.age.trim().slice(0, 40),
     sex: payload.sex,
     sterilizationStatus,
@@ -602,7 +612,9 @@ export async function updateAnimalWithMedia(
   payload: AnimalEditorPayload,
   newPhotos: PendingPhotoDraft[],
   existingPhotoCount: number,
-  callbacks: OfflineWriteCallbacks
+  callbacks: OfflineWriteCallbacks,
+  removedMediaIds: string[] = [],
+  coverPhotoOverride?: string | null
 ): Promise<void> {
   const remainingSlots = Math.max(0, MAX_PET_PHOTOS - existingPhotoCount);
   const safeNewPhotos = newPhotos.slice(0, remainingSlots);
@@ -616,12 +628,15 @@ export async function updateAnimalWithMedia(
   const nextHistory = buildNextUpdateHistory(existing, actor.uid, actor.displayName);
   const actorEmail = (actor.email ?? '').trim().toLowerCase().slice(0, 150);
 
-  const coverPhotoBase64 =
-    existing.coverPhotoBase64 ??
-    (safeNewPhotos[0]?.coverBase64 &&
+  const fallbackNewCover =
+    safeNewPhotos[0]?.coverBase64 &&
     safeNewPhotos[0].coverBase64.length <= MAX_COVER_BASE64_RULE_CHARS
       ? safeNewPhotos[0].coverBase64
-      : null);
+      : null;
+  const coverPhotoBase64 =
+    coverPhotoOverride !== undefined
+      ? coverPhotoOverride ?? fallbackNewCover
+      : existing.coverPhotoBase64 ?? fallbackNewCover;
 
   const statusChanged = existing.status !== payload.status;
   const batch = writeBatch(db);
@@ -635,6 +650,9 @@ export async function updateAnimalWithMedia(
     adopterName: payload.status === 'PLACED' ? payload.adopterName.trim().slice(0, 120) : '',
     adopterPhone: payload.status === 'PLACED' ? payload.adopterPhone.trim().slice(0, 40) : '',
     adopterAddress: payload.status === 'PLACED' ? payload.adopterAddress.trim().slice(0, 250) : '',
+    fosterName: payload.status === 'IN_FOSTER' ? payload.fosterName.trim().slice(0, 120) : '',
+    fosterPhone: payload.status === 'IN_FOSTER' ? payload.fosterPhone.trim().slice(0, 40) : '',
+    fosterAddress: payload.status === 'IN_FOSTER' ? payload.fosterAddress.trim().slice(0, 250) : '',
     age: payload.age.trim().slice(0, 40),
     sex: payload.sex,
     sterilizationStatus,
@@ -656,11 +674,24 @@ export async function updateAnimalWithMedia(
     updateHistory: nextHistory
   };
 
+  if (payload.clearMedicalCard) {
+    updatePayload.medicalCardName = null;
+    updatePayload.medicalCardMimeType = null;
+    updatePayload.medicalCardSummary = null;
+  }
+
   if (!existing.createdByEmail && existing.createdByUid === actor.uid && actorEmail) {
     updatePayload.createdByEmail = actorEmail;
   }
 
   batch.update(animalRef, updatePayload);
+
+  const uniqueRemovedIds = Array.from(
+    new Set(removedMediaIds.map((id) => id.trim()).filter((id) => id.length > 0 && id !== 'cover'))
+  );
+  for (const mediaIdToRemove of uniqueRemovedIds) {
+    batch.delete(doc(db, 'animals', existing.id, 'media', mediaIdToRemove));
+  }
 
   for (const photo of safeNewPhotos) {
     if (photo.galleryBase64.length > MAX_MEDIA_BASE64_RULE_CHARS) continue;
@@ -700,6 +731,12 @@ export interface AdopterInfoInput {
   adopterAddress?: string;
 }
 
+export interface FosterInfoInput {
+  fosterName?: string;
+  fosterPhone?: string;
+  fosterAddress?: string;
+}
+
 export async function updateAnimalStatus(
   db: Firestore,
   actor: UserProfile,
@@ -707,7 +744,8 @@ export async function updateAnimalStatus(
   newStatus: AnimalStatus,
   callbacks: OfflineWriteCallbacks,
   shelterName: string = existing.shelterName,
-  adopterInfo?: AdopterInfoInput
+  adopterInfo?: AdopterInfoInput,
+  fosterInfo?: FosterInfoInput
 ): Promise<void> {
   const nextHistory = buildNextUpdateHistory(existing, actor.uid, actor.displayName);
   const resolvedAdopterName =
@@ -722,6 +760,18 @@ export async function updateAnimalStatus(
     newStatus === 'PLACED'
       ? (adopterInfo?.adopterAddress ?? existing.adopterAddress).trim().slice(0, 250)
       : '';
+  const resolvedFosterName =
+    newStatus === 'IN_FOSTER'
+      ? (fosterInfo?.fosterName ?? existing.fosterName).trim().slice(0, 120)
+      : '';
+  const resolvedFosterPhone =
+    newStatus === 'IN_FOSTER'
+      ? (fosterInfo?.fosterPhone ?? existing.fosterPhone).trim().slice(0, 40)
+      : '';
+  const resolvedFosterAddress =
+    newStatus === 'IN_FOSTER'
+      ? (fosterInfo?.fosterAddress ?? existing.fosterAddress).trim().slice(0, 250)
+      : '';
   const batch = writeBatch(db);
   batch.update(doc(db, 'animals', existing.id), {
     status: newStatus,
@@ -729,6 +779,9 @@ export async function updateAnimalStatus(
     adopterName: resolvedAdopterName,
     adopterPhone: resolvedAdopterPhone,
     adopterAddress: resolvedAdopterAddress,
+    fosterName: resolvedFosterName,
+    fosterPhone: resolvedFosterPhone,
+    fosterAddress: resolvedFosterAddress,
     updatedByUid: actor.uid,
     updatedByName: actor.displayName.slice(0, 80),
     updatedAt: serverTimestamp(),
@@ -740,7 +793,9 @@ export async function updateAnimalStatus(
       ? ` (${shelterName.trim()})`
       : newStatus === 'PLACED' && resolvedAdopterName
         ? ` (${resolvedAdopterName})`
-        : '';
+        : newStatus === 'IN_FOSTER' && resolvedFosterName
+          ? ` (${resolvedFosterName})`
+          : '';
 
   batch.set(doc(db, 'activity_logs', generateDocId('log')), {
     actorUid: actor.uid,

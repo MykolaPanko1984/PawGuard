@@ -2097,6 +2097,66 @@ test("PLACED animal adopter fields (adopterName, adopterPhone, adopterAddress): 
   );
 });
 
+test("IN_FOSTER animal foster contact fields (fosterName, fosterPhone, fosterAddress): validated, length-bounded, and editable by volunteers", async () => {
+  await seedRoles();
+  const volDb = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
+
+  const animalRef = volDb.collection("animals").doc("animal_foster_contact");
+  await assertSucceeds(animalRef.set(validAnimalPayload(VOLUNTEER_UID)));
+
+  // Volunteer CAN transition animal to IN_FOSTER and record foster carer contact info
+  await assertSucceeds(
+    animalRef.update({
+      status: "IN_FOSTER",
+      shelterName: "",
+      fosterName: "Iryna Melnyk",
+      fosterPhone: "+380501112233",
+      fosterAddress: "Lviv, Svobody Ave 18",
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Unlike PLACED, volunteers CAN still update foster contact info while IN_FOSTER (up to exact max lengths)
+  await assertSucceeds(
+    animalRef.update({
+      fosterName: "F".repeat(120),
+      fosterPhone: "7".repeat(40),
+      fosterAddress: "Y".repeat(250),
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Oversized foster fields MUST be rejected
+  await assertFails(
+    animalRef.update({
+      fosterName: "F".repeat(121),
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertFails(
+    animalRef.update({
+      fosterPhone: "7".repeat(41),
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertFails(
+    animalRef.update({
+      fosterAddress: "Y".repeat(251),
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+});
+
 
 
 

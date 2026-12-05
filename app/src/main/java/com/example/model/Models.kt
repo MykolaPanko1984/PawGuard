@@ -462,6 +462,9 @@ data class AnimalRecord(
     val adopterName: String = "",
     val adopterPhone: String = "",
     val adopterAddress: String = "",
+    val fosterName: String = "",
+    val fosterPhone: String = "",
+    val fosterAddress: String = "",
     val age: String = "",
     val sex: String = AnimalSex.UNKNOWN.name,
     val sterilizationStatus: String? = null,
@@ -498,6 +501,8 @@ data class AnimalRecord(
         resolveSterilizationStatus(sterilizationStatus, tags)
     fun hasAdopterInfo(): Boolean =
         adopterName.isNotBlank() || adopterPhone.isNotBlank() || adopterAddress.isNotBlank()
+    fun hasFosterInfo(): Boolean =
+        fosterName.isNotBlank() || fosterPhone.isNotBlank() || fosterAddress.isNotBlank()
     fun formattedVolunteerLabel(): String =
         formatVolunteerDisplay(createdByName, createdByEmail)
     fun safeLatitude(): Double = latitude.takeUnless { !it.isFinite() }?.coerceIn(-90.0, 90.0) ?: 50.4501

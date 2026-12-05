@@ -12,6 +12,7 @@ import {
   escapeCsvCell,
   extractPopularTags,
   hasAdopterInfo,
+  hasFosterInfo,
   matchesAnimalFilter,
   parseTagInputBatch,
   resolveInitialSignupRole,
@@ -30,6 +31,9 @@ function makeAnimal(overrides: Partial<AnimalRecord> = {}): AnimalRecord {
     adopterName: '',
     adopterPhone: '',
     adopterAddress: '',
+    fosterName: '',
+    fosterPhone: '',
+    fosterAddress: '',
     age: '4 years',
     sex: 'FEMALE',
     sterilizationStatus: 'unknown',
@@ -224,6 +228,27 @@ describe('Unified Map & List search scopes', () => {
     ).toBe(true);
     expect(
       matchesAnimalFilter(placedPet, { ...INITIAL_FILTER_STATE, searchScope: 'LOCATION', searchQuery: 'Shevchenka' })
+    ).toBe(true);
+  });
+
+  it('detects and searches in-foster pet contact details (name, phone, address)', () => {
+    const fosterPet = makeAnimal({
+      id: 'a_foster',
+      status: 'IN_FOSTER',
+      fosterName: 'Iryna Melnyk',
+      fosterPhone: '+380509876543',
+      fosterAddress: '8 Franka St, Lviv'
+    });
+    expect(hasFosterInfo(reya)).toBe(false);
+    expect(hasFosterInfo(fosterPet)).toBe(true);
+    expect(
+      matchesAnimalFilter(fosterPet, { ...INITIAL_FILTER_STATE, searchScope: 'ALL', searchQuery: 'Melnyk' })
+    ).toBe(true);
+    expect(
+      matchesAnimalFilter(fosterPet, { ...INITIAL_FILTER_STATE, searchScope: 'ALL', searchQuery: '+38050987' })
+    ).toBe(true);
+    expect(
+      matchesAnimalFilter(fosterPet, { ...INITIAL_FILTER_STATE, searchScope: 'LOCATION', searchQuery: 'Franka' })
     ).toBe(true);
   });
 });

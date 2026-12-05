@@ -764,7 +764,7 @@ class PawGuardQaAuditRobolectricTest {
         val csvRes = ReportExporter.exportCsvFile(context, listOf(shelterAnimal, nonShelterStale), UkStrings)
         assertTrue(csvRes.isSuccess)
         val csvText = csvRes.getOrThrow().readText(Charsets.UTF_8)
-        assertTrue("CSV header must contain ShelterName and Adopter columns", csvText.contains("Status,ShelterName,AdopterName,AdopterPhone,AdopterAddress,Age"))
+        assertTrue("CSV header must contain ShelterName, Adopter, and Foster columns", csvText.contains("Status,ShelterName,AdopterName,AdopterPhone,AdopterAddress,FosterName,FosterPhone,FosterAddress,Age"))
         assertTrue("CSV must include shelter name for IN_SHELTER animal", csvText.contains("Притулок Добрі Руки"))
         assertFalse("CSV must not export stale shelter name for non-shelter animal", csvText.contains("StaleShelterShouldNotExport"))
     }
@@ -818,6 +818,58 @@ class PawGuardQaAuditRobolectricTest {
         assertEquals(
             Triple("Олена Коваленко", "+380671234567", "вул. Шевченка, 12, Київ"),
             capturedAdopterUpdate
+        )
+    }
+
+    @Test
+    fun `in foster animal detail screen displays foster contact card and quick status opens FosterInfoDialog`() {
+        val fosterPet = streetAnimal.copy(
+            id = "anm_foster_contact",
+            status = AnimalStatus.IN_FOSTER.name,
+            fosterName = "Ірина Мельник",
+            fosterPhone = "+380501112233",
+            fosterAddress = "просп. Свободи, 18, Львів"
+        )
+        var capturedFosterUpdate: Triple<String?, String?, String?>? = null
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides UkStrings) {
+                PawGuardTheme(darkTheme = true) {
+                    AnimalDetailScreen(
+                        animal = fosterPet,
+                        mediaItems = emptyList(),
+                        userRole = UserRole.VOLUNTEER,
+                        currentUserId = "vol_1",
+                        onBack = {},
+                        onEdit = {},
+                        onDelete = {},
+                        onStatusChange = {},
+                        onStatusWithFosterChange = { _, name, phone, address ->
+                            capturedFosterUpdate = Triple(name, phone, address)
+                        }
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("detail_foster_card").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("detail_foster_name").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("detail_foster_phone").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("detail_foster_address").assertIsDisplayed()
+
+        // Volunteer selects IN_FOSTER from dropdown -> FosterInfoDialog opens prefilled and submits
+        composeTestRule.onNodeWithTag("detail_status_dropdown").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("status_option_in_foster").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("foster_info_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dialog_foster_save_btn").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(
+            Triple("Ірина Мельник", "+380501112233", "просп. Свободи, 18, Львів"),
+            capturedFosterUpdate
         )
     }
 

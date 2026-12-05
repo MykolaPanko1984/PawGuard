@@ -405,6 +405,15 @@ internal fun PawGuardAuthenticatedShell(
                             adopterAddress = address
                         )
                     },
+                    onStatusWithFosterChange = { newStatus, name, phone, address ->
+                        viewModel.updateStatus(
+                            animal = target,
+                            newStatus = newStatus,
+                            fosterName = name,
+                            fosterPhone = phone,
+                            fosterAddress = address
+                        )
+                    },
                     onShareAnimal = onShareAnimal,
                     onTagClick = { tag -> viewModel.openAnimalsFilteredByTag(tag) }
                 )
@@ -735,6 +744,15 @@ internal fun PawGuardAuthenticatedShell(
                                             adopterPhone = phone,
                                             adopterAddress = address
                                         )
+                                    },
+                                    onUpdateAnimalStatusWithFoster = { animal, st, name, phone, address ->
+                                        viewModel.updateStatus(
+                                            animal = animal,
+                                            newStatus = st,
+                                            fosterName = name,
+                                            fosterPhone = phone,
+                                            fosterAddress = address
+                                        )
                                     }
                                 )
                                 PawGuardTab.ANIMALS -> AnimalsListScreen(
@@ -777,6 +795,15 @@ internal fun PawGuardAuthenticatedShell(
                                             adopterName = name,
                                             adopterPhone = phone,
                                             adopterAddress = address
+                                        )
+                                    },
+                                    onUpdateAnimalStatusWithFoster = { animal, st, name, phone, address ->
+                                        viewModel.updateStatus(
+                                            animal = animal,
+                                            newStatus = st,
+                                            fosterName = name,
+                                            fosterPhone = phone,
+                                            fosterAddress = address
                                         )
                                     }
                                 )

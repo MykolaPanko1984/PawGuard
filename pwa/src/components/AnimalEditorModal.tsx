@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Camera,
   Crosshair,
+  FileText,
   Hash,
   Home,
   Mic,
@@ -57,6 +58,9 @@ interface EditorDraftState {
   adopterName: string;
   adopterPhone: string;
   adopterAddress: string;
+  fosterName: string;
+  fosterPhone: string;
+  fosterAddress: string;
   age: string;
   sex: AnimalSex;
   sterilizationStatus: SterilizationStatus;
@@ -79,7 +83,7 @@ export const AnimalEditorModal: React.FC<{
   onClose: () => void;
   onSaved: (animalId: string) => void;
 }> = ({ existingAnimal, existingPhotos, initialLat, initialLng, onClose, onSaved }) => {
-  const { firebase, profile, strings, showToast } = useApp();
+  const { firebase, profile, isAdmin, canWrite, strings, showToast } = useApp();
   const draftKey = existingAnimal ? `edit_${existingAnimal.id}` : 'create_new';
 
   const [form, setForm] = useState<EditorDraftState>(() => {
@@ -94,6 +98,9 @@ export const AnimalEditorModal: React.FC<{
         adopterName: savedDraft.adopterName ?? '',
         adopterPhone: savedDraft.adopterPhone ?? '',
         adopterAddress: savedDraft.adopterAddress ?? '',
+        fosterName: savedDraft.fosterName ?? '',
+        fosterPhone: savedDraft.fosterPhone ?? '',
+        fosterAddress: savedDraft.fosterAddress ?? '',
         age: savedDraft.age ?? '',
         sex: savedDraft.sex ?? 'UNKNOWN',
         sterilizationStatus: resolveSterilizationStatus(savedDraft.sterilizationStatus, restoredTags),
@@ -117,6 +124,9 @@ export const AnimalEditorModal: React.FC<{
         adopterName: existingAnimal.adopterName,
         adopterPhone: existingAnimal.adopterPhone,
         adopterAddress: existingAnimal.adopterAddress,
+        fosterName: existingAnimal.fosterName,
+        fosterPhone: existingAnimal.fosterPhone,
+        fosterAddress: existingAnimal.fosterAddress,
         age: existingAnimal.age,
         sex: existingAnimal.sex,
         sterilizationStatus: resolveSterilizationStatus(
@@ -142,6 +152,9 @@ export const AnimalEditorModal: React.FC<{
       adopterName: '',
       adopterPhone: '',
       adopterAddress: '',
+      fosterName: '',
+      fosterPhone: '',
+      fosterAddress: '',
       age: '',
       sex: 'UNKNOWN',
       sterilizationStatus: 'unknown',
@@ -160,6 +173,8 @@ export const AnimalEditorModal: React.FC<{
   const [draftRestoredNotice] = useState(() => loadEditorDraft<EditorDraftState>(draftKey) !== null);
   const [tagInput, setTagInput] = useState('');
   const [newPhotos, setNewPhotos] = useState<PendingPhotoDraft[]>([]);
+  const [removedMediaIds, setRemovedMediaIds] = useState<string[]>([]);
+  const [medicalCardCleared, setMedicalCardCleared] = useState(false);
   const [compressing, setCompressing] = useState(false);
   const [locating, setLocating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -181,7 +196,24 @@ export const AnimalEditorModal: React.FC<{
     saveEditorDraft(draftKey, form);
   }, [draftKey, form]);
 
-  const totalPhotosCount = existingPhotos.length + newPhotos.length;
+  const canDeleteExistingMedia = (m: AnimalMedia) => {
+    if (!m.id || m.id === 'cover') return false;
+    return (
+      isAdmin ||
+      (canWrite &&
+        Boolean(profile) &&
+        (m.uploadedByUid === profile?.uid || existingAnimal?.createdByUid === profile?.uid))
+    );
+  };
+
+  const remainingExistingPhotos = existingPhotos.filter(
+    (m) => m.mediaType === 'PHOTO' && !removedMediaIds.includes(m.id)
+  );
+  const remainingExistingMedicalDocs = existingPhotos.filter(
+    (m) => m.mediaType === 'MEDICAL_CARD' && !removedMediaIds.includes(m.id)
+  );
+
+  const totalPhotosCount = remainingExistingPhotos.length + newPhotos.length;
   const remainingPhotoSlots = Math.max(0, MAX_PET_PHOTOS - totalPhotosCount);
 
   const handleAddTags = () => {
@@ -371,6 +403,9 @@ export const AnimalEditorModal: React.FC<{
         adopterName: form.status === 'PLACED' ? form.adopterName : '',
         adopterPhone: form.status === 'PLACED' ? form.adopterPhone : '',
         adopterAddress: form.status === 'PLACED' ? form.adopterAddress : '',
+        fosterName: form.status === 'IN_FOSTER' ? form.fosterName : '',
+        fosterPhone: form.status === 'IN_FOSTER' ? form.fosterPhone : '',
+        fosterAddress: form.status === 'IN_FOSTER' ? form.fosterAddress : '',
         age: form.age,
         sex: form.sex,
         sterilizationStatus: form.sterilizationStatus,
@@ -385,19 +420,28 @@ export const AnimalEditorModal: React.FC<{
         urgentReason: form.urgentReason,
         latitude: form.latitude,
         longitude: form.longitude,
-        locationLabel: form.locationLabel
+        locationLabel: form.locationLabel,
+        clearMedicalCard: medicalCardCleared
       };
 
       let savedId: string;
       if (existingAnimal) {
+        const removedAnyPhoto = existingPhotos.some(
+          (m) => m.mediaType === 'PHOTO' && removedMediaIds.includes(m.id)
+        );
+        const nextCoverOverride = removedAnyPhoto
+          ? (remainingExistingPhotos[0]?.dataBase64 ?? null)
+          : undefined;
         await updateAnimalWithMedia(
           firebase.db,
           profile,
           existingAnimal,
           payload,
           newPhotos,
-          existingPhotos.length,
-          writeCallbacks
+          remainingExistingPhotos.length,
+          writeCallbacks,
+          removedMediaIds,
+          nextCoverOverride
         );
         savedId = existingAnimal.id;
       } else {
@@ -750,6 +794,62 @@ export const AnimalEditorModal: React.FC<{
             </div>
           )}
 
+          {/* Foster Care Contact (shown when IN_FOSTER) */}
+          {form.status === 'IN_FOSTER' && (
+            <div
+              data-testid="editor_foster_section"
+              className="space-y-3 rounded-2xl border border-blue-600/30 bg-blue-500/10 p-3.5"
+            >
+              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                <Home className="h-4 w-4 shrink-0" />
+                <span>{strings.fosterSectionTitle}</span>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                  {strings.fosterNameLabel}
+                </label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={form.fosterName}
+                  data-testid="editor_foster_name_input"
+                  onChange={(e) => setForm((prev) => ({ ...prev, fosterName: e.target.value }))}
+                  placeholder={strings.fosterNamePlaceholder}
+                  className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-surface px-3.5 text-base text-fg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                  {strings.fosterPhoneLabel}
+                </label>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  maxLength={40}
+                  value={form.fosterPhone}
+                  data-testid="editor_foster_phone_input"
+                  onChange={(e) => setForm((prev) => ({ ...prev, fosterPhone: e.target.value }))}
+                  placeholder={strings.fosterPhonePlaceholder}
+                  className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-surface px-3.5 text-base text-fg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                  {strings.fosterAddressLabel}
+                </label>
+                <textarea
+                  rows={2}
+                  maxLength={250}
+                  value={form.fosterAddress}
+                  data-testid="editor_foster_address_input"
+                  onChange={(e) => setForm((prev) => ({ ...prev, fosterAddress: e.target.value }))}
+                  placeholder={strings.fosterAddressPlaceholder}
+                  className="mt-1 w-full rounded-xl border border-border bg-surface p-3 text-base text-fg"
+                />
+              </div>
+            </div>
+          )}
+
           {/* ID Tag + Multi-Value Custom Tags */}
           <div className="space-y-3 rounded-2xl border border-border bg-surface p-3.5">
             <div>
@@ -922,9 +1022,9 @@ export const AnimalEditorModal: React.FC<{
 
             <p className="text-[11px] text-muted-fg">{strings.photosHelper}</p>
 
-            {(existingPhotos.length > 0 || newPhotos.length > 0) && (
+            {(remainingExistingPhotos.length > 0 || newPhotos.length > 0) && (
               <div className="flex flex-wrap gap-2 pt-1">
-                {existingPhotos.map((p) => (
+                {remainingExistingPhotos.map((p, idx) => (
                   <div
                     key={p.id}
                     className="relative h-20 w-20 overflow-hidden rounded-xl border border-border"
@@ -934,6 +1034,19 @@ export const AnimalEditorModal: React.FC<{
                       alt={p.fileName}
                       className="h-full w-full object-cover"
                     />
+                    {canDeleteExistingMedia(p) && (
+                      <button
+                        type="button"
+                        aria-label={strings.removePhoto}
+                        data-testid={`editor_remove_existing_photo_${idx}`}
+                        onClick={() =>
+                          setRemovedMediaIds((prev) => (prev.includes(p.id) ? prev : [...prev, p.id]))
+                        }
+                        className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 ))}
                 {newPhotos.map((p) => (
@@ -948,7 +1061,7 @@ export const AnimalEditorModal: React.FC<{
                     />
                     <button
                       type="button"
-                      aria-label="Remove photo"
+                      aria-label={strings.removePhoto}
                       onClick={() => setNewPhotos((prev) => prev.filter((item) => item.id !== p.id))}
                       className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white"
                     >
@@ -959,6 +1072,89 @@ export const AnimalEditorModal: React.FC<{
               </div>
             )}
           </div>
+
+          {/* Medical Card Documents (view & delete individual docs same as photos) */}
+          {(remainingExistingMedicalDocs.length > 0 ||
+            (!medicalCardCleared &&
+              Boolean(existingAnimal?.medicalCardName || existingAnimal?.medicalCardSummary))) && (
+            <div
+              data-testid="editor_medcard_section"
+              className="space-y-2.5 rounded-2xl border border-primary/25 bg-primary-container/25 p-3.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+                  <FileText className="h-3.5 w-3.5 shrink-0" />
+                  <span>{existingAnimal?.medicalCardName || strings.medicalCardTitle}</span>
+                </span>
+                {remainingExistingMedicalDocs.length === 0 && (
+                  <button
+                    type="button"
+                    aria-label={strings.removeMedicalDoc}
+                    data-testid="editor_clear_medcard_btn"
+                    onClick={() => setMedicalCardCleared(true)}
+                    className="flex h-8 w-8 items-center justify-center rounded-full bg-black/15 text-fg hover:bg-black/25"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+
+              {existingAnimal?.medicalCardSummary && !medicalCardCleared && (
+                <p className="text-xs leading-relaxed text-muted-fg">
+                  {existingAnimal.medicalCardSummary}
+                </p>
+              )}
+
+              {remainingExistingMedicalDocs.length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-0.5">
+                  {remainingExistingMedicalDocs.map((docItem, idx) => (
+                    <div
+                      key={docItem.id}
+                      data-testid={`editor_existing_medcard_${idx}`}
+                      className="relative h-20 w-20 overflow-hidden rounded-xl border border-border bg-surface"
+                    >
+                      {docItem.dataBase64 ? (
+                        <BlobImage
+                          base64={docItem.dataBase64}
+                          alt={docItem.fileName || strings.medicalCardTitle}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full flex-col items-center justify-center p-1.5 text-center text-[10px] text-muted-fg">
+                          <FileText className="mb-1 h-5 w-5 text-primary" />
+                          <span className="line-clamp-2 break-all">
+                            {docItem.fileName || 'PDF'}
+                          </span>
+                        </div>
+                      )}
+                      {canDeleteExistingMedia(docItem) && (
+                        <button
+                          type="button"
+                          aria-label={strings.removeMedicalDoc}
+                          data-testid={`editor_remove_existing_medcard_${idx}`}
+                          onClick={() => {
+                            const nextRemoved = removedMediaIds.includes(docItem.id)
+                              ? removedMediaIds
+                              : [...removedMediaIds, docItem.id];
+                            setRemovedMediaIds(nextRemoved);
+                            const remainingCount = existingPhotos.filter(
+                              (m) => m.mediaType === 'MEDICAL_CARD' && !nextRemoved.includes(m.id)
+                            ).length;
+                            if (remainingCount === 0) {
+                              setMedicalCardCleared(true);
+                            }
+                          }}
+                          className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Health notes & vaccinations */}
           <div className="space-y-3">

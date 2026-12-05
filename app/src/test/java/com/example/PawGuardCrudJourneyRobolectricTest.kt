@@ -260,13 +260,20 @@ class PawGuardCrudJourneyRobolectricTest {
         composeTestRule.waitForIdle()
         assertEquals(2, capturedShareIntents.size)
 
-        // Change status away from IN_SHELTER -> shelterName clears
+        // Change status away from IN_SHELTER -> opens FosterInfoDialog, saves foster contact, and clears shelterName
         composeTestRule.onNodeWithTag("detail_status_dropdown").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("status_option_in_foster").performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("foster_info_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dialog_foster_name_input").performTextInput("Iryna Melnyk")
+        composeTestRule.onNodeWithTag("dialog_foster_phone_input").performTextInput("+380509876543")
+        composeTestRule.onNodeWithTag("dialog_foster_save_btn").performClick()
+        composeTestRule.waitForIdle()
         assertEquals(AnimalStatus.IN_FOSTER.name, repo.currentAnimals().single().status)
         assertEquals("", repo.currentAnimals().single().shelterName)
+        assertEquals("Iryna Melnyk", repo.currentAnimals().single().fosterName)
+        assertEquals("+380509876543", repo.currentAnimals().single().fosterPhone)
 
         // 9. Delete record and verify it is removed from Detail, List, and Map
         composeTestRule.onNodeWithTag("detail_delete_button").performClick()

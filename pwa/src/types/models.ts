@@ -98,6 +98,9 @@ export interface AnimalRecord {
   adopterName: string;
   adopterPhone: string;
   adopterAddress: string;
+  fosterName: string;
+  fosterPhone: string;
+  fosterAddress: string;
   age: string;
   sex: AnimalSex;
   sterilizationStatus: SterilizationStatus;
@@ -133,6 +136,14 @@ export function hasAdopterInfo(
 ): boolean {
   return Boolean(
     animal.adopterName.trim() || animal.adopterPhone.trim() || animal.adopterAddress.trim()
+  );
+}
+
+export function hasFosterInfo(
+  animal: Pick<AnimalRecord, 'fosterName' | 'fosterPhone' | 'fosterAddress'>
+): boolean {
+  return Boolean(
+    animal.fosterName.trim() || animal.fosterPhone.trim() || animal.fosterAddress.trim()
   );
 }
 
@@ -695,7 +706,8 @@ export function matchesAnimalFilter(
   const matchLocation =
     animal.locationLabel.toLowerCase().includes(rawQuery) ||
     animal.shelterName.toLowerCase().includes(rawQuery) ||
-    animal.adopterAddress.toLowerCase().includes(rawQuery);
+    animal.adopterAddress.toLowerCase().includes(rawQuery) ||
+    animal.fosterAddress.toLowerCase().includes(rawQuery);
   const matchNotes =
     animal.healthNotes.toLowerCase().includes(rawQuery) ||
     animal.urgentReason.toLowerCase().includes(rawQuery);
@@ -705,7 +717,10 @@ export function matchesAnimalFilter(
   const matchAdopter =
     animal.adopterName.toLowerCase().includes(rawQuery) ||
     animal.adopterPhone.toLowerCase().includes(rawQuery) ||
-    animal.adopterAddress.toLowerCase().includes(rawQuery);
+    animal.adopterAddress.toLowerCase().includes(rawQuery) ||
+    animal.fosterName.toLowerCase().includes(rawQuery) ||
+    animal.fosterPhone.toLowerCase().includes(rawQuery) ||
+    animal.fosterAddress.toLowerCase().includes(rawQuery);
 
   switch (filter.searchScope) {
     case 'TAG':

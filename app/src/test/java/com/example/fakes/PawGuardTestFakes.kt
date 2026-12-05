@@ -449,7 +449,10 @@ class FakePawGuardRepository(
         shelterName: String?,
         adopterName: String?,
         adopterPhone: String?,
-        adopterAddress: String?
+        adopterAddress: String?,
+        fosterName: String?,
+        fosterPhone: String?,
+        fosterAddress: String?
     ): Result<WriteOutcome> {
         nextStatusFailure?.let { failure ->
             nextStatusFailure = null
@@ -475,6 +478,21 @@ class FakePawGuardRepository(
         } else {
             ""
         }
+        val resolvedFosterName = if (newStatus == AnimalStatus.IN_FOSTER) {
+            (fosterName ?: animal.fosterName).trim().take(120)
+        } else {
+            ""
+        }
+        val resolvedFosterPhone = if (newStatus == AnimalStatus.IN_FOSTER) {
+            (fosterPhone ?: animal.fosterPhone).trim().take(40)
+        } else {
+            ""
+        }
+        val resolvedFosterAddress = if (newStatus == AnimalStatus.IN_FOSTER) {
+            (fosterAddress ?: animal.fosterAddress).trim().take(250)
+        } else {
+            ""
+        }
         val outcome = if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE
         if (!isOnline) queuedMutationIds.add(animal.id)
         val nowTs = nowProvider()
@@ -492,6 +510,9 @@ class FakePawGuardRepository(
                     adopterName = resolvedAdopterName,
                     adopterPhone = resolvedAdopterPhone,
                     adopterAddress = resolvedAdopterAddress,
+                    fosterName = resolvedFosterName,
+                    fosterPhone = resolvedFosterPhone,
+                    fosterAddress = resolvedFosterAddress,
                     updatedByUid = actorUid,
                     updatedByName = actorName,
                     createdAt = it.createdAt ?: nowTs,

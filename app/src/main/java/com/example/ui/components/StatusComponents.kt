@@ -364,6 +364,99 @@ fun AdopterInfoDialog(
     )
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun FosterInfoDialog(
+    initialName: String,
+    initialPhone: String,
+    initialAddress: String,
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, phone: String, address: String) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    var nameDraft by remember(initialName) { mutableStateOf(initialName) }
+    var phoneDraft by remember(initialPhone) { mutableStateOf(initialPhone) }
+    var addressDraft by remember(initialAddress) { mutableStateOf(initialAddress) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = { Text(strings.fosterDialogTitle) },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = strings.fosterDialogHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = nameDraft,
+                    onValueChange = { nameDraft = it.take(120) },
+                    label = { Text(strings.fieldFosterName) },
+                    placeholder = { Text(strings.fosterNamePlaceholder) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dialog_foster_name_input")
+                )
+                OutlinedTextField(
+                    value = phoneDraft,
+                    onValueChange = { phoneDraft = it.take(40) },
+                    label = { Text(strings.fieldFosterPhone) },
+                    placeholder = { Text(strings.fosterPhonePlaceholder) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dialog_foster_phone_input")
+                )
+                OutlinedTextField(
+                    value = addressDraft,
+                    onValueChange = { addressDraft = it.take(250) },
+                    label = { Text(strings.fieldFosterAddress) },
+                    placeholder = { Text(strings.fosterAddressPlaceholder) },
+                    minLines = 2,
+                    maxLines = 3,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dialog_foster_address_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirm(
+                        nameDraft.trim(),
+                        phoneDraft.trim(),
+                        addressDraft.trim()
+                    )
+                },
+                modifier = Modifier.testTag("dialog_foster_save_btn")
+            ) {
+                Text(strings.save)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("dialog_foster_cancel_btn")
+            ) {
+                Text(strings.cancel)
+            }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .widthIn(max = 440.dp)
+            .semantics { testTagsAsResourceId = true }
+            .testTag("foster_info_dialog")
+    )
+}
+
 @Composable
 fun SyncStatusChip(
     syncState: SyncBadgeState,

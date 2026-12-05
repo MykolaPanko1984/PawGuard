@@ -94,6 +94,7 @@ import com.example.model.UserRole
 import com.example.model.buildRecordTimeline
 import com.example.ui.components.AdopterInfoDialog
 import com.example.ui.components.Base64PhotoBox
+import com.example.ui.components.FosterInfoDialog
 import com.example.ui.components.FullScreenMediaViewer
 import com.example.ui.components.InteractiveRescueMap
 import com.example.ui.components.ShelterNameDialog
@@ -107,6 +108,7 @@ import com.example.ui.components.shareUrgentAnimalIntent
 import com.example.ui.theme.StatusStreetBg
 import com.example.ui.theme.StatusStreetRed
 import com.example.ui.theme.adopterSectionColors
+import com.example.ui.theme.fosterSectionColors
 import java.io.File
 import java.util.Locale
 
@@ -124,6 +126,7 @@ fun AnimalDetailScreen(
     onShowMessage: (String) -> Unit = {},
     onStatusWithShelterChange: ((AnimalStatus, String?) -> Unit)? = null,
     onStatusWithAdopterChange: ((AnimalStatus, String?, String?, String?) -> Unit)? = null,
+    onStatusWithFosterChange: ((AnimalStatus, String?, String?, String?) -> Unit)? = null,
     onShareAnimal: ((AnimalRecord, AppStrings) -> Boolean)? = null,
     onTagClick: ((String) -> Unit)? = null
 ) {
@@ -134,6 +137,7 @@ fun AnimalDetailScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showShelterDialog by remember { mutableStateOf(false) }
     var showAdopterDialog by remember { mutableStateOf(false) }
+    var showFosterDialog by remember { mutableStateOf(false) }
     var playingVideoPath by remember { mutableStateOf<String?>(null) }
     var viewerPages by remember { mutableStateOf<List<FullScreenMediaPage>?>(null) }
     var viewerInitialIndex by remember { mutableStateOf(0) }
@@ -372,6 +376,8 @@ fun AnimalDetailScreen(
                                         showShelterDialog = true
                                     } else if (newSt == AnimalStatus.PLACED && onStatusWithAdopterChange != null) {
                                         showAdopterDialog = true
+                                    } else if (newSt == AnimalStatus.IN_FOSTER && onStatusWithFosterChange != null) {
+                                        showFosterDialog = true
                                     } else if (onStatusWithShelterChange != null) {
                                         onStatusWithShelterChange(newSt, null)
                                     } else {
@@ -565,6 +571,119 @@ fun AnimalDetailScreen(
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.testTag("detail_adopter_address")
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (animal.resolvedStatus() == AnimalStatus.IN_FOSTER && animal.hasFosterInfo()) {
+                    val fosterColors = fosterSectionColors()
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = fosterColors.containerColor,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, fosterColors.borderColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("detail_foster_card")
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Home,
+                                    contentDescription = null,
+                                    tint = fosterColors.accentColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = strings.sectionFosterContact,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = fosterColors.accentColor
+                                )
+                            }
+                            if (animal.fosterName.isNotBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = strings.fieldFosterName,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = animal.fosterName,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.testTag("detail_foster_name")
+                                    )
+                                }
+                            }
+                            if (animal.fosterPhone.isNotBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            try {
+                                                val dialIntent = Intent(
+                                                    Intent.ACTION_DIAL,
+                                                    Uri.parse("tel:${animal.fosterPhone.trim()}")
+                                                )
+                                                context.startActivity(dialIntent)
+                                            } catch (_: Exception) {
+                                                onShowMessage(strings.noAppToOpenError)
+                                            }
+                                        }
+                                        .minimumInteractiveComponentSize()
+                                        .padding(vertical = 4.dp, horizontal = 2.dp)
+                                        .testTag("detail_foster_phone")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Phone,
+                                        contentDescription = strings.fieldFosterPhone,
+                                        tint = fosterColors.accentColor,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = animal.fosterPhone,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textDecoration = TextDecoration.Underline,
+                                        color = fosterColors.accentColor
+                                    )
+                                }
+                            }
+                            if (animal.fosterAddress.isNotBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.LocationOn,
+                                        contentDescription = strings.fieldFosterAddress,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .padding(top = 2.dp)
+                                            .size(18.dp)
+                                    )
+                                    Text(
+                                        text = animal.fosterAddress,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.testTag("detail_foster_address")
                                     )
                                 }
                             }
@@ -971,6 +1090,19 @@ fun AnimalDetailScreen(
             onConfirm = { name, phone, address ->
                 showAdopterDialog = false
                 onStatusWithAdopterChange?.invoke(AnimalStatus.PLACED, name, phone, address)
+            }
+        )
+    }
+
+    if (showFosterDialog) {
+        FosterInfoDialog(
+            initialName = animal.fosterName,
+            initialPhone = animal.fosterPhone,
+            initialAddress = animal.fosterAddress,
+            onDismiss = { showFosterDialog = false },
+            onConfirm = { name, phone, address ->
+                showFosterDialog = false
+                onStatusWithFosterChange?.invoke(AnimalStatus.IN_FOSTER, name, phone, address)
             }
         )
     }

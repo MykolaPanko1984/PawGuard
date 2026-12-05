@@ -91,6 +91,16 @@ interface AppStrings {
     val adopterDialogTitle: String
     val adopterDialogHint: String
     val adopterLabelPrefix: String
+    val sectionFosterContact: String
+    val fieldFosterName: String
+    val fosterNamePlaceholder: String
+    val fieldFosterPhone: String
+    val fosterPhonePlaceholder: String
+    val fieldFosterAddress: String
+    val fosterAddressPlaceholder: String
+    val fosterDialogTitle: String
+    val fosterDialogHint: String
+    val fosterLabelPrefix: String
     val fieldAge: String
     val fieldSex: String
     val fieldTagNumber: String
@@ -109,6 +119,7 @@ interface AppStrings {
     val medicalCardTitle: String
     val medicalCardSubtitle: String
     val uploadMedicalCard: String
+    val removeMedicalDoc: String
     val parseWithAi: String
     val parsingMedicalCard: String
     val aiParsedSuccess: String
@@ -421,6 +432,16 @@ object EnStrings : AppStrings {
     override val adopterDialogTitle = "New Owner Details"
     override val adopterDialogHint = "Optional — enter the new owner's name, phone, and address or leave blank to save."
     override val adopterLabelPrefix = "New Owner"
+    override val sectionFosterContact = "Foster Care Contact"
+    override val fieldFosterName = "Foster Carer Name"
+    override val fosterNamePlaceholder = "e.g. Iryna Melnyk"
+    override val fieldFosterPhone = "Phone Number"
+    override val fosterPhonePlaceholder = "e.g. +380 50 123 4567"
+    override val fieldFosterAddress = "Address"
+    override val fosterAddressPlaceholder = "e.g. 18 Svobody Ave, Lviv"
+    override val fosterDialogTitle = "Foster Care Details"
+    override val fosterDialogHint = "Optional — enter the foster carer's name, phone, and address or leave blank to save."
+    override val fosterLabelPrefix = "Foster Care"
     override val fieldAge = "Estimated Age (e.g. 2 years)"
     override val fieldSex = "Sex"
     override val fieldTagNumber = "Tag / Microchip Number"
@@ -439,6 +460,7 @@ object EnStrings : AppStrings {
     override val medicalCardTitle = "Veterinary Medical Card (PDF / Image)"
     override val medicalCardSubtitle = "Upload a PDF or photo of a vet card and parse name, age, sex, health & vaccinations with AI."
     override val uploadMedicalCard = "Pick PDF / Image"
+    override val removeMedicalDoc = "Remove medical document"
     override val parseWithAi = "Parse Card with AI"
     override val parsingMedicalCard = "Analyzing medical card..."
     override val aiParsedSuccess = "Medical card parsed! Review the auto-filled fields below."
@@ -734,6 +756,16 @@ object UkStrings : AppStrings {
     override val adopterDialogTitle = "Дані нового власника"
     override val adopterDialogHint = "Необов'язково — введіть ім'я, телефон та адресу нового власника або залиште порожнім."
     override val adopterLabelPrefix = "Новий власник"
+    override val sectionFosterContact = "Контакти перетримки"
+    override val fieldFosterName = "Ім'я опікуна перетримки"
+    override val fosterNamePlaceholder = "напр. Ірина Мельник"
+    override val fieldFosterPhone = "Номер телефону"
+    override val fosterPhonePlaceholder = "напр. +380 50 123 4567"
+    override val fieldFosterAddress = "Адреса"
+    override val fosterAddressPlaceholder = "напр. просп. Свободи, 18, Львів"
+    override val fosterDialogTitle = "Дані перетримки"
+    override val fosterDialogHint = "Необов'язково — введіть ім'я, телефон та адресу перетримки або залиште порожнім."
+    override val fosterLabelPrefix = "Перетримка"
     override val fieldAge = "Орієнтовний вік (напр. 2 роки)"
     override val fieldSex = "Стать"
     override val fieldTagNumber = "Номер бірки / мікрочіпа"
@@ -752,6 +784,7 @@ object UkStrings : AppStrings {
     override val medicalCardTitle = "Ветеринарна медкарта (PDF / Фото)"
     override val medicalCardSubtitle = "Завантажте PDF або фото медкарти — ШІ автоматично витягне ім'я, вік, стать, стан здоров'я та вакцинації."
     override val uploadMedicalCard = "Обрати PDF / Фото"
+    override val removeMedicalDoc = "Видалити меддокумент"
     override val parseWithAi = "Розпізнати через ШІ"
     override val parsingMedicalCard = "Аналіз медкарти..."
     override val aiParsedSuccess = "Медкарту розпізнано! Перевірте заповнені поля нижче."

@@ -86,6 +86,7 @@ import com.example.model.UserRole
 import com.example.model.VolunteerOption
 import com.example.ui.components.ActiveFilterSummaryBar
 import com.example.ui.components.AdopterInfoDialog
+import com.example.ui.components.FosterInfoDialog
 import com.example.ui.components.AnimalTagBadge
 import com.example.ui.components.Base64PhotoBox
 import com.example.ui.components.PendingApprovalBanner
@@ -138,7 +139,8 @@ fun AnimalsListScreen(
     onToggleMyPetsOnly: () -> Unit = {},
     onSterilizationFilterChange: (SterilizationStatus?) -> Unit = {},
     onSortChange: (AnimalSortOption) -> Unit = {},
-    onUpdateAnimalStatusWithAdopter: ((AnimalRecord, AnimalStatus, String?, String?, String?) -> Unit)? = null
+    onUpdateAnimalStatusWithAdopter: ((AnimalRecord, AnimalStatus, String?, String?, String?) -> Unit)? = null,
+    onUpdateAnimalStatusWithFoster: ((AnimalRecord, AnimalStatus, String?, String?, String?) -> Unit)? = null
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -146,6 +148,7 @@ fun AnimalsListScreen(
     var showVolunteerSheet by remember { mutableStateOf(false) }
     var pendingShelterAnimal by remember { mutableStateOf<AnimalRecord?>(null) }
     var pendingAdopterAnimal by remember { mutableStateOf<AnimalRecord?>(null) }
+    var pendingFosterAnimal by remember { mutableStateOf<AnimalRecord?>(null) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (isPendingUser) {
@@ -525,6 +528,8 @@ fun AnimalsListScreen(
                                     pendingShelterAnimal = animal
                                 } else if (newSt == AnimalStatus.PLACED && onUpdateAnimalStatusWithAdopter != null) {
                                     pendingAdopterAnimal = animal
+                                } else if (newSt == AnimalStatus.IN_FOSTER && onUpdateAnimalStatusWithFoster != null) {
+                                    pendingFosterAnimal = animal
                                 } else if (onUpdateAnimalStatusWithShelter != null) {
                                     onUpdateAnimalStatusWithShelter(animal, newSt, null)
                                 } else {
@@ -590,6 +595,19 @@ fun AnimalsListScreen(
             onConfirm = { name, phone, address ->
                 pendingAdopterAnimal = null
                 onUpdateAnimalStatusWithAdopter?.invoke(target, AnimalStatus.PLACED, name, phone, address)
+            }
+        )
+    }
+
+    pendingFosterAnimal?.let { target ->
+        FosterInfoDialog(
+            initialName = target.fosterName,
+            initialPhone = target.fosterPhone,
+            initialAddress = target.fosterAddress,
+            onDismiss = { pendingFosterAnimal = null },
+            onConfirm = { name, phone, address ->
+                pendingFosterAnimal = null
+                onUpdateAnimalStatusWithFoster?.invoke(target, AnimalStatus.IN_FOSTER, name, phone, address)
             }
         )
     }
