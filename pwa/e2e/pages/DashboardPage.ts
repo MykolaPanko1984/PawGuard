@@ -16,6 +16,9 @@ export class DashboardPage extends BasePage {
   readonly listAddAnimalFab: Locator;
   readonly animalsSearchInput: Locator;
   readonly mapSearchInput: Locator;
+  readonly mapFiltersToggleButton: Locator;
+  readonly topBarLanguageEnButton: Locator;
+  readonly topBarLanguageUkButton: Locator;
   readonly clearFiltersButton: Locator;
   readonly urgentFilterChip: Locator;
   readonly unverifiedFilterChip: Locator;
@@ -41,6 +44,9 @@ export class DashboardPage extends BasePage {
     this.listAddAnimalFab = this.byTestId('list_add_animal_fab');
     this.animalsSearchInput = this.byTestId('animals_search_input');
     this.mapSearchInput = this.byTestId('map_search_input');
+    this.mapFiltersToggleButton = this.byTestId('map_filters_toggle_btn');
+    this.topBarLanguageEnButton = this.byTestId('topbar_language_en_button');
+    this.topBarLanguageUkButton = this.byTestId('topbar_language_uk_button');
     this.clearFiltersButton = this.byTestId('clear_filters_button');
     this.urgentFilterChip = this.byTestId('urgent_filter_chip');
     this.unverifiedFilterChip = this.byTestId('unverified_filter_chip');
@@ -59,6 +65,14 @@ export class DashboardPage extends BasePage {
   async openMapTab(): Promise<void> {
     await this.mapTab.click();
     await expect(this.mapCanvas).toBeVisible();
+  }
+
+  async expandMapFilters(): Promise<void> {
+    const expanded = await this.mapFiltersToggleButton.getAttribute('aria-expanded');
+    if (expanded !== 'true') {
+      await this.mapFiltersToggleButton.click();
+    }
+    await expect(this.byTestId('map_filters_panel')).toBeVisible();
   }
 
   async openAnimalsTab(): Promise<void> {

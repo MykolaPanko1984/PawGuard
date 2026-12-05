@@ -233,6 +233,7 @@ test.describe('QA Spec Part 2: Volunteer Homonyms, Sorting, Sterilization & Map 
       `map_result_item_${petAnnaId}`
     ]);
 
+    await pages.dashboard.expandMapFilters();
     await page.getByTestId('sort_select').selectOption('volunteer_asc');
     const mapAscAfter = await page
       .locator(`[data-testid^="map_result_item_qa_"]`)
@@ -360,6 +361,7 @@ test.describe('QA Spec Part 2: Volunteer Homonyms, Sorting, Sterilization & Map 
     await expect(clusterBadge).toHaveAttribute('data-cluster-count', '3');
 
     // Apply Sterilized filter directly in Map view (SYN-02 + SYN-03) -> cluster disappears and only the 2 sterilized pins remain
+    await pages.dashboard.expandMapFilters();
     await page.getByTestId('sterilization_filter_sterilized').click();
     await expect(page.getByTestId('map_cluster_marker')).toHaveCount(0);
     await expect(page.getByTestId(`map_pin_${petSteril1Id}`)).toBeVisible();

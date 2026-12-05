@@ -352,7 +352,7 @@ export const RescueMapView: React.FC<{
       );
       if (bounds.isValid()) {
         map.fitBounds(bounds, {
-          paddingTopLeft: [24, 165],
+          paddingTopLeft: [24, 110],
           paddingBottomRight: [24, 100],
           maxZoom: 15,
           animate: !isInitialLoad

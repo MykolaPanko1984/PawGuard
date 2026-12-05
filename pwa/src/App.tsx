@@ -51,6 +51,8 @@ const PawGuardShell: React.FC = () => {
     isOnline,
     isFromCache,
     hasPendingWrites,
+    language,
+    setLanguage,
     strings,
     toastMessage,
     showToast
@@ -202,23 +204,23 @@ const PawGuardShell: React.FC = () => {
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {/* Top app bar */}
         <header className="safe-top shrink-0 border-b border-border bg-surface/95 backdrop-blur">
-          <div className="flex items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5">
+          <div className="flex items-center justify-between gap-1.5 px-2.5 py-2 sm:gap-2 sm:px-4 sm:py-2.5">
             <button
               type="button"
               onClick={() => setShowAboutModal(true)}
               data-testid="topbar_about_app_button"
               aria-label={strings.aboutIconTooltip}
               title={strings.aboutIconTooltip}
-              className="flex min-h-[40px] min-w-0 items-center gap-2 rounded-xl px-1 py-1 text-left transition hover:bg-surface-variant/80 active:scale-[0.98]"
+              className="flex min-h-[38px] min-w-0 items-center gap-1.5 rounded-xl px-1 py-0.5 text-left transition hover:bg-surface-variant/80 active:scale-[0.98] sm:gap-2"
             >
               <img
                 src="/icon-192.png"
                 alt="PawGuard"
-                className="h-8 w-8 shrink-0 rounded-lg md:hidden"
+                className="h-7 w-7 shrink-0 rounded-lg sm:h-8 sm:w-8 md:hidden"
               />
               <span
                 data-testid="topbar_app_title"
-                className="truncate font-display text-base font-extrabold tracking-tight text-primary sm:text-lg"
+                className="truncate font-display text-[15px] font-extrabold tracking-tight text-primary sm:text-lg"
               >
                 {strings.appName}
               </span>
@@ -226,8 +228,42 @@ const PawGuardShell: React.FC = () => {
 
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <div
+                data-testid="topbar_language_switcher"
+                role="group"
+                aria-label={strings.languageLabel}
+                className="inline-flex shrink-0 items-center rounded-full border border-border bg-bg p-0.5"
+              >
+                <button
+                  type="button"
+                  data-testid="topbar_language_en_button"
+                  aria-pressed={language === 'en'}
+                  onClick={() => void setLanguage('en')}
+                  className={`h-7 rounded-full px-1.5 text-[10px] font-bold transition sm:px-2.5 sm:text-xs ${
+                    language === 'en'
+                      ? 'bg-primary text-on-primary shadow-sm'
+                      : 'text-muted-fg hover:text-fg'
+                  }`}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  data-testid="topbar_language_uk_button"
+                  aria-pressed={language === 'uk'}
+                  onClick={() => void setLanguage('uk')}
+                  className={`h-7 rounded-full px-1.5 text-[10px] font-bold transition sm:px-2.5 sm:text-xs ${
+                    language === 'uk'
+                      ? 'bg-primary text-on-primary shadow-sm'
+                      : 'text-muted-fg hover:text-fg'
+                  }`}
+                >
+                  УКР
+                </button>
+              </div>
+
+              <div
                 data-testid="sync_status_pill"
-                className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold sm:gap-1.5 sm:px-3 sm:text-xs ${
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold sm:gap-1.5 sm:px-3 sm:text-xs ${
                   !isOnline
                     ? 'bg-amber-500/15 text-amber-800 dark:text-amber-200'
                     : hasPendingWrites
@@ -235,16 +271,17 @@ const PawGuardShell: React.FC = () => {
                       : 'bg-primary-container/80 text-primary'
                 }`}
               >
-                <SyncIcon className="h-3.5 w-3.5 shrink-0" />
+                <SyncIcon className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
                 <span>{syncLabel}</span>
               </div>
+
               <button
                 type="button"
                 onClick={() => void signOut()}
                 data-testid="topbar_logout_button"
                 aria-label={strings.topBarLogoutLabel}
                 title={strings.topBarLogoutLabel}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-border bg-bg px-2.5 text-xs font-semibold text-fg transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-700 active:scale-95 dark:hover:text-red-300"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border bg-bg text-xs font-semibold text-fg transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-700 active:scale-95 dark:hover:text-red-300 sm:h-10 sm:w-auto sm:px-2.5"
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
                 <span className="hidden sm:inline">{strings.topBarLogoutLabel}</span>

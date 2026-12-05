@@ -247,6 +247,11 @@ describe('Map SearchFilterBar volunteer dropdown & AuthScreen iPhone layout', ()
 
     render(<SearchFilterBar compact searchInputTestId="map_search_input" />);
 
+    // Map filter window starts minimized by default; tap extend arrow to open filters
+    expect(screen.queryByTestId('map_filters_panel')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('map_filters_toggle_btn'));
+    expect(screen.getByTestId('map_filters_panel')).toBeInTheDocument();
+
     fireEvent.click(screen.getByTestId('volunteer_filter_button'));
     expect(screen.getByTestId('volunteer_picker_popover')).toBeInTheDocument();
 
@@ -304,7 +309,7 @@ describe('Map SearchFilterBar volunteer dropdown & AuthScreen iPhone layout', ()
     expect(signIn).toHaveBeenCalledTimes(1);
   });
 
-  it('supports 1-tap collapse/expand of compact Map filters and shows active filter badge when collapsed', () => {
+  it('starts minimized by default on Map with active filter badge and extends full wrapped panel on arrow click', () => {
     mockUseApp.mockReturnValue({
       animals: [],
       filteredAnimals: [],
@@ -323,20 +328,25 @@ describe('Map SearchFilterBar volunteer dropdown & AuthScreen iPhone layout', ()
 
     render(<SearchFilterBar compact searchInputTestId="map_search_input" />);
 
+    // Default state: minimized with active filter count badge visible
     const toggleBtn = screen.getByTestId('map_filters_toggle_btn');
-    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByTestId('map_filters_panel')).toBeInTheDocument();
-    expect(screen.queryByTestId('map_filters_active_badge')).not.toBeInTheDocument();
-
-    // Collapse filters -> panel hides and active filter count badge appears
-    fireEvent.click(toggleBtn);
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByTestId('map_filters_panel')).not.toBeInTheDocument();
     expect(screen.getByTestId('map_filters_active_badge')).toHaveTextContent('2');
 
-    // Expand filters again -> panel returns
+    // Click extend arrow -> full panel opens with all filter controls visible
     fireEvent.click(toggleBtn);
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByTestId('map_filters_panel')).toBeInTheDocument();
+    expect(screen.getByTestId('volunteer_filter_button')).toBeInTheDocument();
+    expect(screen.getByTestId('sterilization_filter_sterilized')).toBeInTheDocument();
+    expect(screen.getByTestId('sort_select')).toBeInTheDocument();
+    expect(screen.queryByTestId('map_filters_active_badge')).not.toBeInTheDocument();
+
+    // Click collapse arrow -> panel minimizes again
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('map_filters_panel')).not.toBeInTheDocument();
+    expect(screen.getByTestId('map_filters_active_badge')).toHaveTextContent('2');
   });
 });

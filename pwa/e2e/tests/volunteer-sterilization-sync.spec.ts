@@ -199,6 +199,7 @@ test.describe('Volunteer Search, Sorting & Sterilization Filter Sync (List <-> M
     expect(mapDescIds[0]).toBe(`map_result_item_${petZoeNotSterilId}`);
 
     // Change sort to Volunteer A-Z directly from Map -> Alice's records come first
+    await pages.dashboard.expandMapFilters();
     await page.getByTestId('sort_select').selectOption('volunteer_asc');
     const mapAscIds = await page
       .locator('[data-testid^="map_result_item_sync_"]')

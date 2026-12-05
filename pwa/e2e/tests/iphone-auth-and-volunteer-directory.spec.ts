@@ -150,7 +150,17 @@ test.describe('iPhone Auth & Volunteer Directory Regression Suite', () => {
     await pages.dashboard.waitUntilAuthenticated();
     await pages.dashboard.openMapTab();
 
-    // Open Map volunteer dropdown and narrow to this test's isolated cohort
+    // Map filter window starts minimized by default & topbar EN/УКР language switcher is visible
+    await expect(page.getByTestId('map_filters_panel')).toHaveCount(0);
+    await expect(pages.dashboard.topBarLanguageEnButton).toBeVisible();
+    await expect(pages.dashboard.topBarLanguageUkButton).toBeVisible();
+    await pages.dashboard.topBarLanguageUkButton.click();
+    await expect(pages.dashboard.topBarLanguageUkButton).toHaveAttribute('aria-pressed', 'true');
+    await pages.dashboard.topBarLanguageEnButton.click();
+    await expect(pages.dashboard.topBarLanguageEnButton).toHaveAttribute('aria-pressed', 'true');
+
+    // Extend map filters and open Map volunteer dropdown
+    await pages.dashboard.expandMapFilters();
     await page.getByTestId('volunteer_filter_button').click();
     await expect(page.getByTestId('volunteer_picker_popover')).toBeVisible();
     await page.getByTestId('volunteer_search_input').fill(emailTag);
@@ -201,6 +211,7 @@ test.describe('iPhone Auth & Volunteer Directory Regression Suite', () => {
     await pages.dashboard.waitUntilAuthenticated();
     await pages.dashboard.openMapTab();
 
+    await pages.dashboard.expandMapFilters();
     await page.getByTestId('volunteer_filter_button').click();
     await expect(page.getByTestId('volunteer_picker_popover')).toBeVisible();
     await page.getByTestId('volunteer_search_input').fill(emailTag);
