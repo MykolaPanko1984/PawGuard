@@ -633,10 +633,20 @@ export async function updateAnimalWithMedia(
     safeNewPhotos[0].coverBase64.length <= MAX_COVER_BASE64_RULE_CHARS
       ? safeNewPhotos[0].coverBase64
       : null;
+  const validCoverOverride =
+    typeof coverPhotoOverride === 'string' &&
+    coverPhotoOverride.length <= MAX_COVER_BASE64_RULE_CHARS
+      ? coverPhotoOverride
+      : null;
+  const validExistingCover =
+    existing.coverPhotoBase64 &&
+    existing.coverPhotoBase64.length <= MAX_COVER_BASE64_RULE_CHARS
+      ? existing.coverPhotoBase64
+      : null;
   const coverPhotoBase64 =
     coverPhotoOverride !== undefined
-      ? coverPhotoOverride ?? fallbackNewCover
-      : existing.coverPhotoBase64 ?? fallbackNewCover;
+      ? validCoverOverride ?? fallbackNewCover
+      : validExistingCover ?? fallbackNewCover;
 
   const statusChanged = existing.status !== payload.status;
   const batch = writeBatch(db);

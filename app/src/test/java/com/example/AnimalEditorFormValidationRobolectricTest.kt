@@ -374,4 +374,71 @@ class AnimalEditorFormValidationRobolectricTest {
 
         assertTrue(FirebaseEmulatorConfig.isEmulatorModeActive)
     }
+
+    @Test
+    fun editorScreen_collaborativePhotoAndLegacyCoverDelete_andSaveErrorBackButton() {
+        val otherVolAnimal = AnimalRecord(
+            id = "anm_collab_1",
+            name = "Buddy",
+            species = AnimalSpecies.DOG.name,
+            status = AnimalStatus.ON_STREET.name,
+            createdByUid = "vol_owner",
+            coverPhotoBase64 = "LEGACY_COVER_BASE64",
+            photoCount = 1
+        )
+        var savedRecord: AnimalRecord? = null
+        var backInvoked = false
+        var saveError by mutableStateOf<String?>(null)
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides EnStrings) {
+                PawGuardTheme {
+                    AnimalEditorScreen(
+                        existingAnimal = otherVolAnimal,
+                        existingMedia = emptyList(),
+                        initialLat = 50.4501,
+                        initialLon = 30.5234,
+                        aiParseState = AiParseState.Idle,
+                        isSaving = false,
+                        currentUserId = "vol_collaborator",
+                        userRole = com.example.model.UserRole.VOLUNTEER,
+                        onParseMedicalCard = { _, _, _ -> },
+                        onResetAiState = {},
+                        onSave = { rec, _, _, _ -> savedRecord = rec },
+                        onBack = { backInvoked = true },
+                        saveError = saveError
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        // Collaborator volunteer sees removable legacy cover photo at top section
+        composeTestRule.onNodeWithTag("editor_remove_existing_photo_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        // Saving clears coverPhotoBase64 cleanly
+        composeTestRule.onNodeWithTag("editor_save_button").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertNotNull(savedRecord)
+        assertNull("Removing legacy cover must clear coverPhotoBase64", savedRecord?.coverPhotoBase64)
+
+        // When saveError occurs, error banner displays Back button that returns to previous page
+        saveError = EnStrings.savePermissionDeniedError
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("editor_form_error")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(EnStrings.savePermissionDeniedError, substring = true)
+        composeTestRule.onNodeWithTag("editor_error_back_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeTestRule.waitForIdle()
+        assertTrue("Back button in error banner must invoke onBack", backInvoked)
+    }
 }

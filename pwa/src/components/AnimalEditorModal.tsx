@@ -174,6 +174,7 @@ export const AnimalEditorModal: React.FC<{
   const [tagInput, setTagInput] = useState('');
   const [newPhotos, setNewPhotos] = useState<PendingPhotoDraft[]>([]);
   const [removedMediaIds, setRemovedMediaIds] = useState<string[]>([]);
+  const [legacyCoverRemoved, setLegacyCoverRemoved] = useState(false);
   const [medicalCardCleared, setMedicalCardCleared] = useState(false);
   const [compressing, setCompressing] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -181,6 +182,7 @@ export const AnimalEditorModal: React.FC<{
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [tagError, setTagError] = useState<string | null>(null);
+  const formScrollRef = useRef<HTMLFormElement | null>(null);
 
   // Phase 2 Voice / Text AI intake panel state
   const [showAiPanel, setShowAiPanel] = useState(false);
@@ -196,24 +198,29 @@ export const AnimalEditorModal: React.FC<{
     saveEditorDraft(draftKey, form);
   }, [draftKey, form]);
 
+  const canEditExistingMedia =
+    isAdmin || (canWrite && Boolean(profile) && existingAnimal?.status !== 'PLACED');
+
   const canDeleteExistingMedia = (m: AnimalMedia) => {
     if (!m.id || m.id === 'cover') return false;
-    return (
-      isAdmin ||
-      (canWrite &&
-        Boolean(profile) &&
-        (m.uploadedByUid === profile?.uid || existingAnimal?.createdByUid === profile?.uid))
-    );
+    return canEditExistingMedia;
   };
 
-  const remainingExistingPhotos = existingPhotos.filter(
-    (m) => m.mediaType === 'PHOTO' && !removedMediaIds.includes(m.id)
+  const existingPhotoMedia = existingPhotos.filter((m) => m.mediaType === 'PHOTO');
+  const hasLegacyCoverOnly =
+    existingPhotoMedia.length === 0 &&
+    Boolean(existingAnimal?.coverPhotoBase64) &&
+    !legacyCoverRemoved;
+  const remainingExistingPhotos = existingPhotoMedia.filter(
+    (m) => !removedMediaIds.includes(m.id)
   );
   const remainingExistingMedicalDocs = existingPhotos.filter(
     (m) => m.mediaType === 'MEDICAL_CARD' && !removedMediaIds.includes(m.id)
   );
 
-  const totalPhotosCount = remainingExistingPhotos.length + newPhotos.length;
+  const existingPhotosEffectiveCount =
+    remainingExistingPhotos.length + (hasLegacyCoverOnly ? 1 : 0);
+  const totalPhotosCount = existingPhotosEffectiveCount + newPhotos.length;
   const remainingPhotoSlots = Math.max(0, MAX_PET_PHOTOS - totalPhotosCount);
 
   const handleAddTags = () => {
@@ -260,7 +267,9 @@ export const AnimalEditorModal: React.FC<{
     setErrorMsg(null);
     try {
       const compressed = await compressPhotoBatchSequentially(files, remainingPhotoSlots);
-      setNewPhotos((prev) => [...prev, ...compressed].slice(0, MAX_PET_PHOTOS - existingPhotos.length));
+      setNewPhotos((prev) =>
+        [...prev, ...compressed].slice(0, Math.max(0, MAX_PET_PHOTOS - existingPhotosEffectiveCount))
+      );
     } catch (err: unknown) {
       setErrorMsg((err as { message?: string })?.message ?? 'Image compression failed');
     } finally {
@@ -372,12 +381,28 @@ export const AnimalEditorModal: React.FC<{
     }
   };
 
+  const formatSaveError = (err: unknown): string => {
+    const code = String((err as { code?: unknown })?.code ?? '').toLowerCase();
+    const raw = String((err as { message?: unknown })?.message ?? '').trim();
+    const lower = raw.toLowerCase();
+    if (
+      code.includes('permission-denied') ||
+      lower.includes('permission_denied') ||
+      lower.includes('permission-denied') ||
+      lower.includes('insufficient permissions')
+    ) {
+      return strings.savePermissionDeniedError;
+    }
+    return raw ? `${strings.saveFailedPrefix}: ${raw}` : strings.saveFailedPrefix;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firebase || !profile) return;
     if (!form.name.trim()) {
       setNameError(strings.nameRequired);
       setErrorMsg(strings.nameRequired);
+      formScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -426,9 +451,9 @@ export const AnimalEditorModal: React.FC<{
 
       let savedId: string;
       if (existingAnimal) {
-        const removedAnyPhoto = existingPhotos.some(
-          (m) => m.mediaType === 'PHOTO' && removedMediaIds.includes(m.id)
-        );
+        const removedAnyPhoto =
+          legacyCoverRemoved ||
+          existingPhotoMedia.some((m) => removedMediaIds.includes(m.id));
         const nextCoverOverride = removedAnyPhoto
           ? (remainingExistingPhotos[0]?.dataBase64 ?? null)
           : undefined;
@@ -438,7 +463,7 @@ export const AnimalEditorModal: React.FC<{
           existingAnimal,
           payload,
           newPhotos,
-          remainingExistingPhotos.length,
+          existingPhotosEffectiveCount,
           writeCallbacks,
           removedMediaIds,
           nextCoverOverride
@@ -457,7 +482,10 @@ export const AnimalEditorModal: React.FC<{
       if (!submittedWhileOffline) clearEditorDraft(draftKey);
       onSaved(savedId);
     } catch (err: unknown) {
-      setErrorMsg((err as { message?: string })?.message ?? 'Save failed');
+      const friendly = formatSaveError(err);
+      setErrorMsg(friendly);
+      showToast(friendly);
+      formScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setSaving(false);
     }
@@ -497,6 +525,7 @@ export const AnimalEditorModal: React.FC<{
       </header>
 
       <form
+        ref={formScrollRef}
         id="pawguard-animal-form"
         noValidate
         onSubmit={(e) => void handleSubmit(e)}
@@ -513,9 +542,20 @@ export const AnimalEditorModal: React.FC<{
             <div
               role="alert"
               data-testid="editor_form_error"
-              className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-700 dark:text-red-300"
+              className="space-y-2.5 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-3 text-xs text-red-700 dark:text-red-300"
             >
-              {errorMsg}
+              <p className="font-medium leading-relaxed">{errorMsg}</p>
+              <button
+                type="button"
+                data-testid="editor_error_back_button"
+                onClick={() => {
+                  clearEditorDraft(draftKey);
+                  onClose();
+                }}
+                className="inline-flex min-h-[36px] items-center rounded-lg border border-red-500/40 bg-surface px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-500/10 dark:text-red-300"
+              >
+                {strings.backKeepPreviousData}
+              </button>
             </div>
           )}
 
@@ -1022,8 +1062,32 @@ export const AnimalEditorModal: React.FC<{
 
             <p className="text-[11px] text-muted-fg">{strings.photosHelper}</p>
 
-            {(remainingExistingPhotos.length > 0 || newPhotos.length > 0) && (
+            {(remainingExistingPhotos.length > 0 || hasLegacyCoverOnly || newPhotos.length > 0) && (
               <div className="flex flex-wrap gap-2 pt-1">
+                {hasLegacyCoverOnly && existingAnimal?.coverPhotoBase64 && (
+                  <div
+                    key="legacy_cover"
+                    data-testid="editor_legacy_cover_tile"
+                    className="relative h-20 w-20 overflow-hidden rounded-xl border border-border"
+                  >
+                    <BlobImage
+                      base64={existingAnimal.coverPhotoBase64}
+                      alt={existingAnimal.name}
+                      className="h-full w-full object-cover"
+                    />
+                    {canEditExistingMedia && (
+                      <button
+                        type="button"
+                        aria-label={strings.removePhoto}
+                        data-testid="editor_remove_legacy_cover"
+                        onClick={() => setLegacyCoverRemoved(true)}
+                        className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )}
                 {remainingExistingPhotos.map((p, idx) => (
                   <div
                     key={p.id}

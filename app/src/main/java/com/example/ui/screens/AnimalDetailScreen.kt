@@ -56,6 +56,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -128,7 +130,8 @@ fun AnimalDetailScreen(
     onStatusWithAdopterChange: ((AnimalStatus, String?, String?, String?) -> Unit)? = null,
     onStatusWithFosterChange: ((AnimalStatus, String?, String?, String?) -> Unit)? = null,
     onShareAnimal: ((AnimalRecord, AppStrings) -> Boolean)? = null,
-    onTagClick: ((String) -> Unit)? = null
+    onTagClick: ((String) -> Unit)? = null,
+    snackbarHostState: SnackbarHostState? = null
 ) {
     BackHandler(onBack = onBack)
 
@@ -173,6 +176,7 @@ fun AnimalDetailScreen(
 
     Scaffold(
         modifier = Modifier.testTag("animal_detail_view"),
+        snackbarHost = { snackbarHostState?.let { SnackbarHost(it) } },
         topBar = {
             TopAppBar(
                 title = {

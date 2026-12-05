@@ -378,7 +378,7 @@ class PawGuardRepository(
             val photoDrafts = mediaDrafts.filter { it.mediaType.name == "PHOTO" }
             val videoDrafts = mediaDrafts.filter { it.mediaType.name == "VIDEO" }
             val coverPhoto = (animal.coverPhotoBase64 ?: photoDrafts.firstOrNull()?.dataBase64)
-                ?.takeIf { it.isNotBlank() && it.length <= 180000 }
+                ?.takeIf { it.isNotBlank() && it.length <= 220000 }
 
             val resolvedSterilization = animal.resolvedSterilizationStatus()
             val syncedTags = syncSterilizationTags(sanitizeAnimalTags(animal.tags), resolvedSterilization)
@@ -624,7 +624,7 @@ class PawGuardRepository(
                 put("medicalCardName", animal.medicalCardName?.trim()?.takeIf { it.isNotEmpty() }?.take(150))
                 put("medicalCardMimeType", animal.medicalCardMimeType?.trim()?.takeIf { it.isNotEmpty() }?.take(80))
                 put("medicalCardSummary", animal.medicalCardSummary?.trim()?.takeIf { it.isNotEmpty() }?.take(3000))
-                put("coverPhotoBase64", animal.coverPhotoBase64?.takeIf { it.isNotBlank() && it.length <= 180000 })
+                put("coverPhotoBase64", animal.coverPhotoBase64?.takeIf { it.isNotBlank() && it.length <= 220000 })
                 put("photoCount", totalPhotoCount.coerceIn(0, 20))
                 put("videoCount", totalVideoCount.coerceIn(0, 10))
                 animal.videoLink?.takeIf { it.isNotBlank() }?.let { put("videoLink", it.take(500)) }

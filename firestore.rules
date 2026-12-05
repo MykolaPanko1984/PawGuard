@@ -24,26 +24,19 @@ service cloud.firestore {
     }
 
     // punkfranuk@gmail.com is permanent always-admin; testtraveler23@gmail.com is default bootstrapped admin.
-    function isPermanentAdminEmail(email) {
-      return email is string && email.lower() == 'punkfranuk@gmail.com';
-    }
-
     function isBootstrappedAdminEmail(email) {
-      return isPermanentAdminEmail(email) ||
-        (email is string && email.lower() == 'testtraveler23@gmail.com');
+      return email is string && (email.lower() == 'punkfranuk@gmail.com' || email.lower() == 'testtraveler23@gmail.com');
     }
 
     // Verified Firebase Auth email claim prevents unverified Email/Password spoofing.
     function isBootstrappedAdmin() {
-      return isSignedIn() &&
-        'email_verified' in request.auth.token &&
-        request.auth.token.email_verified == true &&
-        'email' in request.auth.token &&
-        isBootstrappedAdminEmail(request.auth.token.email);
+      return request.auth != null &&
+        request.auth.token.get('email_verified', false) == true &&
+        isBootstrappedAdminEmail(request.auth.token.get('email', ''));
     }
 
     function hasUserDoc() {
-      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+      return request.auth != null && exists(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
     function currentUserData() {
@@ -52,11 +45,12 @@ service cloud.firestore {
 
     // Grandfather legacy /users/{uid} docs without `status` as `approved`.
     function effectiveUserStatus(data) {
-      return ('status' in data && data.status != null) ? data.status : 'approved';
+      let s = data.get('status', 'approved');
+      return s != null ? s : 'approved';
     }
 
     function isBlockedUser() {
-      return isSignedIn() &&
+      return request.auth != null &&
         !isBootstrappedAdmin() &&
         hasUserDoc() &&
         effectiveUserStatus(currentUserData()) == 'blocked';
@@ -70,7 +64,7 @@ service cloud.firestore {
     }
 
     function isPendingUser() {
-      return isSignedIn() &&
+      return request.auth != null &&
         !isBootstrappedAdmin() &&
         hasUserDoc() &&
         effectiveUserStatus(currentUserData()) == 'pending';
@@ -99,8 +93,12 @@ service cloud.firestore {
     }
 
     // --- VALIDATION BLUEPRINTS ---
+    function isOptStr(v, maxLen) {
+      return v == null || (v is string && v.size() <= maxLen);
+    }
+
     function isOptionalString(data, field, maxLen) {
-      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+      return isOptStr(data.get(field, null), maxLen);
     }
 
     function isOptionalTimestamp(data, field) {
@@ -158,20 +156,20 @@ service cloud.firestore {
     }
 
     function isValidAnimalMutable(d) {
+      let ss = d.get('sterilizationStatus', 'unknown');
       return d.name is string && d.name.size() >= 1 && d.name.size() <= 80 &&
         d.species in ['DOG', 'CAT'] &&
         d.status in ['PLACED', 'IN_SHELTER', 'IN_FOSTER', 'ON_STREET'] &&
-        isOptionalString(d, 'shelterName', 150) &&
-        isOptionalString(d, 'adopterName', 120) &&
-        isOptionalString(d, 'adopterPhone', 40) &&
-        isOptionalString(d, 'adopterAddress', 250) &&
-        isOptionalString(d, 'fosterName', 120) &&
-        isOptionalString(d, 'fosterPhone', 40) &&
-        isOptionalString(d, 'fosterAddress', 250) &&
+        isOptStr(d.get('shelterName', ''), 150) &&
+        isOptStr(d.get('adopterName', ''), 120) &&
+        isOptStr(d.get('adopterPhone', ''), 40) &&
+        isOptStr(d.get('adopterAddress', ''), 250) &&
+        isOptStr(d.get('fosterName', ''), 120) &&
+        isOptStr(d.get('fosterPhone', ''), 40) &&
+        isOptStr(d.get('fosterAddress', ''), 250) &&
         d.age is string && d.age.size() <= 40 &&
         d.sex in ['MALE', 'FEMALE', 'UNKNOWN'] &&
-        (!('sterilizationStatus' in d) || d.sterilizationStatus == null ||
-          d.sterilizationStatus in ['sterilized', 'not_sterilized', 'unknown']) &&
+        (ss == null || ss in ['sterilized', 'not_sterilized', 'unknown']) &&
         d.tagNumber is string && d.tagNumber.size() <= 60 &&
         isValidTags(d) &&
         d.healthNotes is string && d.healthNotes.size() <= 2000 &&
@@ -182,13 +180,13 @@ service cloud.firestore {
         d.latitude is number && d.latitude >= -90 && d.latitude <= 90 &&
         d.longitude is number && d.longitude >= -180 && d.longitude <= 180 &&
         d.locationLabel is string && d.locationLabel.size() <= 200 &&
-        isOptionalString(d, 'medicalCardName', 150) &&
-        isOptionalString(d, 'medicalCardMimeType', 80) &&
-        isOptionalString(d, 'medicalCardSummary', 3000) &&
-        isOptionalString(d, 'coverPhotoBase64', 180000) &&
+        isOptStr(d.get('medicalCardName', null), 150) &&
+        isOptStr(d.get('medicalCardMimeType', null), 80) &&
+        isOptStr(d.get('medicalCardSummary', null), 3000) &&
+        isOptStr(d.get('coverPhotoBase64', null), 220000) &&
         d.photoCount is int && d.photoCount >= 0 && d.photoCount <= 20 &&
         d.videoCount is int && d.videoCount >= 0 && d.videoCount <= 10 &&
-        isOptionalString(d, 'videoLink', 500) &&
+        isOptStr(d.get('videoLink', null), 500) &&
         d.updatedByUid is string && d.updatedByUid.size() >= 1 && d.updatedByUid.size() <= 128 &&
         d.updatedByName is string && d.updatedByName.size() >= 1 && d.updatedByName.size() <= 80 &&
         d.updatedAt is timestamp && d.updatedAt <= request.time &&
@@ -197,10 +195,10 @@ service cloud.firestore {
 
     function isValidAnimal(d) {
       return d.registryScope == 'public_rescue' &&
-        (!('createdByApprovedUser' in d) || d.createdByApprovedUser is bool) &&
+        d.createdByApprovedUser is bool &&
         d.createdByUid is string && d.createdByUid.size() >= 1 && d.createdByUid.size() <= 128 &&
         d.createdByName is string && d.createdByName.size() >= 1 && d.createdByName.size() <= 80 &&
-        isOptionalString(d, 'createdByEmail', 150) &&
+        isOptStr(d.get('createdByEmail', null), 150) &&
         d.createdAt is timestamp && d.createdAt <= request.time &&
         isValidAnimalMutable(d);
     }
@@ -340,14 +338,15 @@ service cloud.firestore {
       let inc = request.resource.data;
       let cur = resource.data;
       let changed = inc.diff(cur).affectedKeys();
-      return isSignedIn() &&
+      let curEmail = cur.get('createdByEmail', '');
+      return request.auth != null &&
         isValidId(animalId) &&
         (cur.status == 'PLACED' ? isAdmin() : canWriteAnimals()) &&
         inc.registryScope == cur.registryScope &&
         inc.createdByUid == cur.createdByUid &&
         inc.createdByName == cur.createdByName &&
-        (!('createdByEmail' in cur) || cur.createdByEmail == null || cur.createdByEmail == '' || inc.createdByEmail == cur.createdByEmail) &&
-        (!('createdByEmail' in changed) || isOptionalString(inc, 'createdByEmail', 150)) &&
+        (curEmail == null || curEmail == '' || inc.get('createdByEmail', '') == curEmail) &&
+        (!('createdByEmail' in changed) || isOptStr(inc.get('createdByEmail', null), 150)) &&
         inc.createdAt == cur.createdAt &&
         (!('createdByApprovedUser' in cur) || inc.createdByApprovedUser == cur.createdByApprovedUser) &&
         inc.updatedByUid == request.auth.uid &&
@@ -361,7 +360,7 @@ service cloud.firestore {
       allow get: if isApprovedUser() && isValidId(animalId) && existing().registryScope == 'public_rescue';
       allow list: if isApprovedUser() && resource.data.registryScope == 'public_rescue';
 
-      allow create: if isSignedIn() &&
+      allow create: if request.auth != null &&
         isValidId(animalId) &&
         (
           (canWriteAnimals() && request.resource.data.createdByApprovedUser == true) ||
@@ -369,13 +368,6 @@ service cloud.firestore {
         ) &&
         request.resource.data.createdByUid == request.auth.uid &&
         request.resource.data.updatedByUid == request.auth.uid &&
-        request.resource.data.keys().hasAll([
-          'registryScope', 'name', 'species', 'status', 'age', 'sex', 'tagNumber',
-          'healthNotes', 'vaccinations', 'urgentAdoption', 'urgentReason',
-          'latitude', 'longitude', 'locationLabel', 'photoCount', 'videoCount',
-          'createdByApprovedUser', 'createdByUid', 'createdByName', 'updatedByUid', 'updatedByName',
-          'createdAt', 'updatedAt'
-        ]) &&
         hasOnlyAnimalKeys(request.resource.data) &&
         isValidAnimal(request.resource.data);
 
@@ -398,8 +390,17 @@ service cloud.firestore {
           incoming().uploadedByUid == request.auth.uid &&
           incoming().keys().hasAll(['animalId', 'registryScope', 'mediaType', 'fileName', 'mimeType', 'uploadedByUid', 'createdAt']) &&
           incoming().keys().hasOnly(['animalId', 'registryScope', 'mediaType', 'fileName', 'mimeType', 'dataBase64', 'externalUrl', 'localUri', 'durationSec', 'uploadedByUid', 'createdAt']) &&
-          (canWriteAnimals() || canCreateAnimalsAsPending()) &&
-          existsAfter(/databases/$(database)/documents/animals/$(animalId));
+          existsAfter(/databases/$(database)/documents/animals/$(animalId)) &&
+          (
+            isAdmin() ||
+            (canWriteAnimals() && (
+              !exists(/databases/$(database)/documents/animals/$(animalId)) ||
+              get(/databases/$(database)/documents/animals/$(animalId)).data.status != 'PLACED'
+            )) ||
+            (canCreateAnimalsAsPending() &&
+              !exists(/databases/$(database)/documents/animals/$(animalId)) &&
+              getAfter(/databases/$(database)/documents/animals/$(animalId)).data.createdByUid == request.auth.uid)
+          );
 
         allow update: if false;
 
@@ -409,9 +410,13 @@ service cloud.firestore {
           (
             isAdmin() ||
             (canWriteAnimals() && (
-              existing().uploadedByUid == request.auth.uid ||
               (exists(/databases/$(database)/documents/animals/$(animalId)) &&
-                get(/databases/$(database)/documents/animals/$(animalId)).data.createdByUid == request.auth.uid)
+                get(/databases/$(database)/documents/animals/$(animalId)).data.status != 'PLACED') ||
+              (exists(/databases/$(database)/documents/animals/$(animalId)) &&
+                !existsAfter(/databases/$(database)/documents/animals/$(animalId)) &&
+                get(/databases/$(database)/documents/animals/$(animalId)).data.createdByUid == request.auth.uid) ||
+              (!exists(/databases/$(database)/documents/animals/$(animalId)) &&
+                existing().uploadedByUid == request.auth.uid)
             ))
           );
       }

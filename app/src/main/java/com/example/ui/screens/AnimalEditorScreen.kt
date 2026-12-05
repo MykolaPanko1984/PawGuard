@@ -59,10 +59,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -154,9 +157,10 @@ fun AnimalEditorScreen(
     onSaveWithRemovals: ((AnimalRecord, List<PendingMediaDraft>, Int, Int, List<String>, List<String>) -> Unit)? = null,
     userRole: UserRole = UserRole.VOLUNTEER,
     currentUserId: String = "",
-    saveError: String? = null
+    saveError: String? = null,
+    snackbarHostState: SnackbarHostState? = null
 ) {
-    BackHandler(onBack = onBack)
+    BackHandler(enabled = !isSaving, onBack = onBack)
 
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -233,6 +237,8 @@ fun AnimalEditorScreen(
         mutableStateListOf<String>()
     }
 
+    var legacyCoverRemoved by rememberSaveable { mutableStateOf(false) }
+
     val species = AnimalSpecies.fromRaw(speciesName)
     val status = AnimalStatus.fromRaw(statusName)
     val sex = AnimalSex.fromRaw(sexName)
@@ -242,9 +248,34 @@ fun AnimalEditorScreen(
     val localMediaDrafts = remember { mutableStateListOf<PendingMediaDraft>() }
     val activeMediaDrafts: List<PendingMediaDraft> = draftMedia ?: localMediaDrafts
 
-    val remainingExistingPhotos = remember(existingMedia, removedExistingMediaIds.toList()) {
-        existingMedia.filter {
+    val remainingExistingPhotos = remember(
+        existingMedia,
+        removedExistingMediaIds.toList(),
+        existingAnimal?.coverPhotoBase64,
+        legacyCoverRemoved
+    ) {
+        val subPhotos = existingMedia.filter {
             it.resolvedMediaType() == MediaType.PHOTO && it.id !in removedExistingMediaIds
+        }
+        if (subPhotos.isNotEmpty()) {
+            subPhotos
+        } else if (
+            existingMedia.none { it.resolvedMediaType() == MediaType.PHOTO } &&
+            !existingAnimal?.coverPhotoBase64.isNullOrBlank() &&
+            !legacyCoverRemoved
+        ) {
+            listOf(
+                AnimalMedia(
+                    id = "cover",
+                    animalId = existingAnimal.id,
+                    mediaType = MediaType.PHOTO.name,
+                    fileName = "cover.jpg",
+                    mimeType = "image/jpeg",
+                    dataBase64 = existingAnimal.coverPhotoBase64
+                )
+            )
+        } else {
+            emptyList()
         }
     }
     val existingMedicalDocs = remember(existingMedia, removedExistingMediaIds.toList()) {
@@ -258,13 +289,9 @@ fun AnimalEditorScreen(
     }
 
     fun canDeleteExistingMedia(media: AnimalMedia): Boolean {
-        if (media.id.isBlank() || media.id == "cover") return false
+        if (media.id.isBlank()) return false
         return userRole == UserRole.ADMIN ||
-            (userRole.canWrite() && (
-                media.uploadedByUid == currentUserId ||
-                    existingAnimal?.createdByUid == currentUserId ||
-                    currentUserId.isBlank()
-                ))
+            (userRole.canWrite() && existingAnimal?.resolvedStatus() != AnimalStatus.PLACED)
     }
 
     fun addDraft(draft: PendingMediaDraft) {
@@ -567,15 +594,27 @@ fun AnimalEditorScreen(
         existingPages + draftPages
     }
 
+    val scrollState = rememberScrollState()
+    LaunchedEffect(saveError) {
+        if (!saveError.isNullOrBlank()) {
+            scrollState.animateScrollTo(0)
+        }
+    }
+
     Scaffold(
         modifier = Modifier.testTag("animal_editor_view"),
+        snackbarHost = { snackbarHostState?.let { SnackbarHost(it) } },
         topBar = {
             TopAppBar(
                 title = {
                     Text(if (existingAnimal == null) strings.addAnimal else strings.editAnimal)
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("editor_cancel_button")) {
+                    IconButton(
+                        onClick = onBack,
+                        enabled = !isSaving,
+                        modifier = Modifier.testTag("editor_cancel_button")
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.cancel)
                     }
                 },
@@ -590,9 +629,60 @@ fun AnimalEditorScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
+            if (!saveError.isNullOrBlank()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(14.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = saveError,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("editor_form_error")
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onBack,
+                            enabled = !isSaving,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("editor_error_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(strings.backKeepPreviousData)
+                        }
+                    }
+                }
+            }
+
             // 0. Bilingual Voice Intake Mode Card (EN / UK)
             Surface(
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
@@ -668,329 +758,79 @@ fun AnimalEditorScreen(
                 }
             }
 
-            // 1. AI Medical Card Scanner Card (PDF / Image)
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(16.dp)
+            // 1. Pet Photos (strict max 3) & Video Section — placed prominently above Medical Card
+            // so users adding or replacing pet photos never accidentally upload into Medical Card.
+            SectionCard(title = strings.sectionMedia) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${strings.photosTitle} ($totalPhotoCount / $MAX_PET_PHOTOS)",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (totalPhotoCount >= MAX_PET_PHOTOS) StatusPlacedGreen else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.testTag("editor_photo_counter")
                         )
                         Text(
-                            text = strings.medicalCardTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            text = if (totalPhotoCount >= MAX_PET_PHOTOS) strings.photoLimitReached else strings.photosRecommendedHint,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Text(
-                        text = strings.medicalCardSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                medicalDocPicker.launch(arrayOf("application/pdf", "image/*"))
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("editor_pick_medical_card_btn")
-                        ) {
-                            Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(strings.uploadMedicalCard, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-
-                        if (pickedMedicalUri != null) {
-                            Button(
-                                onClick = {
-                                    onParseMedicalCard(
-                                        pickedMedicalUri,
-                                        medicalCardMimeType ?: "application/pdf",
-                                        medicalCardName ?: "medical_card"
-                                    )
-                                },
-                                enabled = aiParseState !is AiParseState.Parsing,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("editor_parse_ai_btn")
-                            ) {
-                                if (aiParseState is AiParseState.Parsing) {
-                                    CircularProgressIndicator(
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(strings.parsingMedicalCard, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                } else {
-                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(strings.parseWithAi, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
+                    OutlinedButton(
+                        onClick = {
+                            if (remainingPhotoSlots <= 0) {
+                                onShowMessage(strings.photoLimitReached)
+                            } else if (remainingPhotoSlots == 1) {
+                                singlePhotoPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            } else {
+                                multiPhotoPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
                             }
-                        }
-                    }
-
-                    fun clearMedicalCardMetadata() {
-                        medicalCardName = null
-                        medicalCardMimeType = null
-                        medicalCardSummary = null
-                        pickedMedicalUriStr = null
-                        onResetAiState()
-                    }
-
-                    if (!medicalCardName.isNullOrBlank() ||
-                        !medicalCardSummary.isNullOrBlank() ||
-                        existingMedicalDocs.isNotEmpty() ||
-                        draftMedicalDocs.isNotEmpty()
+                        },
+                        enabled = remainingPhotoSlots > 0,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.testTag("editor_add_photos_button")
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "📎 ${medicalCardName ?: strings.medicalCardTitle}" + if (activeMedicalCardPages.size > 1) {
-                                    " (${activeMedicalCardPages.size} ${strings.pagesCountSuffix})"
-                                } else "",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (activeMedicalCardPages.isNotEmpty()) {
-                                OutlinedButton(
-                                    onClick = {
-                                        viewerPages = activeMedicalCardPages
-                                        viewerInitialIndex = 0
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.testTag("editor_preview_medcard_btn")
-                                ) {
-                                    Icon(Icons.Default.OpenInFull, contentDescription = null, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(strings.viewFullSize, maxLines = 1)
-                                }
-                            }
-                            if (existingMedicalDocs.isEmpty() && draftMedicalDocs.isEmpty()) {
-                                IconButton(
-                                    onClick = { clearMedicalCardMetadata() },
-                                    modifier = Modifier.testTag("editor_clear_medcard_btn")
-                                ) {
-                                    Icon(
-                                        Icons.Default.Close,
-                                        contentDescription = strings.removeMedicalDoc,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        }
+                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.addPhotos)
                     }
+                }
 
-                    if (existingMedicalDocs.isNotEmpty() || draftMedicalDocs.isNotEmpty()) {
-                        val totalMedDocs = existingMedicalDocs.size + draftMedicalDocs.size
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            itemsIndexed(existingMedicalDocs, key = { _, it -> "existing_med_${it.id}" }) { index, existingDoc ->
-                                Box(modifier = Modifier.size(96.dp)) {
-                                    if (!existingDoc.dataBase64.isNullOrBlank()) {
-                                        Base64PhotoBox(
-                                            base64 = existingDoc.dataBase64,
-                                            contentDescription = existingDoc.fileName.ifBlank { strings.medicalCardTitle },
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .testTag("editor_existing_medcard_$index")
-                                                .clickable {
-                                                    viewerPages = activeMedicalCardPages
-                                                    viewerInitialIndex = index
-                                                }
-                                        )
-                                    } else {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.surface,
-                                            shape = RoundedCornerShape(14.dp),
-                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .testTag("editor_existing_medcard_$index")
-                                                .clickable {
-                                                    viewerPages = activeMedicalCardPages
-                                                    viewerInitialIndex = index
-                                                }
-                                        ) {
-                                            Column(
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.Center,
-                                                modifier = Modifier.padding(8.dp)
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.Description,
-                                                    contentDescription = existingDoc.fileName.ifBlank { strings.medicalCardTitle },
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(26.dp)
-                                                )
-                                                Spacer(Modifier.height(4.dp))
-                                                Text(
-                                                    text = existingDoc.fileName.ifBlank { "PDF" },
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
+                if (remainingExistingPhotos.isNotEmpty() || draftPhotos.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        itemsIndexed(remainingExistingPhotos, key = { _, it -> "existing_${it.id}" }) { index, existingPhoto ->
+                            Box(modifier = Modifier.size(96.dp)) {
+                                Base64PhotoBox(
+                                    base64 = existingPhoto.dataBase64,
+                                    contentDescription = existingPhoto.fileName,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .testTag("editor_existing_photo_$index")
+                                        .clickable {
+                                            viewerPages = allEditorPhotoPages
+                                            viewerInitialIndex = index
                                         }
-                                    }
-
-                                    if (totalMedDocs > 1) {
-                                        Surface(
-                                            color = Color.Black.copy(alpha = 0.65f),
-                                            shape = RoundedCornerShape(6.dp),
-                                            modifier = Modifier
-                                                .align(Alignment.BottomStart)
-                                                .padding(6.dp)
-                                        ) {
-                                            Text(
-                                                text = "${index + 1}/$totalMedDocs",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color.White,
-                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                            )
-                                        }
-                                    }
-
-                                    if (canDeleteExistingMedia(existingDoc)) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .minimumInteractiveComponentSize()
-                                                .testTag("editor_remove_existing_medcard_$index")
-                                                .clickable {
-                                                    if (existingDoc.id !in removedExistingMediaIds) {
-                                                        removedExistingMediaIds.add(existingDoc.id)
-                                                    }
-                                                    val remainingExisting = existingMedicalDocs.count { it.id != existingDoc.id }
-                                                    if (remainingExisting == 0 && draftMedicalDocs.isEmpty()) {
-                                                        clearMedicalCardMetadata()
-                                                    }
-                                                }
-                                        ) {
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier
-                                                    .size(24.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color.Black.copy(alpha = 0.72f))
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.Close,
-                                                    contentDescription = strings.removeMedicalDoc,
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            itemsIndexed(draftMedicalDocs, key = { _, it -> "draft_med_${it.id}" }) { index, draftDoc ->
-                                val viewerIdx = existingMedicalDocs.size + index
-                                Box(modifier = Modifier.size(96.dp)) {
-                                    if (!draftDoc.dataBase64.isNullOrBlank()) {
-                                        Base64PhotoBox(
-                                            base64 = draftDoc.dataBase64,
-                                            contentDescription = draftDoc.fileName.ifBlank { strings.medicalCardTitle },
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .testTag("editor_draft_medcard_$index")
-                                                .clickable {
-                                                    viewerPages = activeMedicalCardPages
-                                                    viewerInitialIndex = viewerIdx
-                                                }
-                                        )
-                                    } else {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.surface,
-                                            shape = RoundedCornerShape(14.dp),
-                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .testTag("editor_draft_medcard_$index")
-                                                .clickable {
-                                                    viewerPages = activeMedicalCardPages
-                                                    viewerInitialIndex = viewerIdx
-                                                }
-                                        ) {
-                                            Column(
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.Center,
-                                                modifier = Modifier.padding(8.dp)
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.Description,
-                                                    contentDescription = draftDoc.fileName.ifBlank { strings.medicalCardTitle },
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(26.dp)
-                                                )
-                                                Spacer(Modifier.height(4.dp))
-                                                Text(
-                                                    text = draftDoc.fileName.ifBlank { "PDF" },
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    if (totalMedDocs > 1) {
-                                        Surface(
-                                            color = Color.Black.copy(alpha = 0.65f),
-                                            shape = RoundedCornerShape(6.dp),
-                                            modifier = Modifier
-                                                .align(Alignment.BottomStart)
-                                                .padding(6.dp)
-                                        ) {
-                                            Text(
-                                                text = "${viewerIdx + 1}/$totalMedDocs",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color.White,
-                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                            )
-                                        }
-                                    }
-
+                                )
+                                if (canDeleteExistingMedia(existingPhoto)) {
                                     Box(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .minimumInteractiveComponentSize()
-                                            .testTag("editor_remove_draft_medcard_$index")
+                                            .testTag("editor_remove_existing_photo_$index")
                                             .clickable {
-                                                removeDraft(draftDoc)
-                                                val remainingDrafts = draftMedicalDocs.count { it.id != draftDoc.id }
-                                                if (existingMedicalDocs.isEmpty() && remainingDrafts == 0) {
-                                                    clearMedicalCardMetadata()
+                                                if (existingPhoto.id == "cover") {
+                                                    legacyCoverRemoved = true
+                                                } else if (existingPhoto.id !in removedExistingMediaIds) {
+                                                    removedExistingMediaIds.add(existingPhoto.id)
                                                 }
                                             }
                                     ) {
@@ -1003,7 +843,7 @@ fun AnimalEditorScreen(
                                         ) {
                                             Icon(
                                                 Icons.Default.Close,
-                                                contentDescription = strings.removeMedicalDoc,
+                                                contentDescription = strings.cancel,
                                                 tint = Color.White,
                                                 modifier = Modifier.size(14.dp)
                                             )
@@ -1012,48 +852,114 @@ fun AnimalEditorScreen(
                                 }
                             }
                         }
-                    }
 
-                    when (aiParseState) {
-                        is AiParseState.Success -> {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = StatusPlacedGreen,
-                                    modifier = Modifier.size(18.dp)
+                        itemsIndexed(draftPhotos, key = { _, it -> "draft_${it.id}" }) { index, draft ->
+                            val viewerIdx = remainingExistingPhotos.size + index
+                            Box(modifier = Modifier.size(96.dp)) {
+                                Base64PhotoBox(
+                                    base64 = draft.dataBase64,
+                                    contentDescription = draft.fileName,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .testTag("editor_draft_photo_$index")
+                                        .clickable {
+                                            viewerPages = allEditorPhotoPages
+                                            viewerInitialIndex = viewerIdx
+                                        }
                                 )
-                                Text(
-                                    text = strings.aiParsedSuccess,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = StatusPlacedGreen,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                        is AiParseState.Error -> {
-                            AiParseErrorBanner(
-                                rawMessage = aiParseState.message,
-                                errorPrefix = strings.aiParseErrorPrefix,
-                                onRetry = if (pickedMedicalUri != null) {
-                                    {
-                                        onParseMedicalCard(
-                                            pickedMedicalUri,
-                                            medicalCardMimeType ?: "application/pdf",
-                                            medicalCardName ?: "medical_card"
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("editor_remove_draft_photo_$index")
+                                        .clickable { removeDraft(draft) }
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.Black.copy(alpha = 0.72f))
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Close,
+                                            contentDescription = strings.cancel,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
                                         )
                                     }
-                                } else null,
-                                messageTestTag = "editor_ai_error_message",
-                                retryButtonTestTag = "editor_ai_retry_btn"
-                            )
+                                }
+                            }
                         }
-                        else -> Unit
                     }
                 }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "${strings.videosTitle} (${existingVideosCount + draftVideos.size})",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            videoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.testTag("editor_add_video_btn")
+                    ) {
+                        Icon(Icons.Default.VideoCall, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.addVideo)
+                    }
+                }
+
+                draftVideos.forEach { vid ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "🎬 ${vid.fileName} (${vid.durationSec ?: 0}s)",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { removeDraft(vid) },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = strings.cancel, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = videoLink,
+                    onValueChange = {
+                        videoLink = it
+                        videoLinkError = null
+                    },
+                    label = { Text(strings.videoLinkLabel) },
+                    isError = videoLinkError != null,
+                    supportingText = videoLinkError?.let { err -> { Text(err) } },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("editor_video_link_input")
+                )
             }
 
             // 2. Basic Info & Status Section
@@ -1727,76 +1633,332 @@ fun AnimalEditorScreen(
                 }
             }
 
-            // 5. Photos (strict max 3) & Video Section
-            SectionCard(title = strings.sectionMedia) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
+            // 5. AI Veterinary Medical Card Scanner Card (PDF / Scan — vet documents only)
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(16.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${strings.photosTitle} ($totalPhotoCount / $MAX_PET_PHOTOS)",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = if (totalPhotoCount >= MAX_PET_PHOTOS) StatusPlacedGreen else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.testTag("editor_photo_counter")
-                        )
-                        Text(
-                            text = if (totalPhotoCount >= MAX_PET_PHOTOS) strings.photoLimitReached else strings.photosRecommendedHint,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            if (remainingPhotoSlots <= 0) {
-                                onShowMessage(strings.photoLimitReached)
-                            } else if (remainingPhotoSlots == 1) {
-                                singlePhotoPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            } else {
-                                multiPhotoPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            }
-                        },
-                        enabled = remainingPhotoSlots > 0,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.testTag("editor_add_photos_button")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(strings.addPhotos)
+                        Icon(
+                            Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = strings.medicalCardTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                     }
-                }
+                    Text(
+                        text = strings.medicalCardSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
-                if (remainingExistingPhotos.isNotEmpty() || draftPhotos.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        itemsIndexed(remainingExistingPhotos, key = { _, it -> "existing_${it.id}" }) { index, existingPhoto ->
-                            Box(modifier = Modifier.size(96.dp)) {
-                                Base64PhotoBox(
-                                    base64 = existingPhoto.dataBase64,
-                                    contentDescription = existingPhoto.fileName,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .testTag("editor_existing_photo_$index")
-                                        .clickable {
-                                            viewerPages = allEditorPhotoPages
-                                            viewerInitialIndex = index
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                medicalDocPicker.launch(arrayOf("application/pdf", "image/*"))
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("editor_pick_medical_card_btn")
+                        ) {
+                            Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(strings.uploadMedicalCard, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+
+                        if (pickedMedicalUri != null) {
+                            Button(
+                                onClick = {
+                                    onParseMedicalCard(
+                                        pickedMedicalUri,
+                                        medicalCardMimeType ?: "application/pdf",
+                                        medicalCardName ?: "medical_card"
+                                    )
+                                },
+                                enabled = aiParseState !is AiParseState.Parsing,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("editor_parse_ai_btn")
+                            ) {
+                                if (aiParseState is AiParseState.Parsing) {
+                                    CircularProgressIndicator(
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(strings.parsingMedicalCard, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                } else {
+                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(strings.parseWithAi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+
+                    fun clearMedicalCardMetadata() {
+                        medicalCardName = null
+                        medicalCardMimeType = null
+                        medicalCardSummary = null
+                        pickedMedicalUriStr = null
+                        onResetAiState()
+                    }
+
+                    if (!medicalCardName.isNullOrBlank() ||
+                        !medicalCardSummary.isNullOrBlank() ||
+                        existingMedicalDocs.isNotEmpty() ||
+                        draftMedicalDocs.isNotEmpty()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "📎 ${medicalCardName ?: strings.medicalCardTitle}" + if (activeMedicalCardPages.size > 1) {
+                                    " (${activeMedicalCardPages.size} ${strings.pagesCountSuffix})"
+                                } else "",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (activeMedicalCardPages.isNotEmpty()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        viewerPages = activeMedicalCardPages
+                                        viewerInitialIndex = 0
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.testTag("editor_preview_medcard_btn")
+                                ) {
+                                    Icon(Icons.Default.OpenInFull, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(strings.viewFullSize, maxLines = 1)
+                                }
+                            }
+                            if (existingMedicalDocs.isEmpty() && draftMedicalDocs.isEmpty()) {
+                                IconButton(
+                                    onClick = { clearMedicalCardMetadata() },
+                                    modifier = Modifier.testTag("editor_clear_medcard_btn")
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = strings.removeMedicalDoc,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (existingMedicalDocs.isNotEmpty() || draftMedicalDocs.isNotEmpty()) {
+                        val totalMedDocs = existingMedicalDocs.size + draftMedicalDocs.size
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.testTag("editor_medcard_docs_row")
+                        ) {
+                            itemsIndexed(existingMedicalDocs, key = { _, it -> "existing_med_${it.id}" }) { index, existingDoc ->
+                                Box(modifier = Modifier.size(96.dp)) {
+                                    if (!existingDoc.dataBase64.isNullOrBlank()) {
+                                        Base64PhotoBox(
+                                            base64 = existingDoc.dataBase64,
+                                            contentDescription = existingDoc.fileName.ifBlank { strings.medicalCardTitle },
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .testTag("editor_existing_medcard_$index")
+                                                .clickable {
+                                                    viewerPages = activeMedicalCardPages
+                                                    viewerInitialIndex = index
+                                                }
+                                        )
+                                    } else {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surface,
+                                            shape = RoundedCornerShape(14.dp),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .testTag("editor_existing_medcard_$index")
+                                                .clickable {
+                                                    viewerPages = activeMedicalCardPages
+                                                    viewerInitialIndex = index
+                                                }
+                                        ) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center,
+                                                modifier = Modifier.padding(8.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Description,
+                                                    contentDescription = existingDoc.fileName.ifBlank { strings.medicalCardTitle },
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(26.dp)
+                                                )
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(
+                                                    text = existingDoc.fileName.ifBlank { "PDF" },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
-                                )
-                                if (canDeleteExistingMedia(existingPhoto)) {
+                                    }
+
+                                    if (totalMedDocs > 1) {
+                                        Surface(
+                                            color = Color.Black.copy(alpha = 0.65f),
+                                            shape = RoundedCornerShape(6.dp),
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(6.dp)
+                                        ) {
+                                            Text(
+                                                text = "${index + 1}/$totalMedDocs",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+
+                                    if (canDeleteExistingMedia(existingDoc)) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("editor_remove_existing_medcard_$index")
+                                                .clickable {
+                                                    if (existingDoc.id !in removedExistingMediaIds) {
+                                                        removedExistingMediaIds.add(existingDoc.id)
+                                                    }
+                                                    val remainingExisting = existingMedicalDocs.count { it.id != existingDoc.id }
+                                                    if (remainingExisting == 0 && draftMedicalDocs.isEmpty()) {
+                                                        clearMedicalCardMetadata()
+                                                    }
+                                                }
+                                        ) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(24.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.Black.copy(alpha = 0.72f))
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Close,
+                                                    contentDescription = strings.removeMedicalDoc,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            itemsIndexed(draftMedicalDocs, key = { _, it -> "draft_med_${it.id}" }) { index, draftDoc ->
+                                val viewerIdx = existingMedicalDocs.size + index
+                                Box(modifier = Modifier.size(96.dp)) {
+                                    if (!draftDoc.dataBase64.isNullOrBlank()) {
+                                        Base64PhotoBox(
+                                            base64 = draftDoc.dataBase64,
+                                            contentDescription = draftDoc.fileName.ifBlank { strings.medicalCardTitle },
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .testTag("editor_draft_medcard_$index")
+                                                .clickable {
+                                                    viewerPages = activeMedicalCardPages
+                                                    viewerInitialIndex = viewerIdx
+                                                }
+                                        )
+                                    } else {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surface,
+                                            shape = RoundedCornerShape(14.dp),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .testTag("editor_draft_medcard_$index")
+                                                .clickable {
+                                                    viewerPages = activeMedicalCardPages
+                                                    viewerInitialIndex = viewerIdx
+                                                }
+                                        ) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center,
+                                                modifier = Modifier.padding(8.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Description,
+                                                    contentDescription = draftDoc.fileName.ifBlank { strings.medicalCardTitle },
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(26.dp)
+                                                )
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(
+                                                    text = draftDoc.fileName.ifBlank { "PDF" },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (totalMedDocs > 1) {
+                                        Surface(
+                                            color = Color.Black.copy(alpha = 0.65f),
+                                            shape = RoundedCornerShape(6.dp),
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(6.dp)
+                                        ) {
+                                            Text(
+                                                text = "${viewerIdx + 1}/$totalMedDocs",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+
                                     Box(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .minimumInteractiveComponentSize()
-                                            .testTag("editor_remove_existing_photo_$index")
+                                            .testTag("editor_remove_draft_medcard_$index")
                                             .clickable {
-                                                if (existingPhoto.id !in removedExistingMediaIds) {
-                                                    removedExistingMediaIds.add(existingPhoto.id)
+                                                removeDraft(draftDoc)
+                                                val remainingDrafts = draftMedicalDocs.count { it.id != draftDoc.id }
+                                                if (existingMedicalDocs.isEmpty() && remainingDrafts == 0) {
+                                                    clearMedicalCardMetadata()
                                                 }
                                             }
                                     ) {
@@ -1809,7 +1971,7 @@ fun AnimalEditorScreen(
                                         ) {
                                             Icon(
                                                 Icons.Default.Close,
-                                                contentDescription = strings.cancel,
+                                                contentDescription = strings.removeMedicalDoc,
                                                 tint = Color.White,
                                                 modifier = Modifier.size(14.dp)
                                             )
@@ -1818,131 +1980,47 @@ fun AnimalEditorScreen(
                                 }
                             }
                         }
+                    }
 
-                        itemsIndexed(draftPhotos, key = { _, it -> "draft_${it.id}" }) { index, draft ->
-                            val viewerIdx = remainingExistingPhotos.size + index
-                            Box(modifier = Modifier.size(96.dp)) {
-                                Base64PhotoBox(
-                                    base64 = draft.dataBase64,
-                                    contentDescription = draft.fileName,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .testTag("editor_draft_photo_$index")
-                                        .clickable {
-                                            viewerPages = allEditorPhotoPages
-                                            viewerInitialIndex = viewerIdx
-                                        }
+                    when (aiParseState) {
+                        is AiParseState.Success -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = StatusPlacedGreen,
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("editor_remove_draft_photo_$index")
-                                        .clickable { removeDraft(draft) }
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .size(24.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.Black.copy(alpha = 0.72f))
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Close,
-                                            contentDescription = strings.cancel,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(14.dp)
+                                Text(
+                                    text = strings.aiParsedSuccess,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = StatusPlacedGreen,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                        is AiParseState.Error -> {
+                            AiParseErrorBanner(
+                                rawMessage = aiParseState.message,
+                                errorPrefix = strings.aiParseErrorPrefix,
+                                onRetry = if (pickedMedicalUri != null) {
+                                    {
+                                        onParseMedicalCard(
+                                            pickedMedicalUri,
+                                            medicalCardMimeType ?: "application/pdf",
+                                            medicalCardName ?: "medical_card"
                                         )
                                     }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "${strings.videosTitle} (${existingVideosCount + draftVideos.size})",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            videoPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                } else null,
+                                messageTestTag = "editor_ai_error_message",
+                                retryButtonTestTag = "editor_ai_retry_btn"
                             )
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.testTag("editor_add_video_btn")
-                    ) {
-                        Icon(Icons.Default.VideoCall, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(strings.addVideo)
-                    }
-                }
-
-                draftVideos.forEach { vid ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = "🎬 ${vid.fileName} (${vid.durationSec ?: 0}s)",
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(
-                                onClick = { removeDraft(vid) },
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(Icons.Default.Close, contentDescription = strings.cancel, modifier = Modifier.size(18.dp))
-                            }
                         }
+                        else -> Unit
                     }
-                }
-
-                OutlinedTextField(
-                    value = videoLink,
-                    onValueChange = {
-                        videoLink = it
-                        videoLinkError = null
-                    },
-                    label = { Text(strings.videoLinkLabel) },
-                    isError = videoLinkError != null,
-                    supportingText = videoLinkError?.let { err -> { Text(err) } },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("editor_video_link_input")
-                )
-            }
-
-            if (!saveError.isNullOrBlank()) {
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics(mergeDescendants = true) {}
-                        .testTag("editor_form_error")
-                ) {
-                    Text(
-                        text = saveError,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(12.dp)
-                    )
                 }
             }
 
@@ -1962,7 +2040,7 @@ fun AnimalEditorScreen(
                         .filter { it.resolvedMediaType() == MediaType.PHOTO && it.id in removedExistingMediaIds }
                     val coverPhoto = remainingExistingPhotos.firstOrNull()?.dataBase64
                         ?: draftPhotos.firstOrNull()?.dataBase64
-                        ?: if (removedPhotoIds.isEmpty()) existingAnimal?.coverPhotoBase64 else null
+                        ?: if (removedPhotoIds.isEmpty() && !legacyCoverRemoved) existingAnimal?.coverPhotoBase64 else null
                     val finalTags = syncSterilizationTags(
                         sanitizeAnimalTags(customTags.toList() + parseTagInputBatch(newTagInput)),
                         sterilizationStatus
@@ -2043,7 +2121,7 @@ fun AnimalEditorScreen(
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(84.dp))
         }
     }
 

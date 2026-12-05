@@ -1117,8 +1117,8 @@ test("Media ownership & user data permissions: third-party volunteer blocked fro
       .update({ fileName: "renamed.jpg" })
   );
 
-  // Other volunteer CANNOT delete vol1's media on vol1's animal
-  await assertFails(
+  // Other approved volunteer CAN delete/replace media on editable (non-PLACED) animal
+  await assertSucceeds(
     vol2Db
       .collection("animals")
       .doc("media_owner_anm")
@@ -2156,6 +2156,247 @@ test("IN_FOSTER animal foster contact fields (fosterName, fosterPhone, fosterAdd
     })
   );
 });
+
+test("Collaborative media editing: volunteer can delete/replace another user's photo on non-PLACED pet, promoted 205k coverPhotoBase64 succeeds, PLACED stays admin-only", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 3000);
+  const volDb = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
+  const otherVolDb = testEnv.authenticatedContext(OTHER_UID).firestore();
+  const viewerDb = testEnv.authenticatedContext(VIEWER_UID).firestore();
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: "punkfranuk@gmail.com", email_verified: true })
+    .firestore();
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(OTHER_UID).set({
+      uid: OTHER_UID,
+      displayName: "Taras Volunteer",
+      email: "taras@example.com",
+      role: "volunteer",
+      status: "approved",
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const galleryBase64 = "A".repeat(205000);
+
+  // Admin creates an ON_STREET pet with 2 photos (photo_2 is 205k chars)
+  const adminAnimalRef = adminDb.collection("animals").doc("collab_photo_pet");
+  const seedBatch = adminDb.batch();
+  seedBatch.set(adminAnimalRef, validAnimalPayload(ADMIN_UID, { photoCount: 2, coverPhotoBase64: "iVBORw0KGgo=" }));
+  seedBatch.set(adminAnimalRef.collection("media").doc("photo_1"), {
+    animalId: "collab_photo_pet",
+    registryScope: "public_rescue",
+    mediaType: "PHOTO",
+    fileName: "p1.jpg",
+    mimeType: "image/jpeg",
+    dataBase64: "iVBORw0KGgo=",
+    uploadedByUid: ADMIN_UID,
+    createdAt: now,
+  });
+  seedBatch.set(adminAnimalRef.collection("media").doc("photo_2"), {
+    animalId: "collab_photo_pet",
+    registryScope: "public_rescue",
+    mediaType: "PHOTO",
+    fileName: "p2.jpg",
+    mimeType: "image/jpeg",
+    dataBase64: galleryBase64,
+    uploadedByUid: ADMIN_UID,
+    createdAt: now,
+  });
+  await assertSucceeds(seedBatch.commit());
+
+  // Another approved volunteer deletes Admin's photo_1, promotes 205k photo_2 to coverPhotoBase64, and adds photo_3 in one atomic batch
+  const volAnimalRef = volDb.collection("animals").doc("collab_photo_pet");
+  const replaceBatch = volDb.batch();
+  replaceBatch.update(volAnimalRef, {
+    coverPhotoBase64: galleryBase64,
+    photoCount: 2,
+    updatedByUid: VOLUNTEER_UID,
+    updatedByName: "Olena Volunteer",
+    updatedAt: new Date(Date.now() - 1000),
+  });
+  replaceBatch.delete(volAnimalRef.collection("media").doc("photo_1"));
+  replaceBatch.set(volAnimalRef.collection("media").doc("photo_3"), {
+    animalId: "collab_photo_pet",
+    registryScope: "public_rescue",
+    mediaType: "PHOTO",
+    fileName: "p3.jpg",
+    mimeType: "image/jpeg",
+    dataBase64: "iVBORw0KGgo=",
+    uploadedByUid: VOLUNTEER_UID,
+    createdAt: new Date(Date.now() - 1000),
+  });
+  await assertSucceeds(replaceBatch.commit());
+
+  // Viewer still CANNOT delete media
+  await assertFails(viewerDb.collection("animals").doc("collab_photo_pet").collection("media").doc("photo_2").delete());
+
+  // Oversized coverPhotoBase64 (>220k) still rejected
+  await assertFails(
+    volAnimalRef.update({
+      coverPhotoBase64: "B".repeat(220001),
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+
+  // Transition animal to PLACED -> non-admin volunteer CANNOT delete or add media on PLACED animal
+  await assertSucceeds(
+    adminAnimalRef.update({
+      status: "PLACED",
+      updatedByUid: ADMIN_UID,
+      updatedByName: "Admin Lead",
+      updatedAt: new Date(Date.now() - 700),
+    })
+  );
+  await assertFails(otherVolDb.collection("animals").doc("collab_photo_pet").collection("media").doc("photo_2").delete());
+  await assertFails(
+    otherVolDb.collection("animals").doc("collab_photo_pet").collection("media").doc("photo_illegal").set({
+      animalId: "collab_photo_pet",
+      registryScope: "public_rescue",
+      mediaType: "PHOTO",
+      fileName: "illegal.jpg",
+      mimeType: "image/jpeg",
+      dataBase64: "iVBORw0KGgo=",
+      uploadedByUid: OTHER_UID,
+      createdAt: new Date(Date.now() - 600),
+    })
+  );
+
+  // Admin CAN still delete media on PLACED animal
+  await assertSucceeds(adminAnimalRef.collection("media").doc("photo_2").delete());
+});
+
+test("Full 39-field animal create & 34-field update + media batch stay well within Firestore's 1000-expression rule budget", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 5000);
+  const volDb = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: "punkfranuk@gmail.com", email_verified: true })
+    .firestore();
+
+  const fullCreate = validAnimalPayload(VOLUNTEER_UID, {
+    status: "IN_FOSTER",
+    shelterName: "",
+    adopterName: "",
+    adopterPhone: "",
+    adopterAddress: "",
+    fosterName: "Oksana",
+    fosterPhone: "+380671112233",
+    fosterAddress: "Kyiv, Nezalezhnosti 12",
+    sterilizationStatus: "sterilized",
+    tags: ["sterilized", "friendly"],
+    vaccinations: ["Rabies", "DHPP"],
+    medicalCardName: "vet_card.pdf",
+    medicalCardMimeType: "application/pdf",
+    medicalCardSummary: "Healthy and vaccinated",
+    coverPhotoBase64: "A".repeat(205000),
+    photoCount: 1,
+    videoCount: 0,
+    videoLink: "https://youtu.be/abc",
+    createdByEmail: "olena@example.com",
+    updateHistory: [],
+  });
+
+  const animalRef = volDb.collection("animals").doc("full_budget_pet");
+  const createBatch = volDb.batch();
+  createBatch.set(animalRef, fullCreate);
+  createBatch.set(animalRef.collection("media").doc("m_init"), {
+    animalId: "full_budget_pet",
+    registryScope: "public_rescue",
+    mediaType: "PHOTO",
+    fileName: "init.jpg",
+    mimeType: "image/jpeg",
+    dataBase64: "A".repeat(205000),
+    uploadedByUid: VOLUNTEER_UID,
+    createdAt: now,
+  });
+  await assertSucceeds(createBatch.commit());
+
+  const fullUpdate = {
+    name: "Patron Updated",
+    species: "DOG",
+    status: "IN_FOSTER",
+    shelterName: "",
+    adopterName: "",
+    adopterPhone: "",
+    adopterAddress: "",
+    fosterName: "Iryna Melnyk",
+    fosterPhone: "+380501234567",
+    fosterAddress: "Lviv, Svobody Ave 18",
+    age: "3 years",
+    sex: "MALE",
+    sterilizationStatus: "sterilized",
+    tagNumber: "UA-999",
+    tags: ["sterilized", "friendly", "vaccinated"],
+    healthNotes: "Updated notes after vet check",
+    vaccinations: ["Rabies 2026"],
+    urgentAdoption: true,
+    urgentReason: "Needs permanent home",
+    latitude: 50.46,
+    longitude: 30.53,
+    locationLabel: "Kyiv Pechersk",
+    medicalCardName: null,
+    medicalCardMimeType: null,
+    medicalCardSummary: null,
+    coverPhotoBase64: "B".repeat(205000),
+    photoCount: 1,
+    videoCount: 0,
+    videoLink: null,
+    updatedByUid: VOLUNTEER_UID,
+    updatedByName: "Olena Volunteer",
+    updatedAt: new Date(Date.now() - 1000),
+    updateHistory: [
+      {
+        timestamp: now,
+        updatedByUid: VOLUNTEER_UID,
+        updatedByName: "Olena Volunteer",
+        action: "UPDATED",
+      },
+    ],
+  };
+
+  // Full 34-field update + delete old photo + add replacement photo in one atomic batch
+  const volEditBatch = volDb.batch();
+  volEditBatch.update(animalRef, fullUpdate);
+  volEditBatch.delete(animalRef.collection("media").doc("m_init"));
+  volEditBatch.set(animalRef.collection("media").doc("m_new"), {
+    animalId: "full_budget_pet",
+    registryScope: "public_rescue",
+    mediaType: "PHOTO",
+    fileName: "replacement.jpg",
+    mimeType: "image/jpeg",
+    dataBase64: "B".repeat(205000),
+    uploadedByUid: VOLUNTEER_UID,
+    createdAt: new Date(Date.now() - 1000),
+  });
+  await assertSucceeds(volEditBatch.commit());
+
+  // Same full 34-field update by Admin succeeds
+  await assertSucceeds(
+    adminDb.collection("animals").doc("full_budget_pet").update({
+      ...fullUpdate,
+      updatedByUid: ADMIN_UID,
+      updatedByName: "Admin Lead",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Extra unallowed key still rejected cleanly
+  await assertFails(
+    animalRef.update({
+      ...fullUpdate,
+      injectedExtraField: "nope",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+});
+
+
 
 
 

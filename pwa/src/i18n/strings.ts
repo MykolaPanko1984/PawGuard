@@ -225,6 +225,11 @@ export interface PwaStrings {
   aboutCloseAction: string;
   aboutIconTooltip: string;
   toggleFiltersLabel: string;
+  savedSyncedMessage: string;
+  savedOfflineMessage: string;
+  saveFailedPrefix: string;
+  savePermissionDeniedError: string;
+  backKeepPreviousData: string;
 }
 
 export const EN_STRINGS: PwaStrings = {
@@ -498,7 +503,13 @@ export const EN_STRINGS: PwaStrings = {
   aboutLinkedInCta: 'LinkedIn Profile',
   aboutCloseAction: 'Close',
   aboutIconTooltip: 'About PawGuard',
-  toggleFiltersLabel: 'Toggle filters'
+  toggleFiltersLabel: 'Toggle filters',
+  savedSyncedMessage: 'Saved successfully!',
+  savedOfflineMessage: 'Saved locally — will sync when online.',
+  saveFailedPrefix: 'Could not save changes',
+  savePermissionDeniedError:
+    'Permission denied: you do not have access to save these changes. Previous data was kept.',
+  backKeepPreviousData: 'Back (keep previous data)'
 };
 
 export const UK_STRINGS: PwaStrings = {
@@ -772,7 +783,13 @@ export const UK_STRINGS: PwaStrings = {
   aboutLinkedInCta: 'Профіль LinkedIn',
   aboutCloseAction: 'Закрити',
   aboutIconTooltip: 'Про PawGuard',
-  toggleFiltersLabel: 'Показати або сховати фільтри'
+  toggleFiltersLabel: 'Показати або сховати фільтри',
+  savedSyncedMessage: 'Зміни успішно збережено!',
+  savedOfflineMessage: 'Збережено локально — синхронізується онлайн.',
+  saveFailedPrefix: 'Не вдалося зберегти зміни',
+  savePermissionDeniedError:
+    'Немає дозволу на збереження цих змін. Попередні дані збережено без змін.',
+  backKeepPreviousData: 'Назад (залишити попередні дані)'
 };
 
 export function getStrings(lang: AppLanguage): PwaStrings {

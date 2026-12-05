@@ -392,6 +392,7 @@ const PawGuardShell: React.FC = () => {
               showToast(strings.pendingDropSavedMessage);
             } else {
               setSelectedAnimalId(savedId);
+              showToast(isOnline ? strings.savedSyncedMessage : strings.savedOfflineMessage);
             }
           }}
         />
@@ -408,6 +409,7 @@ const PawGuardShell: React.FC = () => {
       {toastMessage && (
         <div
           role="status"
+          data-testid="app_toast"
           className="fixed bottom-24 left-1/2 z-[1200] -translate-x-1/2 rounded-full bg-fg px-4 py-2.5 text-xs font-semibold text-bg shadow-xl md:bottom-6"
         >
           {toastMessage}

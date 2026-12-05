@@ -358,9 +358,20 @@ internal fun PawGuardAuthenticatedShell(
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val editorSaveError by viewModel.editorSaveError.collectAsStateWithLifecycle()
+    LaunchedEffect(subScreen) {
+        if (subScreen is PawGuardSubScreen.Editor) {
+            snackbarHostState.currentSnackbarData?.dismiss()
+        }
+    }
     LaunchedEffect(viewModel) {
         viewModel.snackbarMessages.collect { msg ->
-            snackbarHostState.showSnackbar(msg)
+            val onEditorWithInlineError =
+                viewModel.subScreen.value is PawGuardSubScreen.Editor &&
+                    viewModel.editorSaveError.value == msg
+            if (!onEditorWithInlineError) {
+                snackbarHostState.showSnackbar(msg)
+            }
         }
     }
 
@@ -415,7 +426,8 @@ internal fun PawGuardAuthenticatedShell(
                         )
                     },
                     onShareAnimal = onShareAnimal,
-                    onTagClick = { tag -> viewModel.openAnimalsFilteredByTag(tag) }
+                    onTagClick = { tag -> viewModel.openAnimalsFilteredByTag(tag) },
+                    snackbarHostState = snackbarHostState
                 )
                 return
             } else if (animalsState is UiState.Success) {
@@ -426,6 +438,7 @@ internal fun PawGuardAuthenticatedShell(
             val existing = screen.animalId?.let { id -> allAnimals.firstOrNull { it.id == id } }
             LaunchedEffect(screen.animalId) { viewModel.selectAnimal(screen.animalId) }
             key(screen.animalId ?: "new-animal") {
+                val editorSnackbarHostState = remember { SnackbarHostState() }
                 AnimalEditorScreen(
                     existingAnimal = existing,
                     existingMedia = if (existing != null) selectedMedia else emptyList(),
@@ -465,7 +478,7 @@ internal fun PawGuardAuthenticatedShell(
                     viewModel.removeEditorDraft(draft)
                 },
                 onShowMessage = { msg ->
-                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                    scope.launch { editorSnackbarHostState.showSnackbar(msg) }
                 },
                 voiceParseState = voiceParseState,
                 onParseVoiceTranscript = { transcript ->
@@ -494,8 +507,10 @@ internal fun PawGuardAuthenticatedShell(
                         }
                     }
                 },
-                userRole = userRole,
-                    currentUserId = currentUserId
+                    userRole = userRole,
+                    currentUserId = currentUserId,
+                    saveError = editorSaveError,
+                    snackbarHostState = editorSnackbarHostState
                 )
             }
             return

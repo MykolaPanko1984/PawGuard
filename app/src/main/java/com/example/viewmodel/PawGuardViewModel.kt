@@ -181,6 +181,9 @@ class PawGuardViewModel(
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
 
+    private val _editorSaveError = MutableStateFlow<String?>(null)
+    val editorSaveError: StateFlow<String?> = _editorSaveError.asStateFlow()
+
     private val _isExporting = MutableStateFlow(false)
     val isExporting: StateFlow<Boolean> = _isExporting.asStateFlow()
 
@@ -451,8 +454,13 @@ class PawGuardViewModel(
     }
 
     fun openDetail(animalId: String) {
+        _editorSaveError.value = null
         _selectedAnimalId.value = animalId
         _subScreen.value = PawGuardSubScreen.Detail(animalId)
+    }
+
+    fun clearEditorSaveError() {
+        _editorSaveError.value = null
     }
 
     fun openEditor(animalId: String?, lat: Double? = null, lon: Double? = null) {
@@ -460,6 +468,7 @@ class PawGuardViewModel(
             _lastPinLat.value = lat
             _lastPinLon.value = lon
         }
+        _editorSaveError.value = null
         clearEditorDrafts(deleteUnusedLocalFiles = true)
         resetAiParseState()
         resetVoiceParseState()
@@ -472,6 +481,7 @@ class PawGuardViewModel(
     }
 
     fun closeSubScreen(returnToDetailId: String? = null) {
+        _editorSaveError.value = null
         clearEditorDrafts(deleteUnusedLocalFiles = true)
         resetAiParseState()
         resetVoiceParseState()
@@ -822,14 +832,17 @@ class PawGuardViewModel(
         val role = currentUserRole.value
         val status = accountStatus.value
         if (status == AccountAccessState.BLOCKED) {
+            _editorSaveError.value = strings.blockedAccountTitle
             _snackbarMessages.tryEmit(strings.blockedAccountTitle)
             return
         }
         if (!role.canWrite()) {
+            _editorSaveError.value = strings.viewerReadOnlyNotice
             _snackbarMessages.tryEmit(strings.viewerReadOnlyNotice)
             return
         }
         if (status == AccountAccessState.PENDING && existingAnimal != null) {
+            _editorSaveError.value = strings.pendingApprovalSubtitle
             _snackbarMessages.tryEmit(strings.pendingApprovalSubtitle)
             return
         }
@@ -837,11 +850,13 @@ class PawGuardViewModel(
             existingAnimal.resolvedStatus() == AnimalStatus.PLACED &&
             role != UserRole.ADMIN
         ) {
+            _editorSaveError.value = strings.placedLockNotice
             _snackbarMessages.tryEmit(strings.placedLockNotice)
             return
         }
         viewModelScope.launch {
             _isSaving.value = true
+            _editorSaveError.value = null
             try {
                 if (userProfile.value == null) {
                     repository.ensureUserProfile(language.value.code)
@@ -858,6 +873,7 @@ class PawGuardViewModel(
                     )
                     res.fold(
                         onSuccess = { (id, outcome) ->
+                            _editorSaveError.value = null
                             clearEditorDrafts(deleteUnusedLocalFiles = false)
                             val msg = when {
                                 !isApprovedSubmitter && outcome == WriteOutcome.QUEUED_OFFLINE ->
@@ -873,7 +889,9 @@ class PawGuardViewModel(
                             onComplete(id)
                         },
                         onFailure = { e ->
-                            _snackbarMessages.tryEmit(e.localizedMessage ?: "Save failed")
+                            val friendlyError = formatSaveError(e, strings)
+                            _editorSaveError.value = friendlyError
+                            _snackbarMessages.tryEmit(friendlyError)
                         }
                     )
                 } else {
@@ -903,6 +921,7 @@ class PawGuardViewModel(
                     )
                     res.fold(
                         onSuccess = { outcome ->
+                            _editorSaveError.value = null
                             clearEditorDrafts(deleteUnusedLocalFiles = false)
                             val msg = if (outcome == WriteOutcome.QUEUED_OFFLINE) {
                                 strings.savedOfflineMessage
@@ -913,13 +932,29 @@ class PawGuardViewModel(
                             onComplete(existingAnimal.id)
                         },
                         onFailure = { e ->
-                            _snackbarMessages.tryEmit(e.localizedMessage ?: "Update failed")
+                            val friendlyError = formatSaveError(e, strings)
+                            _editorSaveError.value = friendlyError
+                            _snackbarMessages.tryEmit(friendlyError)
                         }
                     )
                 }
             } finally {
                 _isSaving.value = false
             }
+        }
+    }
+
+    private fun formatSaveError(error: Throwable, strings: AppStrings): String {
+        val firestoreErr = unwrapFirestoreError(error)
+        val rawMessage = (firestoreErr?.message ?: error.localizedMessage ?: error.message).orEmpty().trim()
+        val isPermissionDenied =
+            firestoreErr?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+                rawMessage.contains("PERMISSION_DENIED", ignoreCase = true) ||
+                rawMessage.contains("Missing or insufficient permissions", ignoreCase = true)
+        return if (isPermissionDenied) {
+            strings.savePermissionDeniedError
+        } else {
+            rawMessage.ifBlank { "${strings.saveFailedPrefix}Unknown error" }
         }
     }
 

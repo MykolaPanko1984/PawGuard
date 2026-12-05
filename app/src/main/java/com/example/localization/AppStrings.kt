@@ -169,6 +169,9 @@ interface AppStrings {
     val nameRequiredError: String
     val savedOfflineMessage: String
     val savedSyncedMessage: String
+    val saveFailedPrefix: String
+    val savePermissionDeniedError: String
+    val backKeepPreviousData: String
     val retry: String
     val loadingData: String
     val shareTemplateHeader: String
@@ -457,9 +460,9 @@ object EnStrings : AppStrings {
     override val sectionLocation = "Sighting Location on Map"
     override val sectionHealthAndMedical = "Health, Vaccinations & Medical Card"
     override val sectionMedia = "Photos (up to 3) & Video"
-    override val medicalCardTitle = "Veterinary Medical Card (PDF / Image)"
-    override val medicalCardSubtitle = "Upload a PDF or photo of a vet card and parse name, age, sex, health & vaccinations with AI."
-    override val uploadMedicalCard = "Pick PDF / Image"
+    override val medicalCardTitle = "Veterinary Medical Card (PDF / Scan)"
+    override val medicalCardSubtitle = "For vet documents only (not pet photos). Upload a PDF or scan of a vet card to parse name, age, sex, health & vaccinations with AI."
+    override val uploadMedicalCard = "Upload Medical Card"
     override val removeMedicalDoc = "Remove medical document"
     override val parseWithAi = "Parse Card with AI"
     override val parsingMedicalCard = "Analyzing medical card..."
@@ -510,6 +513,9 @@ object EnStrings : AppStrings {
     override val nameRequiredError = "Please enter the animal's name."
     override val savedOfflineMessage = "Saved offline — will sync automatically when reconnected."
     override val savedSyncedMessage = "Saved and synced to cloud."
+    override val saveFailedPrefix = "Could not save changes: "
+    override val savePermissionDeniedError = "You don't have permission to save these changes. Go back to keep the previous data."
+    override val backKeepPreviousData = "Back (keep previous data)"
     override val retry = "Retry"
     override val loadingData = "Loading rescue registry..."
     override val shareTemplateHeader = "URGENT ADOPTION NEEDED"
@@ -781,9 +787,9 @@ object UkStrings : AppStrings {
     override val sectionLocation = "Місцезнаходження на мапі"
     override val sectionHealthAndMedical = "Здоров'я, щеплення та медкарта"
     override val sectionMedia = "Фото (до 3) та відео"
-    override val medicalCardTitle = "Ветеринарна медкарта (PDF / Фото)"
-    override val medicalCardSubtitle = "Завантажте PDF або фото медкарти — ШІ автоматично витягне ім'я, вік, стать, стан здоров'я та вакцинації."
-    override val uploadMedicalCard = "Обрати PDF / Фото"
+    override val medicalCardTitle = "Ветеринарна медкарта (PDF / Скан)"
+    override val medicalCardSubtitle = "Лише ветеринарні документи (не фото тварини). Завантажте PDF або скан медкарти — ШІ автоматично заповнить поля."
+    override val uploadMedicalCard = "Завантажити медкарту"
     override val removeMedicalDoc = "Видалити меддокумент"
     override val parseWithAi = "Розпізнати через ШІ"
     override val parsingMedicalCard = "Аналіз медкарти..."
@@ -834,6 +840,9 @@ object UkStrings : AppStrings {
     override val nameRequiredError = "Будь ласка, вкажіть ім'я або кличку тварини."
     override val savedOfflineMessage = "Збережено офлайн — буде синхронізовано після відновлення зв'язку."
     override val savedSyncedMessage = "Збережено та синхронізовано у хмарі."
+    override val saveFailedPrefix = "Не вдалося зберегти зміни: "
+    override val savePermissionDeniedError = "Немає дозволу для збереження цих змін. Поверніться назад, щоб зберегти попередні дані."
+    override val backKeepPreviousData = "Назад (повернути попередні дані)"
     override val retry = "Повторити"
     override val loadingData = "Завантаження реєстру..."
     override val shareTemplateHeader = "ТЕРМІНОВЕ ПРИЛАШТУВАННЯ"

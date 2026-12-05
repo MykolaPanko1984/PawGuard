@@ -98,7 +98,7 @@ class PawGuardMediaAndVoiceRobolectricTest {
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText(EnStrings.aiParsedSuccess).assertIsDisplayed()
+        composeTestRule.onNodeWithText(EnStrings.aiParsedSuccess).performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("editor_name_input")
             .performScrollTo()
             .assertTextContains("Luna")
@@ -340,7 +340,8 @@ class PawGuardMediaAndVoiceRobolectricTest {
         }
 
         // Both medical card pages are visible with remove buttons
-        composeTestRule.onNodeWithTag("editor_existing_medcard_0").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("editor_medcard_docs_row").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("editor_existing_medcard_0").assertIsDisplayed()
         composeTestRule.onNodeWithTag("editor_existing_medcard_1").assertIsDisplayed()
 
         // Remove first doc -> second doc remains and medicalCardName stays intact

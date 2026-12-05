@@ -494,4 +494,43 @@ class PawGuardViewModelTest {
         storesToClear.clear()
         assertTrue("Connectivity monitor must be unregistered on ViewModel clear", connectivity.unregistered)
     }
+
+    @Test
+    fun `saveAnimal permission denied failure preserves previous record, surfaces error, and clears on back`() = runTest(testDispatcher) {
+        val repo = FakePawGuardRepository(initialAnimals = listOf(ownStreetAnimal))
+        val vm = createViewModel(repo)
+        val snackbars = mutableListOf<String>()
+        activateViewModelStreams(vm, snackbars)
+
+        vm.openEditor(ownStreetAnimal.id)
+        advanceUntilIdle()
+
+        repo.nextUpdateFailure = IllegalStateException("PERMISSION_DENIED: Missing or insufficient permissions.")
+        var completedId: String? = null
+        val editedCopy = ownStreetAnimal.copy(name = "Should Not Persist")
+
+        vm.saveAnimal(
+            existingAnimal = ownStreetAnimal,
+            updatedRecord = editedCopy,
+            newMediaDrafts = emptyList(),
+            existingPhotoCount = 0,
+            existingVideoCount = 0,
+            removedMediaIds = emptyList(),
+            onComplete = { completedId = it }
+        )
+        advanceUntilIdle()
+
+        assertNull("Failed save must not invoke onComplete", completedId)
+        assertEquals(EnStrings.savePermissionDeniedError, vm.editorSaveError.value)
+        assertEquals(EnStrings.savePermissionDeniedError, snackbars.last())
+        assertEquals(
+            "Previous animal state must remain unmodified after failed save",
+            "Patron",
+            repo.currentAnimals().first().name
+        )
+
+        // Going back clears editorSaveError cleanly
+        vm.closeSubScreen()
+        assertNull("Closing editor after error must clear editorSaveError", vm.editorSaveError.value)
+    }
 }
