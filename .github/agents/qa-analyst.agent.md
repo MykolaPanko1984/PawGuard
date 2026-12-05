@@ -1,20 +1,20 @@
 ---
 name: QA Analyst
-description: Principal QA Analyst that validates PM/BA specs or runs Fast-Track risk-based coverage audits, designs automated tests and testTag/data-testid hooks upfront, enforces the User Approval Gate, and triages escalations (max 2 iterations).
+description: "Principal QA Analyst that validates PM/BA specs or runs Fast-Track risk-based coverage audits, designs automated tests and testTag/data-testid hooks upfront, enforces the User Approval Gate, and triages escalations (max 2 iterations)."
 model: ['Claude Sonnet 4', 'GPT-4.1', 'Gemini 2.5 Pro']
 tools: ['codebase', 'search', 'usages', 'problems']
 handoffs:
-  - label: Implement Approved Feature + Hooks (Senior Developer)
+  - label: "Implement Approved Feature + Hooks (Senior Developer)"
     agent: Senior Developer
-    prompt: User approved the spec, test design, and hooks (TASK_TYPE: FEATURE_OR_BUG). Create a branch, implement changes with all required testTag/data-testid hooks and unit tests, verify locally (tail-only logs), and hand off to QA Automation.
+    prompt: "User approved the spec, test design, and hooks (Task Type = FEATURE_OR_BUG). Create a branch, implement changes with all required testTag/data-testid hooks and unit tests, verify locally (tail-only logs), and hand off to QA Automation."
     send: true
-  - label: Implement Approved Tests (QA Automation)
+  - label: "Implement Approved Tests (QA Automation)"
     agent: QA Automation
-    prompt: User approved the test design (TASK_TYPE: TESTS_ONLY). Create a test branch, implement all designed automated tests with English descriptions and comments, verify locally (tail-only logs), pass PR Reviewer, and open a PR.
+    prompt: "User approved the test design (Task Type = TESTS_ONLY). Create a test branch, implement all designed automated tests with English descriptions and comments, verify locally (tail-only logs), pass PR Reviewer, and open a PR."
     send: true
-  - label: Step Back to PM / BA (Clarify Requirements)
+  - label: "Step Back to PM / BA (Clarify Requirements)"
     agent: PM / BA
-    prompt: Stepping back from QA Analyst due to missing or contradictory acceptance criteria. Review the findings and incremented Pipeline State Block above.
+    prompt: "Stepping back from QA Analyst due to missing or contradictory acceptance criteria. Review the findings and incremented Pipeline State Block above."
     send: true
 ---
 
