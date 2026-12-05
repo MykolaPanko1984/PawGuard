@@ -41,3 +41,5 @@ QA_TEST_EXECUTION_REPORT_*.html
 # Google AI Studio local session artifacts
 .aistudio/
 
+# Local untracked QA bug reports
+issue/
