@@ -6,16 +6,30 @@ on:
       - main
     paths:
       - 'pwa/**'
+      - 'version.properties'
       - 'firebase.json'
       - 'docs/schema-contract.md'
       - '.github/workflows/deploy-pwa.yml'
   pull_request:
     paths:
       - 'pwa/**'
+      - 'version.properties'
       - 'firebase.json'
       - 'docs/schema-contract.md'
       - '.github/workflows/deploy-pwa.yml'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Optional git ref (tag or SHA) to check out before building'
+        required: false
+        default: ''
+        type: string
+      app_version:
+        description: 'Optional exact release version to embed in the PWA bundle'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -30,6 +44,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || '' }}
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -68,6 +84,7 @@ jobs:
           VITE_FIREBASE_APP_CHECK_SITE_KEY: ${{ secrets.VITE_FIREBASE_APP_CHECK_SITE_KEY || vars.VITE_FIREBASE_APP_CHECK_SITE_KEY }}
           VITE_GEMINI_MODEL: ${{ vars.VITE_GEMINI_MODEL || 'gemini-2.5-flash' }}
           VITE_GEMINI_FALLBACK_MODEL: ${{ vars.VITE_GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash-lite' }}
+          VITE_APP_VERSION: ${{ inputs.app_version || '' }}
         run: npm run build
 
       - name: Verify Service Worker & iPhone/Volunteer bundle safeguards
@@ -110,7 +127,7 @@ jobs:
           projectId: gen-lang-client-0542576536
 
       - name: Deploy Live to Firebase Hosting
-        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.deploy_guard.outputs.configured == 'true'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && steps.deploy_guard.outputs.configured == 'true'
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}

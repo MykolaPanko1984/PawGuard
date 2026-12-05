@@ -352,8 +352,8 @@ export const RescueMapView: React.FC<{
       );
       if (bounds.isValid()) {
         map.fitBounds(bounds, {
-          paddingTopLeft: [24, 180],
-          paddingBottomRight: [24, 110],
+          paddingTopLeft: [24, 165],
+          paddingBottomRight: [24, 100],
           maxZoom: 15,
           animate: !isInitialLoad
         });
@@ -479,8 +479,8 @@ export const RescueMapView: React.FC<{
   return (
     <div className="relative isolate flex h-full w-full flex-col overflow-hidden">
       {/* Floating unified search bar (or Pending Approval banner) */}
-      <div className="pointer-events-none absolute inset-x-3 top-3 z-[420]">
-        <div className="mx-auto flex max-w-xl flex-col items-center gap-2">
+      <div className="pointer-events-none absolute inset-x-2.5 top-2 z-[420]">
+        <div className="mx-auto flex max-w-xl flex-col items-center gap-1.5">
           <div className="pointer-events-auto w-full">
             {isPending ? (
               <PendingApprovalBanner strings={strings} subtitle={strings.pendingEmptyMapSubtitle} />

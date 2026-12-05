@@ -5,6 +5,10 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 function readSharedAppVersion(): string {
+  const override = process.env.VITE_APP_VERSION?.trim();
+  if (override) {
+    return override.replace(/^v/, '');
+  }
   try {
     const raw = readFileSync(resolve(__dirname, '../version.properties'), 'utf8');
     const major = raw.match(/VERSION_MAJOR\s*=\s*(\d+)/)?.[1];

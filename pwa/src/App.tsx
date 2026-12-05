@@ -202,32 +202,32 @@ const PawGuardShell: React.FC = () => {
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {/* Top app bar */}
         <header className="safe-top shrink-0 border-b border-border bg-surface/95 backdrop-blur">
-          <div className="flex items-center justify-between px-4 py-2.5">
+          <div className="flex items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5">
             <button
               type="button"
               onClick={() => setShowAboutModal(true)}
               data-testid="topbar_about_app_button"
               aria-label={strings.aboutIconTooltip}
               title={strings.aboutIconTooltip}
-              className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-1.5 py-1 text-left transition hover:bg-surface-variant/80 active:scale-[0.98]"
+              className="flex min-h-[40px] min-w-0 items-center gap-2 rounded-xl px-1 py-1 text-left transition hover:bg-surface-variant/80 active:scale-[0.98]"
             >
               <img
                 src="/icon-192.png"
                 alt="PawGuard"
-                className="h-8 w-8 rounded-lg md:hidden"
+                className="h-8 w-8 shrink-0 rounded-lg md:hidden"
               />
               <span
                 data-testid="topbar_app_title"
-                className="font-display text-lg font-extrabold tracking-tight text-primary"
+                className="truncate font-display text-base font-extrabold tracking-tight text-primary sm:text-lg"
               >
                 {strings.appName}
               </span>
             </button>
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <div
                 data-testid="sync_status_pill"
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold sm:gap-1.5 sm:px-3 sm:text-xs ${
                   !isOnline
                     ? 'bg-amber-500/15 text-amber-800 dark:text-amber-200'
                     : hasPendingWrites
@@ -235,7 +235,7 @@ const PawGuardShell: React.FC = () => {
                       : 'bg-primary-container/80 text-primary'
                 }`}
               >
-                <SyncIcon className="h-3.5 w-3.5" />
+                <SyncIcon className="h-3.5 w-3.5 shrink-0" />
                 <span>{syncLabel}</span>
               </div>
               <button

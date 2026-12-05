@@ -157,6 +157,10 @@ jobs:
     name: Build & Publish GitHub Release
     needs: [ verify, firestore-rules-tests ]
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+      version_name: ${{ steps.ver.outputs.version_name }}
+      is_prerelease: ${{ steps.ver.outputs.is_prerelease }}
 
     steps:
       - name: Checkout code
@@ -384,3 +388,17 @@ jobs:
           fi
 
           gh release create "$TAG" release-assets/* "${FLAGS[@]}"
+
+  deploy_pwa:
+    name: Deploy Web PWA for Release
+    needs: [ release ]
+    if: needs.release.outputs.is_prerelease != 'true'
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+    uses: ./.github/workflows/deploy-pwa.yml
+    with:
+      ref: ${{ needs.release.outputs.tag }}
+      app_version: ${{ needs.release.outputs.version_name }}
+    secrets: inherit

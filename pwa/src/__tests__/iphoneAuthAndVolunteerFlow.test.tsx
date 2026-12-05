@@ -303,4 +303,40 @@ describe('Map SearchFilterBar volunteer dropdown & AuthScreen iPhone layout', ()
     fireEvent.click(screen.getByTestId('google_sign_in_button'));
     expect(signIn).toHaveBeenCalledTimes(1);
   });
+
+  it('supports 1-tap collapse/expand of compact Map filters and shows active filter badge when collapsed', () => {
+    mockUseApp.mockReturnValue({
+      animals: [],
+      filteredAnimals: [],
+      availableVolunteers: [],
+      activeFilterCount: 2,
+      isPending: false,
+      filter: {
+        ...INITIAL_FILTER_STATE,
+        urgentOnly: true,
+        sterilizationStatus: 'sterilized'
+      },
+      setFilter: vi.fn(),
+      clearFilters: vi.fn(),
+      strings: UK_STRINGS
+    });
+
+    render(<SearchFilterBar compact searchInputTestId="map_search_input" />);
+
+    const toggleBtn = screen.getByTestId('map_filters_toggle_btn');
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('map_filters_panel')).toBeInTheDocument();
+    expect(screen.queryByTestId('map_filters_active_badge')).not.toBeInTheDocument();
+
+    // Collapse filters -> panel hides and active filter count badge appears
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('map_filters_panel')).not.toBeInTheDocument();
+    expect(screen.getByTestId('map_filters_active_badge')).toHaveTextContent('2');
+
+    // Expand filters again -> panel returns
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('map_filters_panel')).toBeInTheDocument();
+  });
 });

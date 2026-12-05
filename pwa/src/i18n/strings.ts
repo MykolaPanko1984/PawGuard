@@ -205,6 +205,7 @@ export interface PwaStrings {
   aboutLinkedInCta: string;
   aboutCloseAction: string;
   aboutIconTooltip: string;
+  toggleFiltersLabel: string;
 }
 
 export const EN_STRINGS: PwaStrings = {
@@ -458,7 +459,8 @@ export const EN_STRINGS: PwaStrings = {
   aboutAuthorName: 'Mykola Panko',
   aboutLinkedInCta: 'LinkedIn Profile',
   aboutCloseAction: 'Close',
-  aboutIconTooltip: 'About PawGuard'
+  aboutIconTooltip: 'About PawGuard',
+  toggleFiltersLabel: 'Toggle filters'
 };
 
 export const UK_STRINGS: PwaStrings = {
@@ -712,7 +714,8 @@ export const UK_STRINGS: PwaStrings = {
   aboutAuthorName: 'Микола Панько',
   aboutLinkedInCta: 'Профіль LinkedIn',
   aboutCloseAction: 'Закрити',
-  aboutIconTooltip: 'Про PawGuard'
+  aboutIconTooltip: 'Про PawGuard',
+  toggleFiltersLabel: 'Показати або сховати фільтри'
 };
 
 export function getStrings(lang: AppLanguage): PwaStrings {
