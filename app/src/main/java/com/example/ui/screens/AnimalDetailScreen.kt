@@ -76,6 +76,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -103,10 +104,9 @@ import com.example.ui.components.formatRecordDateTime
 import com.example.ui.components.isValidWebUrl
 import com.example.ui.components.openInExternalMaps
 import com.example.ui.components.shareUrgentAnimalIntent
-import com.example.ui.theme.StatusPlacedBg
-import com.example.ui.theme.StatusPlacedGreen
 import com.example.ui.theme.StatusStreetBg
 import com.example.ui.theme.StatusStreetRed
+import com.example.ui.theme.adopterSectionColors
 import java.io.File
 import java.util.Locale
 
@@ -460,10 +460,12 @@ fun AnimalDetailScreen(
                 }
 
                 if (animal.resolvedStatus() == AnimalStatus.PLACED && animal.hasAdopterInfo()) {
+                    val adopterColors = adopterSectionColors()
                     Surface(
                         shape = RoundedCornerShape(20.dp),
-                        color = StatusPlacedBg.copy(alpha = 0.6f),
-                        border = BorderStroke(1.dp, StatusPlacedGreen.copy(alpha = 0.35f)),
+                        color = adopterColors.containerColor,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, adopterColors.borderColor),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("detail_adopter_card")
@@ -479,14 +481,14 @@ fun AnimalDetailScreen(
                                 Icon(
                                     imageVector = Icons.Default.Home,
                                     contentDescription = null,
-                                    tint = StatusPlacedGreen,
+                                    tint = adopterColors.accentColor,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
                                     text = strings.sectionNewOwner,
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = StatusPlacedGreen
+                                    fontWeight = FontWeight.Bold,
+                                    color = adopterColors.accentColor
                                 )
                             }
                             if (animal.adopterName.isNotBlank()) {
@@ -503,7 +505,8 @@ fun AnimalDetailScreen(
                                     Text(
                                         text = animal.adopterName,
                                         style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.testTag("detail_adopter_name")
                                     )
                                 }
@@ -532,14 +535,15 @@ fun AnimalDetailScreen(
                                     Icon(
                                         imageVector = Icons.Default.Phone,
                                         contentDescription = strings.fieldAdopterPhone,
-                                        tint = StatusPlacedGreen,
+                                        tint = adopterColors.accentColor,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
                                         text = animal.adopterPhone,
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = StatusPlacedGreen
+                                        textDecoration = TextDecoration.Underline,
+                                        color = adopterColors.accentColor
                                     )
                                 }
                             }

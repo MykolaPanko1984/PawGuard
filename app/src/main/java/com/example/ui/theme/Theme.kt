@@ -7,7 +7,10 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 private val LightColorScheme = lightColorScheme(
@@ -82,5 +85,27 @@ fun PawGuardTheme(
         typography = PawGuardTypography,
         shapes = PawGuardShapes,
         content = content
+    )
+}
+
+@Immutable
+data class AdopterSectionColors(
+    val containerColor: Color,
+    val borderColor: Color,
+    val accentColor: Color
+)
+
+@Composable
+fun adopterSectionColors(): AdopterSectionColors {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val containerColor = AdopterEmeraldTint
+        .copy(alpha = if (isDark) 0.12f else 0.10f)
+        .compositeOver(MaterialTheme.colorScheme.background)
+    val borderColor = AdopterEmeraldBorder.copy(alpha = if (isDark) 0.35f else 0.30f)
+    val accentColor = if (isDark) AdopterEmeraldAccentDark else AdopterEmeraldAccentLight
+    return AdopterSectionColors(
+        containerColor = containerColor,
+        borderColor = borderColor,
+        accentColor = accentColor
     )
 }

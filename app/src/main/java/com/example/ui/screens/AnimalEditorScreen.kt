@@ -60,6 +60,7 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -116,8 +117,8 @@ import com.example.ui.components.InteractiveRescueMap
 import com.example.ui.components.StatusDropdownPill
 import com.example.ui.components.VoiceIntakeSheet
 import com.example.ui.components.isValidWebUrl
-import com.example.ui.theme.StatusPlacedBg
 import com.example.ui.theme.StatusPlacedGreen
+import com.example.ui.theme.adopterSectionColors
 import com.example.viewmodel.AiParseState
 import com.example.viewmodel.VoiceParseState
 import com.google.android.gms.location.LocationServices
@@ -882,10 +883,19 @@ fun AnimalEditorScreen(
                 }
 
                 if (status == AnimalStatus.PLACED) {
+                    val adopterColors = adopterSectionColors()
+                    val adopterFieldColors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedBorderColor = adopterColors.accentColor,
+                        focusedLabelColor = adopterColors.accentColor,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                    )
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = StatusPlacedBg.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, StatusPlacedGreen.copy(alpha = 0.35f)),
+                        color = adopterColors.containerColor,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, adopterColors.borderColor),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("editor_adopter_section")
@@ -901,14 +911,14 @@ fun AnimalEditorScreen(
                                 Icon(
                                     imageVector = Icons.Default.Home,
                                     contentDescription = null,
-                                    tint = StatusPlacedGreen,
+                                    tint = adopterColors.accentColor,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
                                     text = strings.sectionNewOwner,
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = StatusPlacedGreen
+                                    fontWeight = FontWeight.Bold,
+                                    color = adopterColors.accentColor
                                 )
                             }
                             OutlinedTextField(
@@ -922,6 +932,7 @@ fun AnimalEditorScreen(
                                         contentDescription = null
                                     )
                                 },
+                                colors = adopterFieldColors,
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -938,6 +949,7 @@ fun AnimalEditorScreen(
                                         contentDescription = null
                                     )
                                 },
+                                colors = adopterFieldColors,
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                 modifier = Modifier
@@ -955,6 +967,7 @@ fun AnimalEditorScreen(
                                         contentDescription = null
                                     )
                                 },
+                                colors = adopterFieldColors,
                                 minLines = 2,
                                 maxLines = 3,
                                 modifier = Modifier
