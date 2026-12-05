@@ -62,6 +62,20 @@ python3 -m unittest discover -s .github/scripts -p "test_*.py" -v
 gradle assembleDebug
 ```
 
+### 📊 Capacity, Scalability & Performance Reports
+
+Detailed architecture-verified capacity estimates, per-pet storage breakdown (3 photos + full record + 1 video per 3 pets), user concurrency limits, load/stress test SLAs, monthly Firebase Blaze cost projections, and a prioritized scaling roadmap are available as PDF reports:
+
+- **English PDF:** [PawGuard Capacity, Scalability & Load/Stress Report (`docs/PawGuard_Capacity_Performance_Report.pdf`)](docs/PawGuard_Capacity_Performance_Report.pdf)
+- **Ukrainian PDF:** [Звіт про ємність, масштабованість та навантажувальне тестування (`docs/PawGuard_Capacity_Performance_Report_UK.pdf`)](docs/PawGuard_Capacity_Performance_Report_UK.pdf)
+
+| Dimension | Spark (Free Tier) | Blaze (Current Code) | Blaze (Optimized) |
+| :--- | :--- | :--- | :--- |
+| **Max Pets (3 photos + 1 video / 3 pets)** | 300–500 smooth *(1,100–1,600 storage max)* | 500–800 smooth *(1,200 mobile RAM max)* | 50,000+ pets |
+| **Registered Users** | 300–500 active team *(50,000 Auth MAU cap)* | 2,000–5,000 smooth *(50,000 free MAU)* | 50,000+ MAU |
+| **Concurrent Active Users** | 15–30 simultaneous | 100–250 simultaneous | 2,000–10,000+ |
+| **Est. Monthly Cost (1,000 pets / 200 DAU)** | Exceeds free tier | ~$8–$16 / month | ~$1–$3 / month |
+
 ---
 
 ## 🇺🇦 Українська
@@ -121,3 +135,17 @@ python3 -m unittest discover -s .github/scripts -p "test_*.py" -v
 # Збірка debug APK
 gradle assembleDebug
 ```
+
+### 📊 Звіти про ємність, масштабованість та продуктивність
+
+Детальні розрахунки ємності на основі вихідного коду, обсяг даних на 1 тварину (3 фото + повна картка + 1 відео на 3 тварини), ліміти одночасних користувачів, метрики й SLA для навантажувального та стрес-тестування, прогноз витрат на Firebase Blaze і пріоритетний план масштабування доступні у форматі PDF:
+
+- **Українська версія (PDF):** [Звіт про ємність, масштабованість та навантажувальне тестування (`docs/PawGuard_Capacity_Performance_Report_UK.pdf`)](docs/PawGuard_Capacity_Performance_Report_UK.pdf)
+- **Англійська версія (PDF):** [PawGuard Capacity, Scalability & Load/Stress Report (`docs/PawGuard_Capacity_Performance_Report.pdf`)](docs/PawGuard_Capacity_Performance_Report.pdf)
+
+| Показник | Spark (Безкоштовний) | Blaze (Поточний код) | Blaze (Оптимізований) |
+| :--- | :--- | :--- | :--- |
+| **Макс. тварин (3 фото + 1 відео / 3 тв.)** | 300–500 плавно *(1 100–1 600 ліміт сховища)* | 500–800 плавно *(1 200 макс. RAM моб.)* | 50 000+ тварин |
+| **Зареєстровані користувачі** | 300–500 активна команда *(50 000 Auth MAU)* | 2 000–5 000 плавно *(50 000 безкошт. MAU)* | 50 000+ MAU |
+| **Одночасні активні користувачі** | 15–30 одночасно | 100–250 одночасно | 2 000–10 000+ |
+| **Орієнт. витрати/міс. (1 000 тв. / 200 DAU)** | Перевищує безкошт. квоту | ~$8–$16 / міс. | ~$1–$3 / міс. |

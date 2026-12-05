@@ -1,0 +1,1687 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+2 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+3 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R] /Count 3 >>
+endobj
+4 0 obj
+<< /Length 21891 >>
+stream
+0.106 0.369 0.247 rg
+36.00 684.00 540.00 68.00 re f
+0.840 0.450 0.220 rg
+36.00 684.00 6.00 68.00 re f
+1.000 1.000 1.000 rg
+BT /F2 15 Tf 1 0 0 1 52.00 728.00 Tm (PawGuard Capacity, Scalability & Load/Stress Report) Tj ET
+0.880 0.950 0.910 rg
+BT /F1 9.5 Tf 1 0 0 1 52.00 712.00 Tm (Resource Audit Across Android App, Web/iPhone PWA, Cloud Firestore, Firebase Auth, Hosting & Gemini AI) Tj ET
+0.760 0.890 0.820 rg
+BT /F1 7.8 Tf 1 0 0 1 52.00 697.00 Tm (Architecture Baseline: Firestore Named DB + Inline Base64 Media + OSM Tiles + Firebase AI Logic | Generated: 2026-12-05) Tj ET
+0.106 0.369 0.247 rg
+36.00 654.00 4.00 14.00 re f
+0.080 0.250 0.170 rg
+BT /F2 11 Tf 1 0 0 1 46.00 657.00 Tm (1. Executive Capacity Summary \(Safe Limits Without Performance Issues\)) Tj ET
+0.300 0.340 0.360 rg
+BT /F1 8.2 Tf 1 0 0 1 36.00 642.00 Tm (Assumes 3 compressed photos + full record metadata per pet + 1 video per 3 pets \(thumbnail in Firestore, raw MP4 local/link\).) Tj ET
+0.300 0.340 0.360 rg
+BT /F1 8.2 Tf 1 0 0 1 36.00 631.50 Tm (Compares Firebase Spark \(Free\), Blaze \(current code\), and Blaze after recommended scaling upgrades.) Tj ET
+0.106 0.369 0.247 rg
+0.080 0.280 0.190 RG
+0.50 w
+36.00 607.20 540.00 18.80 re B
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 615.10 Tm (Capacity Dimension) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 155.37 626.00 m 155.37 607.20 l S
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 161.37 615.10 Tm (Spark \(Free Tier\)) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 260.53 626.00 m 260.53 607.20 l S
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 266.53 615.10 Tm (Blaze \(Current Code\)) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 365.68 626.00 m 365.68 607.20 l S
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 371.68 615.10 Tm (Blaze \(Optimized*\)) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 450.95 626.00 m 450.95 607.20 l S
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 456.95 615.10 Tm (Primary Limiting Factor) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 568.80 540.00 38.40 re B
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 596.30 Tm (Max Pets \(No Med Card\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 155.37 607.20 m 155.37 568.80 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 161.37 596.30 Tm (300 - 500 smooth) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 161.37 586.50 Tm (\(1,100 - 1,600 storage) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 161.37 576.70 Tm (max\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 260.53 607.20 m 260.53 568.80 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 266.53 596.30 Tm (500 - 800 smooth) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 266.53 586.50 Tm (\(1,200 mobile RAM max\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 365.68 607.20 m 365.68 568.80 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 371.68 596.30 Tm (50,000+ pets) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 450.95 607.20 m 450.95 568.80 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 456.95 596.30 Tm (Unpaginated animals snapshot) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 456.95 586.50 Tm (+ coverPhotoBase64) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 456.95 576.70 Tm (RAM/egress) Tj ET
+0.965 0.978 0.970 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 540.20 540.00 28.60 re B
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 557.90 Tm (Max Pets \(With 2-pg Med) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 548.10 Tm (Card\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 155.37 568.80 m 155.37 540.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 161.37 557.90 Tm (250 - 450 smooth) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 161.37 548.10 Tm (\(680 - 1,050 storage max\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 260.53 568.80 m 260.53 540.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 266.53 557.90 Tm (500 - 800 smooth) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 266.53 548.10 Tm (\(1,200 mobile RAM max\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 365.68 568.80 m 365.68 540.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 371.68 557.90 Tm (50,000+ pets) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 450.95 568.80 m 450.95 540.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 456.95 557.90 Tm (Spark: 1 GiB DB cap; Blaze:) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 456.95 548.10 Tm (client RAM & unclustered pins) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 511.60 540.00 28.60 re B
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 529.30 Tm (Registered Users) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 519.50 Tm (\(Sign-Ups\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 155.37 540.20 m 155.37 511.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 161.37 529.30 Tm (300 - 500 active team) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 161.37 519.50 Tm (\(50,000 Auth MAU cap\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 260.53 540.20 m 260.53 511.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 266.53 529.30 Tm (2,000 - 5,000 smooth) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 266.53 519.50 Tm (\(50,000 free Auth MAU\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 365.68 540.20 m 365.68 511.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 371.68 529.30 Tm (50,000 free MAU) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 371.68 519.50 Tm (\(unlimited paid\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 450.95 540.20 m 450.95 511.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 456.95 529.30 Tm (Spark: 50k reads/day; Blaze:) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 456.95 519.50 Tm (full approved-users listener) Tj ET
+0.965 0.978 0.970 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 483.00 540.00 28.60 re B
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 500.70 Tm (Daily Active Users \(DAU\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 155.37 511.60 m 155.37 483.00 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 161.37 500.70 Tm (80 - 150 returning DAU) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 161.37 490.90 Tm (\(~11 cold full syncs/day\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 260.53 511.60 m 260.53 483.00 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 266.53 500.70 Tm (500 - 1,500 DAU) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 365.68 511.60 m 365.68 483.00 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 371.68 500.70 Tm (20,000+ DAU) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 450.95 511.60 m 450.95 483.00 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 456.95 500.70 Tm (Spark: 10 GiB/mo egress &) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 456.95 490.90 Tm (50k reads/day) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 454.40 540.00 28.60 re B
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 472.10 Tm (Concurrent Active Users) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 155.37 483.00 m 155.37 454.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 161.37 472.10 Tm (15 - 30 simultaneous) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 161.37 462.30 Tm (\(safe daily quota burn\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 260.53 483.00 m 260.53 454.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 266.53 472.10 Tm (100 - 250 simultaneous) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 365.68 483.00 m 365.68 454.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 371.68 472.10 Tm (2,000 - 10,000+) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 450.95 483.00 m 450.95 454.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 456.95 472.10 Tm (Real-time edit fan-out \(C) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 456.95 462.30 Tm (reads/edit\) + OSM tile policy) Tj ET
+0.965 0.978 0.970 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 425.80 540.00 28.60 re B
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 443.50 Tm (Simultaneous Sign-Ups /) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 433.70 Tm (Logins) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 155.37 454.40 m 155.37 425.80 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 161.37 443.50 Tm (100 sign-ups/hr per IP) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 161.37 433.70 Tm (~50 logins/sec global) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 260.53 454.40 m 260.53 425.80 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 266.53 443.50 Tm (100 sign-ups/hr per IP) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 266.53 433.70 Tm (~100 logins/sec global) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 365.68 454.40 m 365.68 425.80 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 371.68 443.50 Tm (100 sign-ups/hr/IP) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 371.68 433.70 Tm (500+ logins/sec) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 450.95 454.40 m 450.95 425.80 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 456.95 443.50 Tm (Firebase Auth anti-abuse IP) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 456.95 433.70 Tm (rate limit \(HTTP 429\)) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 397.20 540.00 28.60 re B
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 414.90 Tm (Simultaneous Pet Saves \(3) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 405.10 Tm (photos\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 155.37 425.80 m 155.37 397.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 161.37 414.90 Tm (~5 - 10 saves/sec burst) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 161.37 405.10 Tm (\(4,000 saves/day max\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 260.53 425.80 m 260.53 397.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 266.53 414.90 Tm (50 - 100 saves/sec) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 266.53 405.10 Tm (\(500+ writes/sec DB\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 365.68 425.80 m 365.68 397.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 371.68 414.90 Tm (500+ saves/sec) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 450.95 425.80 m 450.95 397.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 456.95 414.90 Tm (Spark: 20k writes/day \(5) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 456.95 405.10 Tm (writes/pet\); 1 write/sec/doc) Tj ET
+0.965 0.978 0.970 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 368.60 540.00 28.60 re B
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 386.30 Tm (Simultaneous AI Parses) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 376.50 Tm (\(Card/Voice\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 155.37 397.20 m 155.37 368.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 161.37 386.30 Tm (5 - 15 concurrent) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 161.37 376.50 Tm (\(~10 - 60 RPM free\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 260.53 397.20 m 260.53 368.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 266.53 386.30 Tm (50 - 150 concurrent) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 266.53 376.50 Tm (\(1,000+ RPM Tier 1\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 365.68 397.20 m 365.68 368.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 371.68 386.30 Tm (200+ concurrent) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 450.95 397.20 m 450.95 368.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 456.95 386.30 Tm (Gemini API RPM/TPM quota) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 456.95 376.50 Tm (via Firebase AI Logic) Tj ET
+0.106 0.369 0.247 rg
+36.00 342.60 4.00 14.00 re f
+0.080 0.250 0.170 rg
+BT /F2 11 Tf 1 0 0 1 46.00 345.60 Tm (2. Exact Per-Pet Storage & Document Footprint \(Verified from Source Code\)) Tj ET
+0.300 0.340 0.360 rg
+BT /F1 8.2 Tf 1 0 0 1 36.00 330.60 Tm (All pet photos and rendered medical card pages are stored as compressed JPEG Base64 strings inside Firestore documents \(no) Tj ET
+0.300 0.340 0.360 rg
+BT /F1 8.2 Tf 1 0 0 1 36.00 320.10 Tm (Firebase Storage bucket upload\). Raw MP4 videos stay strictly local on the uploader's Android device.) Tj ET
+0.106 0.369 0.247 rg
+0.080 0.280 0.190 RG
+0.50 w
+36.00 286.20 540.00 28.40 re B
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 303.80 Tm (Data Component) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 132.63 314.60 m 132.63 286.20 l S
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 138.63 303.80 Tm (Firestore) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 138.63 294.10 Tm (Location) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 215.05 314.60 m 215.05 286.20 l S
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 221.05 303.80 Tm (Code / Rule Cap) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 303.16 314.60 m 303.16 286.20 l S
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 309.16 303.80 Tm (Realistic Avg) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 309.16 294.10 Tm (/ Pet) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 368.53 314.60 m 368.53 286.20 l S
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 374.53 303.80 Tm (Worst-Case) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 374.53 294.10 Tm (Ceiling) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 433.89 314.60 m 433.89 286.20 l S
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 439.89 303.80 Tm (Notes & Device Impact) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 257.80 540.00 28.40 re B
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 275.40 Tm (Animal Metadata +) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 265.70 Tm (History) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 132.63 286.20 m 132.63 257.80 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 138.63 275.40 Tm (/animals/{id}) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 215.05 286.20 m 215.05 257.80 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 221.05 275.40 Tm (50 history items;) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 221.05 265.70 Tm (2,000ch notes) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 303.16 286.20 m 303.16 257.80 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 309.16 275.40 Tm (~3 KB) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 368.53 286.20 m 368.53 257.80 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 374.53 275.40 Tm (~12 KB) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 433.89 286.20 m 433.89 257.80 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 439.89 275.40 Tm (Includes tags, shelter, adopter &) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 439.89 265.70 Tm (foster contacts) Tj ET
+0.965 0.978 0.970 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 219.70 540.00 38.10 re B
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 247.00 Tm (Embedded Cover) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 237.30 Tm (Photo) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 132.63 257.80 m 132.63 219.70 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 138.63 247.00 Tm (/animals/{id}) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 138.63 237.30 Tm (coverPhotoBase64) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 215.05 257.80 m 215.05 219.70 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 221.05 247.00 Tm (Android: 170 KB) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 221.05 237.30 Tm (PWA: 60 KB \(rule) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 221.05 227.60 Tm (180\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 303.16 257.80 m 303.16 219.70 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 309.16 247.00 Tm (~100 KB) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 309.16 237.30 Tm (\(blended\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 368.53 257.80 m 368.53 219.70 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 374.53 247.00 Tm (~180 KB) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 433.89 257.80 m 433.89 219.70 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 439.89 247.00 Tm (Downloaded on EVERY app login for) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 439.89 237.30 Tm (ALL pets!) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 181.60 540.00 38.10 re B
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 208.90 Tm (3 Full Pet Photos) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 132.63 219.70 m 132.63 181.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 138.63 208.90 Tm (/animals/{id}/media) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 138.63 199.20 Tm (\(3 docs\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 215.05 219.70 m 215.05 181.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 221.05 208.90 Tm (Android: 170 KB ea) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 221.05 199.20 Tm (PWA: 205 KB \(rule) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 221.05 189.50 Tm (220\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 303.16 219.70 m 303.16 181.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 309.16 208.90 Tm (~450 KB) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 309.16 199.20 Tm (\(3 x 150 KB\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 368.53 219.70 m 368.53 181.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 374.53 208.90 Tm (~660 KB) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 374.53 199.20 Tm (\(3 x 220 KB\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 433.89 219.70 m 433.89 181.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 439.89 208.90 Tm (Lazy-loaded only when opening Pet) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 439.89 199.20 Tm (Detail screen) Tj ET
+0.965 0.978 0.970 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 143.50 540.00 38.10 re B
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 170.80 Tm (1 Video per 3 Pets) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 132.63 181.60 m 132.63 143.50 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 138.63 170.80 Tm (/animals/{id}/media) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 138.63 161.10 Tm (\(1 doc / 3 pets\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 215.05 181.60 m 215.05 143.50 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 221.05 170.80 Tm (480px thumb <=170) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 221.05 161.10 Tm (KB;) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 221.05 151.40 Tm (MP4 local only!) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 303.16 181.60 m 303.16 143.50 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 309.16 170.80 Tm (~17 KB/pet) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 309.16 161.10 Tm (\(~50 KB / 3\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 368.53 181.60 m 368.53 143.50 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 374.53 170.80 Tm (~57 KB/pet) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 374.53 161.10 Tm (\(~170 KB / 3\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 433.89 181.60 m 433.89 143.50 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 439.89 170.80 Tm (Raw MP4 \(~15-50 MB\) uses device) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 439.89 161.10 Tm (disk only; share via videoLink) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 105.40 540.00 38.10 re B
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 132.70 Tm (Medical Card) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 123.00 Tm (\(Optional\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 132.63 143.50 m 132.63 105.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 138.63 132.70 Tm (/animals/{id}/media) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 138.63 123.00 Tm (\(1-3 docs\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 215.05 143.50 m 215.05 105.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 221.05 132.70 Tm (Max 3 rendered) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 221.05 123.00 Tm (pages) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 221.05 113.30 Tm (<= 205 KB each) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 303.16 143.50 m 303.16 105.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 309.16 132.70 Tm (~320 KB \(2 pg\)) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 309.16 123.00 Tm (0 KB if none) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 368.53 143.50 m 368.53 105.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 374.53 132.70 Tm (~615 KB) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 374.53 123.00 Tm (\(3 x 205 KB\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 433.89 143.50 m 433.89 105.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 439.89 132.70 Tm (Original PDF \(<=15 MB\) cached) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 439.89 123.00 Tm (locally on uploader) Tj ET
+0.965 0.978 0.970 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 77.00 540.00 28.40 re B
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 94.60 Tm (Audit Logs + DB Index) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 132.63 105.40 m 132.63 77.00 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 138.63 94.60 Tm (/activity_logs +) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 138.63 84.90 Tm (index overhead) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 215.05 105.40 m 215.05 77.00 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 221.05 94.60 Tm (~0.6 KB/log +) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 221.05 84.90 Tm (~15% index) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 303.16 105.40 m 303.16 77.00 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 309.16 94.60 Tm (~53 KB) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 368.53 105.40 m 368.53 77.00 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 374.53 94.60 Tm (~65 KB) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 433.89 105.40 m 433.89 77.00 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 439.89 94.60 Tm (Append-only create/edit/status) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 439.89 84.90 Tm (audit trail) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 48.60 540.00 28.40 re B
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 66.20 Tm (TOTAL \(No Med) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 56.50 Tm (Card\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 132.63 77.00 m 132.63 48.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 138.63 66.20 Tm (4-5 docs / pet) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 215.05 77.00 m 215.05 48.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 221.05 66.20 Tm (1 MiB/doc max) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 303.16 77.00 m 303.16 48.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 309.16 66.20 Tm (~623 KB) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 309.16 56.50 Tm (\(~0.62 MB\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 368.53 77.00 m 368.53 48.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 374.53 66.20 Tm (~974 KB) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 374.53 56.50 Tm (\(~0.97 MB\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 433.89 77.00 m 433.89 48.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 439.89 66.20 Tm (1 GiB Spark = ~1,680 avg / ~1,075) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 439.89 56.50 Tm (max pets) Tj ET
+0.820 0.860 0.840 RG 0.50 w 36.00 28.00 m 576.00 28.00 l S
+0.420 0.460 0.480 rg BT /F1 7.5 Tf 1 0 0 1 36.00 16.00 Tm (PawGuard Engineering Capacity & Performance Audit - Verified from Codebase & Firebase Quotas) Tj ET
+0.420 0.460 0.480 rg BT /F1 7.5 Tf 1 0 0 1 528.00 16.00 Tm (Page 1 of 3) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 3 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Length 20053 >>
+stream
+0.110 0.370 0.250 rg
+BT /F2 8 Tf 1 0 0 1 36.00 768.00 Tm (PawGuard Capacity, Scalability & Load/Stress Analysis) Tj ET
+0.820 0.870 0.840 RG
+0.60 w 36.00 763.00 m 576.00 763.00 l S
+0.106 0.369 0.247 rg
+0.080 0.280 0.190 RG
+0.50 w
+36.00 719.60 540.00 28.40 re B
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 737.20 Tm (Data Component) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 132.63 748.00 m 132.63 719.60 l S
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 138.63 737.20 Tm (Firestore) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 138.63 727.50 Tm (Location) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 215.05 748.00 m 215.05 719.60 l S
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 221.05 737.20 Tm (Code / Rule Cap) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 303.16 748.00 m 303.16 719.60 l S
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 309.16 737.20 Tm (Realistic Avg) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 309.16 727.50 Tm (/ Pet) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 368.53 748.00 m 368.53 719.60 l S
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 374.53 737.20 Tm (Worst-Case) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 374.53 727.50 Tm (Ceiling) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 433.89 748.00 m 433.89 719.60 l S
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 439.89 737.20 Tm (Notes & Device Impact) Tj ET
+0.965 0.978 0.970 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 691.20 540.00 28.40 re B
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 708.80 Tm (TOTAL \(With Med) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 699.10 Tm (Card\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 132.63 719.60 m 132.63 691.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 138.63 708.80 Tm (6-8 docs / pet) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 215.05 719.60 m 215.05 691.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 221.05 708.80 Tm (1 MiB/doc max) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 303.16 719.60 m 303.16 691.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 309.16 708.80 Tm (~943 KB) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 309.16 699.10 Tm (\(~0.94 MB\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 368.53 719.60 m 368.53 691.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 374.53 708.80 Tm (~1,589 KB) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 374.53 699.10 Tm (\(~1.59 MB\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 433.89 719.60 m 433.89 691.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 439.89 708.80 Tm (1 GiB Spark = ~1,110 avg / ~660 max) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 439.89 699.10 Tm (pets) Tj ET
+0.940 0.970 0.950 rg
+0.106 0.369 0.247 RG
+0.70 w
+36.00 612.00 540.00 69.20 re B
+0.106 0.369 0.247 rg
+36.00 612.00 3.50 69.20 re f
+0.106 0.369 0.247 rg
+BT /F2 8.6 Tf 1 0 0 1 48.00 667.20 Tm (CRITICAL ARCHITECTURAL FINDING - VIDEOS & REAL-TIME COVER PHOTOS) Tj ET
+0.180 0.210 0.230 rg
+BT /F1 8.2 Tf 1 0 0 1 48.00 655.20 Tm (1\) Videos do NOT consume Firestore storage except a ~50 KB preview frame \(raw MP4s remain on the uploader's phone in) Tj ET
+0.180 0.210 0.230 rg
+BT /F1 8.2 Tf 1 0 0 1 48.00 644.40 Tm (filesDir/videos/; teammates watch via Google Drive or YouTube videoLink\). 2\) Because observeAnimals\(\) listens to ALL pets) Tj ET
+0.180 0.210 0.230 rg
+BT /F1 8.2 Tf 1 0 0 1 48.00 633.60 Tm (with coverPhotoBase64 embedded \(~100 KB each\) and no pagination, client RAM and network egress hit practical limits) Tj ET
+0.180 0.210 0.230 rg
+BT /F1 8.2 Tf 1 0 0 1 48.00 622.80 Tm (\(~500-800 pets\) BEFORE Firestore's 1 GiB storage cap \(~1,100-1,600 pets\).) Tj ET
+0.106 0.369 0.247 rg
+36.00 586.00 4.00 14.00 re f
+0.080 0.250 0.170 rg
+BT /F2 11 Tf 1 0 0 1 46.00 589.00 Tm (3. User Concurrency, Real-Time Fan-Out & External Service Quotas) Tj ET
+0.300 0.340 0.360 rg
+BT /F1 8.2 Tf 1 0 0 1 36.00 574.00 Tm (Breakdown of every live listener, auth quota, hosting limit, and third-party dependency active when users sign in and collaborate) Tj ET
+0.300 0.340 0.360 rg
+BT /F1 8.2 Tf 1 0 0 1 36.00 563.50 Tm (simultaneously.) Tj ET
+0.106 0.369 0.247 rg
+0.080 0.280 0.190 RG
+0.50 w
+36.00 539.30 540.00 18.70 re B
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 547.20 Tm (Subsystem / Metric) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 129.79 558.00 m 129.79 539.30 l S
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 135.79 547.20 Tm (Per-User / Per-Action Cost) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 254.84 558.00 m 254.84 539.30 l S
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 260.84 547.20 Tm (Spark \(Free\) Limit) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 351.47 558.00 m 351.47 539.30 l S
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 357.47 547.20 Tm (Blaze Limit) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 448.11 558.00 m 448.11 539.30 l S
+1.000 1.000 1.000 rg
+BT /F2 7.3 Tf 1 0 0 1 454.11 547.20 Tm (Stress Failure Mode) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 491.50 540.00 47.80 re B
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 528.50 Tm (Firestore Listeners) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 518.80 Tm (/ User) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 129.79 539.30 m 129.79 491.50 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 528.50 Tm (Pending: 1 | Volunteer: 4 \(+1) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 518.80 Tm (detail\)) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 509.10 Tm (Admin: 4 \(full users + ALL) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 499.40 Tm (logs\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 254.84 539.30 m 254.84 491.50 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 260.84 528.50 Tm (Unlimited connections) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 260.84 518.80 Tm (50k reads/day) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 351.47 539.30 m 351.47 491.50 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 357.47 528.50 Tm (1M+ concurrent;) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 357.47 518.80 Tm ($0.03-0.06/100k reads) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 448.11 539.30 m 448.11 491.50 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 454.11 528.50 Tm (Spark returns) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 454.11 518.80 Tm (RESOURCE_EXHAUSTED) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 454.11 509.10 Tm (when daily 50k reads hit) Tj ET
+0.965 0.978 0.970 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 453.40 540.00 38.10 re B
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 480.70 Tm (Real-Time Edit) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 471.00 Tm (Fan-Out) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 129.79 491.50 m 129.79 453.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 480.70 Tm (1 pet edit pushes ~100 KB doc to) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 471.00 Tm (ALL C online approved users) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 254.84 491.50 m 254.84 453.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 260.84 480.70 Tm (C=50 x 200 edits =) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 260.84 471.00 Tm (10k reads + 1 GB/day) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 351.47 491.50 m 351.47 453.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 357.47 480.70 Tm (Unlimited \(billed per) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 357.47 471.00 Tm (read + $0.12/GiB) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 357.47 461.30 Tm (egress\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 448.11 491.50 m 448.11 453.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 454.11 480.70 Tm (High egress bill if >200) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 454.11 471.00 Tm (concurrent users edit) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 454.11 461.30 Tm (frequently) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 415.30 540.00 38.10 re B
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 442.60 Tm (Admin Activity Log) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 432.90 Tm (Query) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 129.79 453.40 m 129.79 415.30 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 442.60 Tm (observeActivityLogs\(\) fetches) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 432.90 Tm (ALL) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 423.20 Tm (logs, slices 120/150 client-side!) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 254.84 453.40 m 254.84 415.30 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 260.84 442.60 Tm (Counts every log doc) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 260.84 432.90 Tm (on Admin cold login) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 351.47 453.40 m 351.47 415.30 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 357.47 442.60 Tm (Billed per doc read) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 357.47 432.90 Tm (\(grows linearly) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 357.47 423.20 Tm (forever\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 448.11 453.40 m 448.11 415.30 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 454.11 442.60 Tm (Unbounded read growth on) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 454.11 432.90 Tm (Admin login; add .limit\(150\)!) Tj ET
+0.965 0.978 0.970 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 386.90 540.00 28.40 re B
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 404.50 Tm (Firestore Write) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 394.80 Tm (Batch) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 129.79 415.30 m 129.79 386.90 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 404.50 Tm (Pet create \(3 photos\) = 5 writes;) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 394.80 Tm (Update + med card = 5-8 writes) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 254.84 415.30 m 254.84 386.90 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 260.84 404.50 Tm (20,000 writes/day) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 260.84 394.80 Tm (\(20k deletes/day\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 351.47 415.30 m 351.47 386.90 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 357.47 404.50 Tm (500-10,000 writes/sec) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 357.47 394.80 Tm (1 write/sec/single doc) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 448.11 415.30 m 448.11 386.90 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 454.11 404.50 Tm (ABORTED contention if >1) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 454.11 394.80 Tm (write/sec targets same pet) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 339.10 540.00 47.80 re B
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 376.10 Tm (Firestore Rules) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 366.40 Tm (Budget) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 129.79 386.90 m 129.79 339.10 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 376.10 Tm (Complex RBAC + schema) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 366.40 Tm (checks) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 356.70 Tm (\(optimized under 1,000 CEL) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 347.00 Tm (ops\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 254.84 386.90 m 254.84 339.10 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 260.84 376.10 Tm (Hard 1,000 CEL expr) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 260.84 366.40 Tm (per request \(all tiers\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 351.47 386.90 m 351.47 339.10 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 357.47 376.10 Tm (Hard 1,000 CEL expr) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 357.47 366.40 Tm (per request \(all tiers\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 448.11 386.90 m 448.11 339.10 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 454.11 376.10 Tm (Error if extra fields exceed) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 454.11 366.40 Tm (1,000 CEL limit \(verified OK\)) Tj ET
+0.965 0.978 0.970 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 291.30 540.00 47.80 re B
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 328.30 Tm (Firebase Auth &) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 318.60 Tm (Hosting) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 129.79 339.10 m 129.79 291.30 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 328.30 Tm (PWA precache: 2.07 MB \(425) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 318.60 Tm (KB gz\)) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 308.90 Tm (Repeat loads served offline by) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 299.20 Tm (SW) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 254.84 339.10 m 254.84 291.30 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 260.84 328.30 Tm (50k MAU; 100) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 260.84 318.60 Tm (reg/hr/IP) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 260.84 308.90 Tm (360 MB/day Hosting) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 351.47 339.10 m 351.47 291.30 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 357.47 328.30 Tm (50k free MAU;) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 357.47 318.60 Tm ($0.15/GiB) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 357.47 308.90 Tm (Hosting; 10k reset/day) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 448.11 339.10 m 448.11 291.30 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 454.11 328.30 Tm (HTTP 429 on shared shelter) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 454.11 318.60 Tm (Wi-Fi \(>100 sign-ups/hr\)) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 253.20 540.00 38.10 re B
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 280.50 Tm (OpenStreetMap Tile) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.3 Tf 1 0 0 1 42.00 270.80 Tm (Server) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 129.79 291.30 m 129.79 253.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 280.50 Tm (~15-30 PNG tiles per map) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 270.80 Tm (pan/zoom) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 135.79 261.10 Tm (\(tile.openstreetmap.org\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 254.84 291.30 m 254.84 253.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 260.84 280.50 Tm (Community Fair-Use) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 260.84 270.80 Tm (\(~50-150 active users\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 351.47 291.30 m 351.47 253.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 357.47 280.50 Tm (Same OSM fair-use) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 357.47 270.80 Tm (\(not a Google service\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 448.11 291.30 m 448.11 253.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 454.11 280.50 Tm (HTTP 429 / IP block on) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.3 Tf 1 0 0 1 454.11 270.80 Tm (high-traffic map usage) Tj ET
+0.106 0.369 0.247 rg
+36.00 227.20 4.00 14.00 re f
+0.080 0.250 0.170 rg
+BT /F2 11 Tf 1 0 0 1 46.00 230.20 Tm (4. Load, Performance & Stress Testing Metrics & Target SLAs) Tj ET
+0.300 0.340 0.360 rg
+BT /F1 8.2 Tf 1 0 0 1 36.00 215.20 Tm (Recommended KPIs, latency budgets, client-side stress thresholds, and test scenarios for QA sign-off before large rescue) Tj ET
+0.300 0.340 0.360 rg
+BT /F1 8.2 Tf 1 0 0 1 36.00 204.70 Tm (deployments.) Tj ET
+0.106 0.369 0.247 rg
+0.080 0.280 0.190 RG
+0.50 w
+36.00 171.00 540.00 28.20 re B
+1.000 1.000 1.000 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 188.50 Tm (Operation / Stress) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 178.90 Tm (Scenario) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 143.42 199.20 m 143.42 171.00 l S
+1.000 1.000 1.000 rg
+BT /F2 7.2 Tf 1 0 0 1 149.42 188.50 Tm (Target p50) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 195.68 199.20 m 195.68 171.00 l S
+1.000 1.000 1.000 rg
+BT /F2 7.2 Tf 1 0 0 1 201.68 188.50 Tm (Target p95) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 247.94 199.20 m 247.94 171.00 l S
+1.000 1.000 1.000 rg
+BT /F2 7.2 Tf 1 0 0 1 253.94 188.50 Tm (Stress Breakpoint) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 358.26 199.20 m 358.26 171.00 l S
+1.000 1.000 1.000 rg
+BT /F2 7.2 Tf 1 0 0 1 364.26 188.50 Tm (Key KPIs to Measure) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 468.58 199.20 m 468.58 171.00 l S
+1.000 1.000 1.000 rg
+BT /F2 7.2 Tf 1 0 0 1 474.58 188.50 Tm (Recommended Tool) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 142.80 540.00 28.20 re B
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 160.30 Tm (Cold Login + Initial Sync) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 150.70 Tm (\(500 pets, 4G LTE\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 143.42 171.00 m 143.42 142.80 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 149.42 160.30 Tm (< 1.8 s) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 195.68 171.00 m 195.68 142.80 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 201.68 160.30 Tm (< 4.5 s) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 247.94 171.00 m 247.94 142.80 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 253.94 160.30 Tm (> 1,200 pets \(~120 MB\)) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 253.94 150.70 Tm (-> iOS WebKit OOM risk) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 358.26 171.00 m 358.26 142.80 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 364.26 160.30 Tm (TTI, initial snapshot bytes,) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 364.26 150.70 Tm (Firestore reads/session) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 468.58 171.00 m 468.58 142.80 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 474.58 160.30 Tm (Playwright WebKit +) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 474.58 150.70 Tm (Android Macrobenchmark) Tj ET
+0.965 0.978 0.970 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 114.60 540.00 28.20 re B
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 132.10 Tm (Interactive Map Render &) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 122.50 Tm (Filter \(Pin Tap / Search\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 143.42 142.80 m 143.42 114.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 149.42 132.10 Tm (< 50 ms) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 149.42 122.50 Tm (\(60 fps\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 195.68 142.80 m 195.68 114.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 201.68 132.10 Tm (< 120 ms) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 247.94 142.80 m 247.94 114.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 253.94 132.10 Tm (> 600 unclustered pins) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 253.94 122.50 Tm (-> jank / frame drops) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 358.26 142.80 m 358.26 114.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 364.26 132.10 Tm (Frame rate \(FPS\), jank %,) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 364.26 122.50 Tm (OSM tile 429 error rate) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 468.58 142.80 m 468.58 114.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 474.58 132.10 Tm (Chrome DevTools Perf +) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 474.58 122.50 Tm (Android Perfetto) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 67.20 540.00 47.40 re B
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 103.90 Tm (Create Pet w/ 3x 12-48) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 94.30 Tm (MP) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 84.70 Tm (iPhone Photos) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 75.10 Tm (\(Sequential\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 143.42 114.60 m 143.42 67.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 149.42 103.90 Tm (< 3.5 s) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 195.68 114.60 m 195.68 67.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 201.68 103.90 Tm (< 7.0 s) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 247.94 114.60 m 247.94 67.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 253.94 103.90 Tm (> 500 MB tab heap if) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 253.94 94.30 Tm (parallel \(fixed: seq.\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 358.26 114.60 m 358.26 67.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 364.26 103.90 Tm (Canvas peak RAM, Base64) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 364.26 94.30 Tm (size <= 205 KB, batch ms) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 468.58 114.60 m 468.58 67.20 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 474.58 103.90 Tm (Safari Web Inspector +) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 474.58 94.30 Tm (Vitest / Robolectric) Tj ET
+0.820 0.860 0.840 RG 0.50 w 36.00 28.00 m 576.00 28.00 l S
+0.420 0.460 0.480 rg BT /F1 7.5 Tf 1 0 0 1 36.00 16.00 Tm (PawGuard Engineering Capacity & Performance Audit - Verified from Codebase & Firebase Quotas) Tj ET
+0.420 0.460 0.480 rg BT /F1 7.5 Tf 1 0 0 1 528.00 16.00 Tm (Page 2 of 3) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 3 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 6 0 R >>
+endobj
+8 0 obj
+<< /Length 20905 >>
+stream
+0.110 0.370 0.250 rg
+BT /F2 8 Tf 1 0 0 1 36.00 768.00 Tm (PawGuard Capacity, Scalability & Load/Stress Analysis) Tj ET
+0.820 0.870 0.840 RG
+0.60 w 36.00 763.00 m 576.00 763.00 l S
+0.106 0.369 0.247 rg
+0.080 0.280 0.190 RG
+0.50 w
+36.00 719.80 540.00 28.20 re B
+1.000 1.000 1.000 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 737.30 Tm (Operation / Stress) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 727.70 Tm (Scenario) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 143.42 748.00 m 143.42 719.80 l S
+1.000 1.000 1.000 rg
+BT /F2 7.2 Tf 1 0 0 1 149.42 737.30 Tm (Target p50) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 195.68 748.00 m 195.68 719.80 l S
+1.000 1.000 1.000 rg
+BT /F2 7.2 Tf 1 0 0 1 201.68 737.30 Tm (Target p95) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 247.94 748.00 m 247.94 719.80 l S
+1.000 1.000 1.000 rg
+BT /F2 7.2 Tf 1 0 0 1 253.94 737.30 Tm (Stress Breakpoint) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 358.26 748.00 m 358.26 719.80 l S
+1.000 1.000 1.000 rg
+BT /F2 7.2 Tf 1 0 0 1 364.26 737.30 Tm (Key KPIs to Measure) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 468.58 748.00 m 468.58 719.80 l S
+1.000 1.000 1.000 rg
+BT /F2 7.2 Tf 1 0 0 1 474.58 737.30 Tm (Recommended Tool) Tj ET
+0.965 0.978 0.970 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 672.40 540.00 47.40 re B
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 709.10 Tm (Pet Detail + Media) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 699.50 Tm (Gallery) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 689.90 Tm (\(3 Photos + 3-pg Med) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 680.30 Tm (Card\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 143.42 719.80 m 143.42 672.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 149.42 709.10 Tm (< 400 ms) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 195.68 719.80 m 195.68 672.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 201.68 709.10 Tm (< 1.2 s) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 247.94 719.80 m 247.94 672.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 253.94 709.10 Tm (Doc > 1 MiB \(prevented) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 253.94 699.50 Tm (by 220 KB rule cap\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 358.26 719.80 m 358.26 672.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 364.26 709.10 Tm (Subcollection read latency,) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 364.26 699.50 Tm (Base64 decode time) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 468.58 719.80 m 468.58 672.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 474.58 709.10 Tm (Firestore Emulator +) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 474.58 699.50 Tm (Playwright Trace) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 634.60 540.00 37.80 re B
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 661.70 Tm (Concurrent Status) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 652.10 Tm (Updates) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 642.50 Tm (\(Same Pet vs Diff Pets\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 143.42 672.40 m 143.42 634.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 149.42 661.70 Tm (< 250 ms) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 195.68 672.40 m 195.68 634.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 201.68 661.70 Tm (< 800 ms) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 247.94 672.40 m 247.94 634.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 253.94 661.70 Tm (> 1 write/sec on same) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 253.94 652.10 Tm (pet -> ABORTED retry) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 358.26 672.40 m 358.26 634.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 364.26 661.70 Tm (Conflict rate, optimistic) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 364.26 652.10 Tm (UI sync lag, fan-out ms) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 468.58 672.40 m 468.58 634.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 474.58 661.70 Tm (k6 / Node Firestore) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 474.58 652.10 Tm (Load Script) Tj ET
+0.965 0.978 0.970 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 606.40 540.00 28.20 re B
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 623.90 Tm (AI Medical Card / Voice) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 614.30 Tm (Parsing \(Gemini Flash\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 143.42 634.60 m 143.42 606.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 149.42 623.90 Tm (2.5 - 5.0 s) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 195.68 634.60 m 195.68 606.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 201.68 623.90 Tm (< 12.0 s) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 247.94 634.60 m 247.94 606.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 253.94 623.90 Tm (60s client timeout or) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 253.94 614.30 Tm (RPM 429 -> flash-lite) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 358.26 634.60 m 358.26 606.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 364.26 623.90 Tm (Success rate, fallback %,) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 364.26 614.30 Tm (token cost, p95 latency) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 468.58 634.60 m 468.58 606.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 474.58 623.90 Tm (Firebase AI Monitoring +) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 474.58 614.30 Tm (k6 Ramp Test) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 568.60 540.00 37.80 re B
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 595.70 Tm (Offline Queue &) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 586.10 Tm (Reconnect) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 576.50 Tm (Burst \(10 queued edits\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 143.42 606.40 m 143.42 568.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 149.42 595.70 Tm (< 100 ms) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 149.42 586.10 Tm (\(local UI\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 195.68 606.40 m 195.68 568.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 201.68 595.70 Tm (< 3.0 s) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 201.68 586.10 Tm (\(sync\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 247.94 606.40 m 247.94 568.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 253.94 595.70 Tm (IndexedDB quota \(~50-) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 253.94 586.10 Tm (100 MB on iOS Safari\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 358.26 606.40 m 358.26 568.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 364.26 595.70 Tm (PendingWrites banner,) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 364.26 586.10 Tm (zero lost writes on sync) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 468.58 606.40 m 468.58 568.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 474.58 595.70 Tm (Playwright Offline +) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 474.58 586.10 Tm (Android Airplane Test) Tj ET
+0.965 0.978 0.970 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 540.40 540.00 28.20 re B
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 557.90 Tm (Admin CSV Export) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.2 Tf 1 0 0 1 42.00 548.30 Tm (\(All Pets + Contacts\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 143.42 568.60 m 143.42 540.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 149.42 557.90 Tm (< 300 ms) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 195.68 568.60 m 195.68 540.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 201.68 557.90 Tm (< 1.0 s) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 247.94 568.60 m 247.94 540.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 253.94 557.90 Tm (> 10,000 rows client) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 253.94 548.30 Tm (Blob memory spike) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 358.26 568.60 m 358.26 540.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 364.26 557.90 Tm (Export generation ms,) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 364.26 548.30 Tm (UTF-8 BOM integrity) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 468.58 568.60 m 468.58 540.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 474.58 557.90 Tm (Unit + Browser Stress) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.2 Tf 1 0 0 1 474.58 548.30 Tm (Fixture Generator) Tj ET
+0.106 0.369 0.247 rg
+36.00 514.40 4.00 14.00 re f
+0.080 0.250 0.170 rg
+BT /F2 11 Tf 1 0 0 1 46.00 517.40 Tm (5. Estimated Monthly Cloud Cost Projections \(Firebase Blaze Plan\)) Tj ET
+0.300 0.340 0.360 rg
+BT /F1 8.2 Tf 1 0 0 1 36.00 502.40 Tm (Assumes typical volunteer workflow \(20 active days/month, local cache enabled for returning users, 2 cold syncs/user/month, 15%) Tj ET
+0.300 0.340 0.360 rg
+BT /F1 8.2 Tf 1 0 0 1 36.00 491.90 Tm (pets edited/month\). Excludes commercial map tiles if migrating off OSM.) Tj ET
+0.106 0.369 0.247 rg
+0.080 0.280 0.190 RG
+0.50 w
+36.00 457.80 540.00 28.60 re B
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 475.50 Tm (Deployment Tier) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 121.26 486.40 m 121.26 457.80 l S
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 127.26 475.50 Tm (Dataset & Active) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 127.26 465.70 Tm (Team) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 212.21 486.40 m 212.21 457.80 l S
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 218.21 475.50 Tm (Est. Monthly Reads /) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 218.21 465.70 Tm (Writes) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 308.84 486.40 m 308.84 457.80 l S
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 314.84 475.50 Tm (Est. Monthly) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 314.84 465.70 Tm (Egress) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 394.11 486.40 m 394.11 457.80 l S
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 400.11 475.50 Tm (Blaze Cost \(Current) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 400.11 465.70 Tm (Code\)) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 485.05 486.40 m 485.05 457.80 l S
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 491.05 475.50 Tm (Blaze Cost) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 491.05 465.70 Tm (\(Optimized*\)) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 419.40 540.00 38.40 re B
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 446.90 Tm (Tier 1: Small) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 437.10 Tm (Shelter) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 121.26 457.80 m 121.26 419.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 127.26 446.90 Tm (250 pets \(0.2 GB\)) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 127.26 437.10 Tm (30 DAU / 80 users) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 212.21 457.80 m 212.21 419.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 218.21 446.90 Tm (~0.4M reads / 30k) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 218.21 437.10 Tm (writes) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 218.21 427.30 Tm (\(within free tier!\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 308.84 457.80 m 308.84 419.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 314.84 446.90 Tm (~4 - 7 GiB) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 314.84 437.10 Tm (\(within 10 GiB free\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 394.11 457.80 m 394.11 419.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 400.11 446.90 Tm ($0 / month) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 400.11 437.10 Tm (\(Free tier covers all\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 485.05 457.80 m 485.05 419.40 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 491.05 446.90 Tm ($0 / month) Tj ET
+0.965 0.978 0.970 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 381.00 540.00 38.40 re B
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 408.50 Tm (Tier 2: City) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 398.70 Tm (Network) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 121.26 419.40 m 121.26 381.00 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 127.26 408.50 Tm (1,000 pets \(0.9 GB\)) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 127.26 398.70 Tm (200 DAU / 500 users) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 212.21 419.40 m 212.21 381.00 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 218.21 408.50 Tm (~4.5M reads / 180k) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 218.21 398.70 Tm (writes) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 308.84 419.40 m 308.84 381.00 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 314.84 408.50 Tm (~45 - 80 GiB) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 314.84 398.70 Tm (\(coverPhoto) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 314.84 388.90 Tm (fan-out\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 394.11 419.40 m 394.11 381.00 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 400.11 408.50 Tm ($8 - $16 / month) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 400.11 398.70 Tm (\(mostly egress\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 485.05 419.40 m 485.05 381.00 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 491.05 408.50 Tm ($1 - $3 / month) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 491.05 398.70 Tm (\(CDN cached images\)) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 342.60 540.00 38.40 re B
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 370.10 Tm (Tier 3: Regional) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 360.30 Tm (Rescue) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 121.26 381.00 m 121.26 342.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 127.26 370.10 Tm (5,000 pets \(4.5 GB\)) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 127.26 360.30 Tm (1,000 DAU / 3,000) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 127.26 350.50 Tm (users) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 212.21 381.00 m 212.21 342.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 218.21 370.10 Tm (~35M reads / 900k) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 218.21 360.30 Tm (writes) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 308.84 381.00 m 308.84 342.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 314.84 370.10 Tm (~400 - 800 GiB) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 314.84 360.30 Tm (\(if unpaginated!\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 394.11 381.00 m 394.11 342.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 400.11 370.10 Tm ($70 - $130 / month) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 400.11 360.30 Tm (\(plus mobile OOM!\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 485.05 381.00 m 485.05 342.60 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 491.05 370.10 Tm ($12 - $25 / month) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 491.05 360.30 Tm (\(Storage + pagination\)) Tj ET
+0.106 0.369 0.247 rg
+36.00 316.60 4.00 14.00 re f
+0.080 0.250 0.170 rg
+BT /F2 11 Tf 1 0 0 1 46.00 319.60 Tm (6. Prioritized Bottleneck & Scaling Roadmap \(To Reach 10,000+ Pets & 2,000+ Concurrent Users\)) Tj ET
+0.300 0.340 0.360 rg
+BT /F1 8.2 Tf 1 0 0 1 36.00 304.60 Tm (Actionable engineering upgrades ranked by return on effort if PawGuard grows beyond a single city rescue network.) Tj ET
+0.106 0.369 0.247 rg
+0.080 0.280 0.190 RG
+0.50 w
+36.00 280.30 540.00 18.80 re B
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 288.20 Tm (Priority) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 94.06 299.10 m 94.06 280.30 l S
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 100.06 288.20 Tm (Bottleneck Identified in Code) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 256.65 299.10 m 256.65 280.30 l S
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 262.65 288.20 Tm (Recommended Engineering Fix) Tj ET
+0.240 0.500 0.380 RG
+0.40 w 430.84 299.10 m 430.84 280.30 l S
+1.000 1.000 1.000 rg
+BT /F2 7.4 Tf 1 0 0 1 436.84 288.20 Tm (Impact on Capacity) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 241.90 540.00 38.40 re B
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 269.40 Tm (P0 \(Quick) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 259.60 Tm (Win\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 94.06 280.30 m 94.06 241.90 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 100.06 269.40 Tm (observeActivityLogs\(\) for Admins reads) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 100.06 259.60 Tm (ALL activity_logs and slices 120/150) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 100.06 249.80 Tm (client-side) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 256.65 280.30 m 256.65 241.90 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 262.65 269.40 Tm (Add orderBy\('createdAt', 'desc'\).limit\(150\)) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 262.65 259.60 Tm (directly in Firestore query \(Android & PWA\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 430.84 280.30 m 430.84 241.90 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 436.84 269.40 Tm (Eliminates unbounded Admin read) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 436.84 259.60 Tm (growth immediately) Tj ET
+0.965 0.978 0.970 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 203.50 540.00 38.40 re B
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 231.00 Tm (P1 \(High) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 221.20 Tm (ROI\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 94.06 241.90 m 94.06 203.50 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 100.06 231.00 Tm (coverPhotoBase64 \(~100 KB\) embedded in) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 100.06 221.20 Tm (every /animals/{id} doc multiplies) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 100.06 211.40 Tm (egress & RAM) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 256.65 241.90 m 256.65 203.50 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 262.65 231.00 Tm (Move photos & cover thumbnails to Firebase) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 262.65 221.20 Tm (Storage + CDN URLs; keep /animals/{id} <) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 262.65 211.40 Tm (3 KB) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 430.84 241.90 m 430.84 203.50 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 436.84 231.00 Tm (30x lower download size; enables) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 436.84 221.20 Tm (10,000+ pets on mobile) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 165.10 540.00 38.40 re B
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 192.60 Tm (P2 \(High) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 182.80 Tm (ROI\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 94.06 203.50 m 94.06 165.10 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 100.06 192.60 Tm (observeAnimals\(\) loads entire collection) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 100.06 182.80 Tm (with no pagination or map viewport query) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 256.65 203.50 m 256.65 165.10 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 262.65 192.60 Tm (Paginate Animals list \(limit 50\) + geohash) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 262.65 182.80 Tm (bounding-box query + MarkerCluster on) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 262.65 173.00 Tm (Map) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 430.84 203.50 m 430.84 165.10 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 436.84 192.60 Tm (Smooth 60 fps map & instant load at) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 436.84 182.80 Tm (50,000+ pets) Tj ET
+0.965 0.978 0.970 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 136.50 540.00 28.60 re B
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 154.20 Tm (P3) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 144.40 Tm (\(Medium\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 94.06 165.10 m 94.06 136.50 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 100.06 154.20 Tm (Public OpenStreetMap tile servers) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 100.06 144.40 Tm (enforce strict fair-use rate limits) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 256.65 165.10 m 256.65 136.50 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 262.65 154.20 Tm (Switch to Protomaps \(PMTiles on Firebase) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 262.65 144.40 Tm (Hosting/CDN\) or MapTiler/Stadia paid tier) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 430.84 165.10 m 430.84 136.50 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 436.84 154.20 Tm (Removes map tile 429 throttling at) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 436.84 144.40 Tm (>150 concurrent users) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.840 RG
+0.45 w
+36.00 98.10 540.00 38.40 re B
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 125.60 Tm (P4) Tj ET
+0.120 0.140 0.160 rg
+BT /F2 7.4 Tf 1 0 0 1 42.00 115.80 Tm (\(Feature\)) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 94.06 136.50 m 94.06 98.10 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 100.06 125.60 Tm (Local MP4 videos stay on uploader phone) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 100.06 115.80 Tm (only; teammates rely on videoLink) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 256.65 136.50 m 256.65 98.10 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 262.65 125.60 Tm (Optional Firebase Storage upload for short) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 262.65 115.80 Tm (compressed clips \(<= 15 MB\) with signed) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 262.65 106.00 Tm (URLs) Tj ET
+0.850 0.880 0.860 RG
+0.35 w 430.84 136.50 m 430.84 98.10 l S
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 436.84 125.60 Tm (Enables direct cross-device video) Tj ET
+0.120 0.140 0.160 rg
+BT /F1 7.4 Tf 1 0 0 1 436.84 115.80 Tm (playback) Tj ET
+0.820 0.860 0.840 RG 0.50 w 36.00 28.00 m 576.00 28.00 l S
+0.420 0.460 0.480 rg BT /F1 7.5 Tf 1 0 0 1 36.00 16.00 Tm (PawGuard Engineering Capacity & Performance Audit - Verified from Codebase & Firebase Quotas) Tj ET
+0.420 0.460 0.480 rg BT /F1 7.5 Tf 1 0 0 1 528.00 16.00 Tm (Page 3 of 3) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 3 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 8 0 R >>
+endobj
+10 0 obj
+<< /Type /Catalog /Pages 3 0 R >>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000015 00000 n 
+0000000112 00000 n 
+0000000214 00000 n 
+0000000283 00000 n 
+0000022227 00000 n 
+0000022363 00000 n 
+0000042469 00000 n 
+0000042605 00000 n 
+0000063563 00000 n 
+0000063699 00000 n 
+trailer
+<< /Size 11 /Root 10 0 R >>
+startxref
+63749
+%%EOF

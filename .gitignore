@@ -29,6 +29,7 @@ debug.keystore
 /pwa/playwright-report/
 /pwa/test-results/
 /maestro-results/
+/.maestro/
 node_modules
 
 # Local caches & generated HTML QA reports
