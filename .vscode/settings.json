@@ -1,0 +1,11 @@
+{
+    "chat.customAgentInSubagent.enabled":  true,
+    "chat.tools.terminal.autoApprove":  {
+                                            "/^git (status|diff|log|branch)\\b/":  true,
+                                            "/^npm --prefix pwa run (test|build)\\b/":  true,
+                                            "/^git push\\b/":  false,
+                                            "/^node scripts\\/run-web-e2e\\.mjs\\b/":  true,
+                                            "/^\\.\\\\gradlew\\.bat :app:testDebugUnitTest\\b/":  true,
+                                            "/^gh pr create\\b/":  false
+                                        }
+}
