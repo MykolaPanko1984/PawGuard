@@ -30,6 +30,7 @@ import {
   AppLanguage,
   MAX_COVER_BASE64_RULE_CHARS,
   MAX_MEDIA_BASE64_RULE_CHARS,
+  MAX_MEDICAL_CARD_IMAGES,
   MAX_PET_PHOTOS,
   MediaType,
   PendingPhotoDraft,
@@ -508,10 +509,14 @@ export async function createAnimalWithMedia(
   actor: UserProfile,
   payload: AnimalEditorPayload,
   newPhotos: PendingPhotoDraft[],
-  callbacks: OfflineWriteCallbacks
+  callbacks: OfflineWriteCallbacks,
+  newMedicalDocs: PendingPhotoDraft[] = []
 ): Promise<string> {
   const animalId = generateDocId('animal');
   const safePhotos = newPhotos.slice(0, MAX_PET_PHOTOS);
+  const safeMedicalDocs = newMedicalDocs
+    .filter((docDraft) => docDraft.galleryBase64.length <= MAX_MEDIA_BASE64_RULE_CHARS)
+    .slice(0, MAX_MEDICAL_CARD_IMAGES);
   const firstCover =
     safePhotos[0]?.coverBase64 && safePhotos[0].coverBase64.length <= MAX_COVER_BASE64_RULE_CHARS
       ? safePhotos[0].coverBase64
@@ -568,6 +573,11 @@ export async function createAnimalWithMedia(
     updateHistory: []
   };
 
+  if (safeMedicalDocs.length > 0) {
+    animalDoc.medicalCardName = safeMedicalDocs[0].fileName.slice(0, 150);
+    animalDoc.medicalCardMimeType = safeMedicalDocs[0].mimeType.slice(0, 80);
+  }
+
   batch.set(animalRef, animalDoc);
 
   for (const photo of safePhotos) {
@@ -580,6 +590,20 @@ export async function createAnimalWithMedia(
       fileName: photo.fileName.slice(0, 150),
       mimeType: photo.mimeType.slice(0, 100),
       dataBase64: photo.galleryBase64,
+      uploadedByUid: actor.uid,
+      createdAt: serverTimestamp()
+    });
+  }
+
+  for (const medDoc of safeMedicalDocs) {
+    const mediaId = generateDocId('medcard');
+    batch.set(doc(db, 'animals', animalId, 'media', mediaId), {
+      animalId,
+      registryScope: REGISTRY_SCOPE_PUBLIC,
+      mediaType: 'MEDICAL_CARD',
+      fileName: medDoc.fileName.slice(0, 150),
+      mimeType: medDoc.mimeType.slice(0, 100),
+      dataBase64: medDoc.galleryBase64,
       uploadedByUid: actor.uid,
       createdAt: serverTimestamp()
     });
@@ -614,10 +638,14 @@ export async function updateAnimalWithMedia(
   existingPhotoCount: number,
   callbacks: OfflineWriteCallbacks,
   removedMediaIds: string[] = [],
-  coverPhotoOverride?: string | null
+  coverPhotoOverride?: string | null,
+  newMedicalDocs: PendingPhotoDraft[] = []
 ): Promise<void> {
   const remainingSlots = Math.max(0, MAX_PET_PHOTOS - existingPhotoCount);
   const safeNewPhotos = newPhotos.slice(0, remainingSlots);
+  const safeNewMedicalDocs = newMedicalDocs
+    .filter((docDraft) => docDraft.galleryBase64.length <= MAX_MEDIA_BASE64_RULE_CHARS)
+    .slice(0, MAX_MEDICAL_CARD_IMAGES);
   const cleanName = payload.name.trim().slice(0, 80);
   const sterilizationStatus: SterilizationStatus = resolveSterilizationStatus(
     payload.sterilizationStatus,
@@ -684,7 +712,14 @@ export async function updateAnimalWithMedia(
     updateHistory: nextHistory
   };
 
-  if (payload.clearMedicalCard) {
+  if (safeNewMedicalDocs.length > 0) {
+    updatePayload.medicalCardName =
+      (!payload.clearMedicalCard && existing.medicalCardName) ||
+      safeNewMedicalDocs[0].fileName.slice(0, 150);
+    updatePayload.medicalCardMimeType =
+      (!payload.clearMedicalCard && existing.medicalCardMimeType) ||
+      safeNewMedicalDocs[0].mimeType.slice(0, 80);
+  } else if (payload.clearMedicalCard) {
     updatePayload.medicalCardName = null;
     updatePayload.medicalCardMimeType = null;
     updatePayload.medicalCardSummary = null;
@@ -713,6 +748,20 @@ export async function updateAnimalWithMedia(
       fileName: photo.fileName.slice(0, 150),
       mimeType: photo.mimeType.slice(0, 100),
       dataBase64: photo.galleryBase64,
+      uploadedByUid: actor.uid,
+      createdAt: serverTimestamp()
+    });
+  }
+
+  for (const medDoc of safeNewMedicalDocs) {
+    const mediaId = generateDocId('medcard');
+    batch.set(doc(db, 'animals', existing.id, 'media', mediaId), {
+      animalId: existing.id,
+      registryScope: REGISTRY_SCOPE_PUBLIC,
+      mediaType: 'MEDICAL_CARD',
+      fileName: medDoc.fileName.slice(0, 150),
+      mimeType: medDoc.mimeType.slice(0, 100),
+      dataBase64: medDoc.galleryBase64,
       uploadedByUid: actor.uid,
       createdAt: serverTimestamp()
     });

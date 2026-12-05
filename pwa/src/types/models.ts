@@ -13,6 +13,7 @@ export const DEFAULT_LAT = 50.4501;
 export const DEFAULT_LNG = 30.5234;
 
 export const MAX_PET_PHOTOS = 3;
+export const MAX_MEDICAL_CARD_IMAGES = 5;
 export const MAX_ANIMAL_TAGS = 15;
 export const MAX_TAG_LENGTH = 32;
 export const MAX_UPDATE_HISTORY_ENTRIES = 50;

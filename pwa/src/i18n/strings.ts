@@ -107,6 +107,9 @@ export interface PwaStrings {
   compressingPhotos: string;
   maxPhotosReached: string;
   medicalCardTitle: string;
+  addMedicalCardImagesButton: string;
+  medicalCardHelper: string;
+  maxMedicalDocsReached: string;
   removeMedicalDoc: string;
   removePhoto: string;
   draftRestored: string;
@@ -333,6 +336,10 @@ export const EN_STRINGS: PwaStrings = {
   compressingPhotos: 'Compressing photo…',
   maxPhotosReached: 'Maximum 3 photos per animal reached.',
   medicalCardTitle: 'Veterinary Medical Card',
+  addMedicalCardImagesButton: 'Add Medical Card Photo',
+  medicalCardHelper:
+    'Vet documents, vaccination cards, or clinic notes (up to 5 images, compressed automatically).',
+  maxMedicalDocsReached: 'Maximum 5 medical card images reached.',
   removeMedicalDoc: 'Remove medical document',
   removePhoto: 'Remove photo',
   draftRestored: 'Restored unsaved form draft',
@@ -613,6 +620,10 @@ export const UK_STRINGS: PwaStrings = {
   compressingPhotos: 'Стиснення фото…',
   maxPhotosReached: 'Досягнуто максимум 3 фото на тварину.',
   medicalCardTitle: 'Ветеринарна медкарта',
+  addMedicalCardImagesButton: 'Додати фото медкарти',
+  medicalCardHelper:
+    'Ветеринарні документи, паспорт щеплень або виписки (до 5 зображень, автоматичне стиснення).',
+  maxMedicalDocsReached: 'Досягнуто максимум 5 зображень медкарти.',
   removeMedicalDoc: 'Видалити меддокумент',
   removePhoto: 'Видалити фото',
   draftRestored: 'Відновлено незбережену чернетку',

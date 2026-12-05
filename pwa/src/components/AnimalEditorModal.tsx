@@ -21,6 +21,7 @@ import {
   DEFAULT_LAT,
   DEFAULT_LNG,
   MAX_ANIMAL_TAGS,
+  MAX_MEDICAL_CARD_IMAGES,
   MAX_PET_PHOTOS,
   PRESET_TAGS,
   PendingPhotoDraft,
@@ -173,10 +174,12 @@ export const AnimalEditorModal: React.FC<{
   const [draftRestoredNotice] = useState(() => loadEditorDraft<EditorDraftState>(draftKey) !== null);
   const [tagInput, setTagInput] = useState('');
   const [newPhotos, setNewPhotos] = useState<PendingPhotoDraft[]>([]);
+  const [newMedicalDocs, setNewMedicalDocs] = useState<PendingPhotoDraft[]>([]);
   const [removedMediaIds, setRemovedMediaIds] = useState<string[]>([]);
   const [legacyCoverRemoved, setLegacyCoverRemoved] = useState(false);
   const [medicalCardCleared, setMedicalCardCleared] = useState(false);
   const [compressing, setCompressing] = useState(false);
+  const [compressingMedical, setCompressingMedical] = useState(false);
   const [locating, setLocating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -222,6 +225,8 @@ export const AnimalEditorModal: React.FC<{
     remainingExistingPhotos.length + (hasLegacyCoverOnly ? 1 : 0);
   const totalPhotosCount = existingPhotosEffectiveCount + newPhotos.length;
   const remainingPhotoSlots = Math.max(0, MAX_PET_PHOTOS - totalPhotosCount);
+  const totalMedicalDocsCount = remainingExistingMedicalDocs.length + newMedicalDocs.length;
+  const remainingMedicalSlots = Math.max(0, MAX_MEDICAL_CARD_IMAGES - totalMedicalDocsCount);
 
   const handleAddTags = () => {
     const parsed = parseTagInputBatch(tagInput);
@@ -274,6 +279,33 @@ export const AnimalEditorModal: React.FC<{
       setErrorMsg((err as { message?: string })?.message ?? 'Image compression failed');
     } finally {
       setCompressing(false);
+    }
+  };
+
+  const handleMedicalFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    if (remainingMedicalSlots <= 0) {
+      showToast(strings.maxMedicalDocsReached);
+      return;
+    }
+
+    setCompressingMedical(true);
+    setErrorMsg(null);
+    try {
+      const compressed = await compressPhotoBatchSequentially(files, remainingMedicalSlots);
+      setNewMedicalDocs((prev) =>
+        [...prev, ...compressed].slice(
+          0,
+          Math.max(0, MAX_MEDICAL_CARD_IMAGES - remainingExistingMedicalDocs.length)
+        )
+      );
+      setMedicalCardCleared(false);
+    } catch (err: unknown) {
+      setErrorMsg((err as { message?: string })?.message ?? 'Image compression failed');
+    } finally {
+      setCompressingMedical(false);
     }
   };
 
@@ -446,7 +478,7 @@ export const AnimalEditorModal: React.FC<{
         latitude: form.latitude,
         longitude: form.longitude,
         locationLabel: form.locationLabel,
-        clearMedicalCard: medicalCardCleared
+        clearMedicalCard: medicalCardCleared && newMedicalDocs.length === 0
       };
 
       let savedId: string;
@@ -466,7 +498,8 @@ export const AnimalEditorModal: React.FC<{
           existingPhotosEffectiveCount,
           writeCallbacks,
           removedMediaIds,
-          nextCoverOverride
+          nextCoverOverride,
+          newMedicalDocs
         );
         savedId = existingAnimal.id;
       } else {
@@ -475,7 +508,8 @@ export const AnimalEditorModal: React.FC<{
           profile,
           payload,
           newPhotos,
-          writeCallbacks
+          writeCallbacks,
+          newMedicalDocs
         );
       }
 
@@ -515,7 +549,7 @@ export const AnimalEditorModal: React.FC<{
           <button
             type="submit"
             form="pawguard-animal-form"
-            disabled={saving || compressing}
+            disabled={saving || compressing || compressingMedical}
             data-testid="editor_save_button"
             className="min-h-[44px] rounded-xl bg-primary px-4 text-sm font-semibold text-on-primary disabled:opacity-60"
           >
@@ -1137,89 +1171,6 @@ export const AnimalEditorModal: React.FC<{
             )}
           </div>
 
-          {/* Medical Card Documents (view & delete individual docs same as photos) */}
-          {(remainingExistingMedicalDocs.length > 0 ||
-            (!medicalCardCleared &&
-              Boolean(existingAnimal?.medicalCardName || existingAnimal?.medicalCardSummary))) && (
-            <div
-              data-testid="editor_medcard_section"
-              className="space-y-2.5 rounded-2xl border border-primary/25 bg-primary-container/25 p-3.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
-                  <FileText className="h-3.5 w-3.5 shrink-0" />
-                  <span>{existingAnimal?.medicalCardName || strings.medicalCardTitle}</span>
-                </span>
-                {remainingExistingMedicalDocs.length === 0 && (
-                  <button
-                    type="button"
-                    aria-label={strings.removeMedicalDoc}
-                    data-testid="editor_clear_medcard_btn"
-                    onClick={() => setMedicalCardCleared(true)}
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-black/15 text-fg hover:bg-black/25"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-
-              {existingAnimal?.medicalCardSummary && !medicalCardCleared && (
-                <p className="text-xs leading-relaxed text-muted-fg">
-                  {existingAnimal.medicalCardSummary}
-                </p>
-              )}
-
-              {remainingExistingMedicalDocs.length > 0 && (
-                <div className="flex flex-wrap gap-2 pt-0.5">
-                  {remainingExistingMedicalDocs.map((docItem, idx) => (
-                    <div
-                      key={docItem.id}
-                      data-testid={`editor_existing_medcard_${idx}`}
-                      className="relative h-20 w-20 overflow-hidden rounded-xl border border-border bg-surface"
-                    >
-                      {docItem.dataBase64 ? (
-                        <BlobImage
-                          base64={docItem.dataBase64}
-                          alt={docItem.fileName || strings.medicalCardTitle}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full flex-col items-center justify-center p-1.5 text-center text-[10px] text-muted-fg">
-                          <FileText className="mb-1 h-5 w-5 text-primary" />
-                          <span className="line-clamp-2 break-all">
-                            {docItem.fileName || 'PDF'}
-                          </span>
-                        </div>
-                      )}
-                      {canDeleteExistingMedia(docItem) && (
-                        <button
-                          type="button"
-                          aria-label={strings.removeMedicalDoc}
-                          data-testid={`editor_remove_existing_medcard_${idx}`}
-                          onClick={() => {
-                            const nextRemoved = removedMediaIds.includes(docItem.id)
-                              ? removedMediaIds
-                              : [...removedMediaIds, docItem.id];
-                            setRemovedMediaIds(nextRemoved);
-                            const remainingCount = existingPhotos.filter(
-                              (m) => m.mediaType === 'MEDICAL_CARD' && !nextRemoved.includes(m.id)
-                            ).length;
-                            if (remainingCount === 0) {
-                              setMedicalCardCleared(true);
-                            }
-                          }}
-                          className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
           {/* Health notes & vaccinations */}
           <div className="space-y-3">
             <div>
@@ -1251,6 +1202,146 @@ export const AnimalEditorModal: React.FC<{
                 className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-surface px-3.5 text-base text-fg"
               />
             </div>
+          </div>
+
+          {/* Veterinary Medical Card Images (always available to add, view & delete docs) */}
+          <div
+            data-testid="editor_medcard_section"
+            className="space-y-2.5 rounded-2xl border border-primary/25 bg-primary-container/25 p-3.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+                <FileText className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {(!medicalCardCleared && existingAnimal?.medicalCardName) ||
+                    strings.medicalCardTitle}{' '}
+                  ({totalMedicalDocsCount}/{MAX_MEDICAL_CARD_IMAGES})
+                </span>
+              </span>
+              {remainingExistingMedicalDocs.length === 0 &&
+                newMedicalDocs.length === 0 &&
+                !medicalCardCleared &&
+                Boolean(existingAnimal?.medicalCardName || existingAnimal?.medicalCardSummary) && (
+                  <button
+                    type="button"
+                    aria-label={strings.removeMedicalDoc}
+                    data-testid="editor_clear_medcard_btn"
+                    onClick={() => setMedicalCardCleared(true)}
+                    className="flex h-8 w-8 items-center justify-center rounded-full bg-black/15 text-fg hover:bg-black/25"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+            </div>
+
+            {existingAnimal?.medicalCardSummary && !medicalCardCleared && (
+              <p
+                data-testid="editor_medcard_summary"
+                className="text-xs leading-relaxed text-muted-fg"
+              >
+                {existingAnimal.medicalCardSummary}
+              </p>
+            )}
+
+            {remainingMedicalSlots > 0 && (
+              <label
+                data-testid="editor_medcard_picker_label"
+                className="flex min-h-[52px] cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary/40 bg-surface/70 px-4 text-sm font-semibold text-primary hover:bg-surface"
+              >
+                <FileText className="h-5 w-5" />
+                <span>
+                  {compressingMedical
+                    ? strings.compressingPhotos
+                    : strings.addMedicalCardImagesButton}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={compressingMedical}
+                  onChange={(e) => void handleMedicalFilesSelected(e)}
+                  data-testid="editor_medcard_input"
+                  className="hidden"
+                />
+              </label>
+            )}
+
+            <p className="text-[11px] text-muted-fg">{strings.medicalCardHelper}</p>
+
+            {(remainingExistingMedicalDocs.length > 0 || newMedicalDocs.length > 0) && (
+              <div className="flex flex-wrap gap-2 pt-0.5">
+                {remainingExistingMedicalDocs.map((docItem, idx) => (
+                  <div
+                    key={docItem.id}
+                    data-testid={`editor_existing_medcard_${idx}`}
+                    className="relative h-20 w-20 overflow-hidden rounded-xl border border-border bg-surface"
+                  >
+                    {docItem.dataBase64 ? (
+                      <BlobImage
+                        base64={docItem.dataBase64}
+                        alt={docItem.fileName || strings.medicalCardTitle}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center p-1.5 text-center text-[10px] text-muted-fg">
+                        <FileText className="mb-1 h-5 w-5 text-primary" />
+                        <span className="line-clamp-2 break-all">
+                          {docItem.fileName || 'PDF'}
+                        </span>
+                      </div>
+                    )}
+                    {canDeleteExistingMedia(docItem) && (
+                      <button
+                        type="button"
+                        aria-label={strings.removeMedicalDoc}
+                        data-testid={`editor_remove_existing_medcard_${idx}`}
+                        onClick={() => {
+                          const nextRemoved = removedMediaIds.includes(docItem.id)
+                            ? removedMediaIds
+                            : [...removedMediaIds, docItem.id];
+                          setRemovedMediaIds(nextRemoved);
+                          const remainingCount = existingPhotos.filter(
+                            (m) => m.mediaType === 'MEDICAL_CARD' && !nextRemoved.includes(m.id)
+                          ).length;
+                          if (remainingCount === 0 && newMedicalDocs.length === 0) {
+                            setMedicalCardCleared(true);
+                          }
+                        }}
+                        className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {newMedicalDocs.map((docDraft, idx) => (
+                  <div
+                    key={docDraft.id}
+                    data-testid={`editor_new_medcard_${idx}`}
+                    className="relative h-20 w-20 overflow-hidden rounded-xl border-2 border-primary bg-surface"
+                  >
+                    <BlobImage
+                      base64={docDraft.coverBase64}
+                      alt={docDraft.fileName || strings.medicalCardTitle}
+                      className="h-full w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      aria-label={strings.removeMedicalDoc}
+                      data-testid={`editor_remove_new_medcard_${idx}`}
+                      onClick={() =>
+                        setNewMedicalDocs((prev) =>
+                          prev.filter((item) => item.id !== docDraft.id)
+                        )
+                      }
+                      className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Urgent toggle */}
