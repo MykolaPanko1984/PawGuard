@@ -1,5 +1,4 @@
 {
-    "chat.customAgentInSubagent.enabled":  true,
     "chat.tools.terminal.autoApprove":  {
                                             "/^git (status|diff|log|branch)\\b/":  true,
                                             "/^npm --prefix pwa run (test|build)\\b/":  true,
@@ -7,5 +6,7 @@
                                             "/^node scripts\\/run-web-e2e\\.mjs\\b/":  true,
                                             "/^\\.\\\\gradlew\\.bat :app:testDebugUnitTest\\b/":  true,
                                             "/^gh pr create\\b/":  false
-                                        }
+                                        },
+    "chat.useAgentSkills":  true,
+    "chat.customAgentInSubagent.enabled":  true
 }
