@@ -79,17 +79,19 @@ service cloud.firestore {
     function isAdmin() {
       return isBootstrappedAdmin() || (
         hasUserDoc() &&
-        effectiveUserStatus(currentUserData()) == 'approved' &&
-        currentUserData().role == 'admin'
+        isApprovedRole(currentUserData(), ['admin'])
       );
     }
 
     function canWriteAnimals() {
       return isBootstrappedAdmin() || (
         hasUserDoc() &&
-        effectiveUserStatus(currentUserData()) == 'approved' &&
-        currentUserData().role in ['admin', 'volunteer']
+        isApprovedRole(currentUserData(), ['admin', 'volunteer'])
       );
+    }
+
+    function isApprovedRole(u, allowedRoles) {
+      return effectiveUserStatus(u) == 'approved' && u.role in allowedRoles;
     }
 
     function canCreateAnimalsAsPending() {
@@ -98,13 +100,13 @@ service cloud.firestore {
 
     // --- VALIDATION BLUEPRINTS ---
     function isOptionalString(data, field, maxLen) {
-      return !(field in data) || data[field] == null ||
-        (data[field] is string && data[field].size() <= maxLen);
+      let v = data.get(field, null);
+      return v == null || (v is string && v.size() <= maxLen);
     }
 
     function isOptionalTimestamp(data, field) {
-      return !(field in data) || data[field] == null ||
-        (data[field] is timestamp && data[field] <= request.time);
+      let v = data.get(field, null);
+      return v == null || (v is timestamp && v <= request.time);
     }
 
     function isValidUser(data) {
@@ -121,24 +123,23 @@ service cloud.firestore {
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidTagItem(t) {
+      return t is string && t.size() >= 1 && t.size() <= 32;
+    }
+
     function isValidTags(data) {
-      let hasTags = 'tags' in data && data.tags != null;
-      return !hasTags || (
-        data.tags is list &&
-        data.tags.size() <= 15 &&
-        (data.tags.size() == 0 || (
-          data.tags[0] is string && data.tags[0].size() >= 1 && data.tags[0].size() <= 32 &&
-          (data.tags.size() == 1 || (
-            data.tags[data.tags.size() - 1] is string &&
-            data.tags[data.tags.size() - 1].size() >= 1 &&
-            data.tags[data.tags.size() - 1].size() <= 32
-          ))
+      let tags = data.get('tags', null);
+      return tags == null || (
+        tags is list &&
+        tags.size() <= 15 &&
+        (tags.size() == 0 || (
+          isValidTagItem(tags[0]) &&
+          (tags.size() == 1 || isValidTagItem(tags[tags.size() - 1]))
         ))
       );
     }
 
-    function isValidHistoryEntry(entry) {
-      let e = entry;
+    function isValidHistoryEntry(e) {
       return e is map &&
         e.size() == 4 &&
         e.keys().hasOnly(['timestamp', 'updatedByUid', 'updatedByName', 'action']) &&
@@ -149,10 +150,11 @@ service cloud.firestore {
     }
 
     function isValidUpdateHistory(data) {
-      return !('updateHistory' in data) || data.updateHistory == null || (
-        data.updateHistory is list &&
-        data.updateHistory.size() <= 50 &&
-        (data.updateHistory.size() == 0 || isValidHistoryEntry(data.updateHistory[data.updateHistory.size() - 1]))
+      let h = data.get('updateHistory', null);
+      return h == null || (
+        h is list &&
+        h.size() <= 50 &&
+        (h.size() == 0 || isValidHistoryEntry(h[h.size() - 1]))
       );
     }
 
@@ -163,6 +165,9 @@ service cloud.firestore {
         d.species in ['DOG', 'CAT'] &&
         d.status in ['PLACED', 'IN_SHELTER', 'IN_FOSTER', 'ON_STREET'] &&
         isOptionalString(d, 'shelterName', 150) &&
+        isOptionalString(d, 'adopterName', 120) &&
+        isOptionalString(d, 'adopterPhone', 40) &&
+        isOptionalString(d, 'adopterAddress', 250) &&
         d.age is string && d.age.size() <= 40 &&
         d.sex in ['MALE', 'FEMALE', 'UNKNOWN'] &&
         (!('sterilizationStatus' in d) || d.sterilizationStatus == null ||
@@ -309,7 +314,8 @@ service cloud.firestore {
 
     function hasOnlyAnimalKeys(data) {
       return data.keys().hasOnly([
-        'registryScope', 'name', 'species', 'status', 'shelterName', 'age', 'sex',
+        'registryScope', 'name', 'species', 'status', 'shelterName',
+        'adopterName', 'adopterPhone', 'adopterAddress', 'age', 'sex',
         'sterilizationStatus', 'tagNumber', 'tags',
         'healthNotes', 'vaccinations', 'urgentAdoption', 'urgentReason',
         'latitude', 'longitude', 'locationLabel', 'medicalCardName',

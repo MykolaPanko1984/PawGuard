@@ -71,6 +71,14 @@ export interface PwaStrings {
   statusLabel: string;
   shelterNameLabel: string;
   shelterNamePlaceholder: string;
+  newOwnerSectionTitle: string;
+  adopterNameLabel: string;
+  adopterNamePlaceholder: string;
+  adopterPhoneLabel: string;
+  adopterPhonePlaceholder: string;
+  adopterAddressLabel: string;
+  adopterAddressPlaceholder: string;
+  adopterPromptHint: string;
   ageLabel: string;
   sexLabel: string;
   idTagLabel: string;
@@ -273,6 +281,14 @@ export const EN_STRINGS: PwaStrings = {
   statusLabel: 'Status',
   shelterNameLabel: 'Shelter name',
   shelterNamePlaceholder: 'e.g. Happy Paw Shelter',
+  newOwnerSectionTitle: 'New Owner Information',
+  adopterNameLabel: 'Owner Name',
+  adopterNamePlaceholder: 'e.g. Olena Kovalenko',
+  adopterPhoneLabel: 'Phone Number',
+  adopterPhonePlaceholder: 'e.g. +380 67 123 4567',
+  adopterAddressLabel: 'Address',
+  adopterAddressPlaceholder: 'e.g. 12 Shevchenka St, Kyiv',
+  adopterPromptHint: 'Optional — enter the new owner’s name, phone, and address or leave blank to save.',
   ageLabel: 'Approximate age',
   sexLabel: 'Sex',
   idTagLabel: 'Microchip / Ear tag ID',
@@ -528,6 +544,14 @@ export const UK_STRINGS: PwaStrings = {
   statusLabel: 'Статус',
   shelterNameLabel: 'Назва притулку',
   shelterNamePlaceholder: 'напр. Притулок Сіріус',
+  newOwnerSectionTitle: 'Інформація про нового власника',
+  adopterNameLabel: 'Ім’я власника',
+  adopterNamePlaceholder: 'напр. Олена Коваленко',
+  adopterPhoneLabel: 'Номер телефону',
+  adopterPhonePlaceholder: 'напр. +380 67 123 4567',
+  adopterAddressLabel: 'Адреса',
+  adopterAddressPlaceholder: 'напр. вул. Шевченка, 12, Київ',
+  adopterPromptHint: 'Необов’язково — введіть ім’я, телефон та адресу нового власника або залиште порожнім.',
   ageLabel: 'Приблизний вік',
   sexLabel: 'Стать',
   idTagLabel: 'Мікрочіп / бирка ID',

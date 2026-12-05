@@ -764,9 +764,61 @@ class PawGuardQaAuditRobolectricTest {
         val csvRes = ReportExporter.exportCsvFile(context, listOf(shelterAnimal, nonShelterStale), UkStrings)
         assertTrue(csvRes.isSuccess)
         val csvText = csvRes.getOrThrow().readText(Charsets.UTF_8)
-        assertTrue("CSV header must contain ShelterName", csvText.contains("Status,ShelterName,Age"))
+        assertTrue("CSV header must contain ShelterName and Adopter columns", csvText.contains("Status,ShelterName,AdopterName,AdopterPhone,AdopterAddress,Age"))
         assertTrue("CSV must include shelter name for IN_SHELTER animal", csvText.contains("Притулок Добрі Руки"))
         assertFalse("CSV must not export stale shelter name for non-shelter animal", csvText.contains("StaleShelterShouldNotExport"))
+    }
+
+    @Test
+    fun `placed animal detail screen displays new owner card and quick status opens AdopterInfoDialog`() {
+        val placedWithOwner = streetAnimal.copy(
+            id = "anm_placed_owner",
+            status = AnimalStatus.PLACED.name,
+            adopterName = "Олена Коваленко",
+            adopterPhone = "+380671234567",
+            adopterAddress = "вул. Шевченка, 12, Київ"
+        )
+        var capturedAdopterUpdate: Triple<String?, String?, String?>? = null
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides UkStrings) {
+                PawGuardTheme {
+                    AnimalDetailScreen(
+                        animal = placedWithOwner,
+                        mediaItems = emptyList(),
+                        userRole = UserRole.ADMIN,
+                        currentUserId = "adm_1",
+                        onBack = {},
+                        onEdit = {},
+                        onDelete = {},
+                        onStatusChange = {},
+                        onStatusWithAdopterChange = { _, name, phone, address ->
+                            capturedAdopterUpdate = Triple(name, phone, address)
+                        }
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("detail_adopter_card").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("detail_adopter_name").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("detail_adopter_phone").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("detail_adopter_address").assertIsDisplayed()
+
+        // Admin selects PLACED from dropdown -> AdopterInfoDialog opens prefilled and submits
+        composeTestRule.onNodeWithTag("detail_status_dropdown").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("status_option_placed").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("adopter_info_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dialog_adopter_save_btn").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(
+            Triple("Олена Коваленко", "+380671234567", "вул. Шевченка, 12, Київ"),
+            capturedAdopterUpdate
+        )
     }
 
     @OptIn(ExperimentalMaterial3Api::class)

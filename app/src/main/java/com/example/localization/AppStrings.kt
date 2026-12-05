@@ -81,6 +81,16 @@ interface AppStrings {
     val shelterLabelPrefix: String
     val shelterDialogTitle: String
     val shelterDialogHint: String
+    val sectionNewOwner: String
+    val fieldAdopterName: String
+    val adopterNamePlaceholder: String
+    val fieldAdopterPhone: String
+    val adopterPhonePlaceholder: String
+    val fieldAdopterAddress: String
+    val adopterAddressPlaceholder: String
+    val adopterDialogTitle: String
+    val adopterDialogHint: String
+    val adopterLabelPrefix: String
     val fieldAge: String
     val fieldSex: String
     val fieldTagNumber: String
@@ -401,6 +411,16 @@ object EnStrings : AppStrings {
     override val shelterLabelPrefix = "Shelter"
     override val shelterDialogTitle = "Which shelter?"
     override val shelterDialogHint = "Optional — enter the shelter name or leave blank to save."
+    override val sectionNewOwner = "New Owner Information"
+    override val fieldAdopterName = "Owner Name"
+    override val adopterNamePlaceholder = "e.g. Olena Kovalenko"
+    override val fieldAdopterPhone = "Phone Number"
+    override val adopterPhonePlaceholder = "e.g. +380 67 123 4567"
+    override val fieldAdopterAddress = "Address"
+    override val adopterAddressPlaceholder = "e.g. 12 Shevchenka St, Kyiv"
+    override val adopterDialogTitle = "New Owner Details"
+    override val adopterDialogHint = "Optional — enter the new owner's name, phone, and address or leave blank to save."
+    override val adopterLabelPrefix = "New Owner"
     override val fieldAge = "Estimated Age (e.g. 2 years)"
     override val fieldSex = "Sex"
     override val fieldTagNumber = "Tag / Microchip Number"
@@ -704,6 +724,16 @@ object UkStrings : AppStrings {
     override val shelterLabelPrefix = "Притулок"
     override val shelterDialogTitle = "У якому притулку?"
     override val shelterDialogHint = "Необов'язково — введіть назву притулку або залиште порожнім."
+    override val sectionNewOwner = "Інформація про нового власника"
+    override val fieldAdopterName = "Ім'я власника"
+    override val adopterNamePlaceholder = "напр. Олена Коваленко"
+    override val fieldAdopterPhone = "Номер телефону"
+    override val adopterPhonePlaceholder = "напр. +380 67 123 4567"
+    override val fieldAdopterAddress = "Адреса"
+    override val adopterAddressPlaceholder = "напр. вул. Шевченка, 12, Київ"
+    override val adopterDialogTitle = "Дані нового власника"
+    override val adopterDialogHint = "Необов'язково — введіть ім'я, телефон та адресу нового власника або залиште порожнім."
+    override val adopterLabelPrefix = "Новий власник"
     override val fieldAge = "Орієнтовний вік (напр. 2 роки)"
     override val fieldSex = "Стать"
     override val fieldTagNumber = "Номер бірки / мікрочіпа"

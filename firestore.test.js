@@ -2023,6 +2023,80 @@ test("Users directory: approved users can list approved team members for volunte
   await assertFails(blockedDb.collection("users").where("status", "==", "approved").get());
 });
 
+test("PLACED animal adopter fields (adopterName, adopterPhone, adopterAddress): validated, length-bounded, and admin-locked after placement", async () => {
+  await seedRoles();
+  const volDb = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: "punkfranuk@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  const animalRef = volDb.collection("animals").doc("animal_placed_owner");
+  await assertSucceeds(animalRef.set(validAnimalPayload(VOLUNTEER_UID)));
+
+  // Volunteer CAN transition animal to PLACED and record adopter contact info
+  await assertSucceeds(
+    animalRef.update({
+      status: "PLACED",
+      shelterName: "",
+      adopterName: "Oksana Koval",
+      adopterPhone: "+380671234567",
+      adopterAddress: "Ivano-Frankivsk, Nezalezhnosti 12",
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Once PLACED, volunteer CANNOT modify adopter fields; admin CAN
+  await assertFails(
+    animalRef.update({
+      adopterPhone: "+380679999999",
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  const adminRef = adminDb.collection("animals").doc("animal_placed_owner");
+  await assertSucceeds(
+    adminRef.update({
+      adopterName: "Oksana Kovalenko",
+      adopterPhone: "+380679999999",
+      adopterAddress: "Kyiv, Khreshchatyk 1",
+      updatedByUid: ADMIN_UID,
+      updatedByName: "Admin Lead",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Oversized adopter fields MUST be rejected
+  await assertFails(
+    adminRef.update({
+      adopterName: "A".repeat(121),
+      updatedByUid: ADMIN_UID,
+      updatedByName: "Admin Lead",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertFails(
+    adminRef.update({
+      adopterPhone: "9".repeat(41),
+      updatedByUid: ADMIN_UID,
+      updatedByName: "Admin Lead",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertFails(
+    adminRef.update({
+      adopterAddress: "X".repeat(251),
+      updatedByUid: ADMIN_UID,
+      updatedByName: "Admin Lead",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+});
+
 
 
 

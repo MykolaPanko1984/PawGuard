@@ -946,7 +946,10 @@ class PawGuardViewModel(
     fun updateStatus(
         animal: AnimalRecord,
         newStatus: AnimalStatus,
-        shelterName: String? = null
+        shelterName: String? = null,
+        adopterName: String? = null,
+        adopterPhone: String? = null,
+        adopterAddress: String? = null
     ) {
         val strings = stringsFor(language.value)
         if (accountStatus.value != AccountAccessState.APPROVED) {
@@ -963,10 +966,18 @@ class PawGuardViewModel(
             return
         }
         val normalizedShelter = shelterName?.trim()
+        val normalizedAdopterName = adopterName?.trim()
+        val normalizedAdopterPhone = adopterPhone?.trim()
+        val normalizedAdopterAddress = adopterAddress?.trim()
         val shelterChanged = newStatus == AnimalStatus.IN_SHELTER &&
             normalizedShelter != null &&
             normalizedShelter != animal.shelterName.trim()
-        if (animal.resolvedStatus() == newStatus && !shelterChanged) return
+        val adopterChanged = newStatus == AnimalStatus.PLACED && (
+            (normalizedAdopterName != null && normalizedAdopterName != animal.adopterName.trim()) ||
+                (normalizedAdopterPhone != null && normalizedAdopterPhone != animal.adopterPhone.trim()) ||
+                (normalizedAdopterAddress != null && normalizedAdopterAddress != animal.adopterAddress.trim())
+            )
+        if (animal.resolvedStatus() == newStatus && !shelterChanged && !adopterChanged) return
 
         viewModelScope.launch {
             val result = repository.updateAnimalStatus(
@@ -974,7 +985,10 @@ class PawGuardViewModel(
                 newStatus = newStatus,
                 actorRole = role,
                 isOnline = isOnline.value,
-                shelterName = normalizedShelter
+                shelterName = normalizedShelter,
+                adopterName = normalizedAdopterName,
+                adopterPhone = normalizedAdopterPhone,
+                adopterAddress = normalizedAdopterAddress
             )
             result.fold(
                 onSuccess = { outcome ->
@@ -983,10 +997,15 @@ class PawGuardViewModel(
                     } else {
                         ""
                     }
-                    val statusSuffix = if (effectiveShelter.isNotEmpty()) {
-                        "${newStatus.label(strings)} ($effectiveShelter)"
+                    val effectiveAdopter = if (newStatus == AnimalStatus.PLACED) {
+                        (normalizedAdopterName ?: animal.adopterName).trim()
                     } else {
-                        newStatus.label(strings)
+                        ""
+                    }
+                    val statusSuffix = when {
+                        effectiveShelter.isNotEmpty() -> "${newStatus.label(strings)} ($effectiveShelter)"
+                        effectiveAdopter.isNotEmpty() -> "${newStatus.label(strings)} ($effectiveAdopter)"
+                        else -> newStatus.label(strings)
                     }
                     val msg = if (outcome == WriteOutcome.QUEUED_OFFLINE) {
                         strings.savedOfflineMessage
@@ -1382,14 +1401,18 @@ class PawGuardViewModel(
                     )
                     val matchesLocation = animal.locationLabel.lowercase().contains(token) ||
                         animal.shelterName.lowercase().contains(token) ||
+                        animal.adopterAddress.lowercase().contains(token) ||
                         formattedCoords.contains(token)
                     val matchesNotes = animal.healthNotes.lowercase().contains(token)
+                    val matchesAdopter = animal.adopterName.lowercase().contains(token) ||
+                        animal.adopterPhone.lowercase().contains(token) ||
+                        animal.adopterAddress.lowercase().contains(token)
 
                     when (filter.searchScope) {
                         SearchScope.NAME -> matchesName
                         SearchScope.TAG -> matchesTag
                         SearchScope.LOCATION -> matchesLocation
-                        SearchScope.ALL -> matchesName || matchesTag || matchesLocation || matchesNotes
+                        SearchScope.ALL -> matchesName || matchesTag || matchesLocation || matchesNotes || matchesAdopter
                     }
                 }
                 matchesStatus &&

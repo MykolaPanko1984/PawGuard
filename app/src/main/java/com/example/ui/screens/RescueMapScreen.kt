@@ -97,6 +97,7 @@ import com.example.model.SterilizationStatus
 import com.example.model.UserRole
 import com.example.model.VolunteerOption
 import com.example.ui.components.ActiveFilterSummaryBar
+import com.example.ui.components.AdopterInfoDialog
 import com.example.ui.components.AnimalTagBadge
 import com.example.ui.components.Base64PhotoBox
 import com.example.ui.components.InteractiveRescueMap
@@ -212,7 +213,8 @@ fun RescueMapScreen(
     onVolunteerQueryChange: (String) -> Unit = {},
     onToggleMyPetsOnly: () -> Unit = {},
     onSterilizationFilterChange: (SterilizationStatus?) -> Unit = {},
-    onSortChange: (AnimalSortOption) -> Unit = {}
+    onSortChange: (AnimalSortOption) -> Unit = {},
+    onUpdateAnimalStatusWithAdopter: ((AnimalRecord, AnimalStatus, String?, String?, String?) -> Unit)? = null
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -232,6 +234,7 @@ fun RescueMapScreen(
 
     var selectedPinId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingShelterAnimal by remember { mutableStateOf<AnimalRecord?>(null) }
+    var pendingAdopterAnimal by remember { mutableStateOf<AnimalRecord?>(null) }
     var showVolunteerSheet by remember { mutableStateOf(false) }
     var filtersExpanded by rememberSaveable { mutableStateOf(true) }
     var resultsSheetExpanded by rememberSaveable { mutableStateOf(false) }
@@ -1092,6 +1095,8 @@ fun RescueMapScreen(
                                     onStatusSelected = { newSt ->
                                         if (newSt == AnimalStatus.IN_SHELTER && onUpdateAnimalStatusWithShelter != null) {
                                             pendingShelterAnimal = animal
+                                        } else if (newSt == AnimalStatus.PLACED && onUpdateAnimalStatusWithAdopter != null) {
+                                            pendingAdopterAnimal = animal
                                         } else if (onUpdateAnimalStatusWithShelter != null) {
                                             onUpdateAnimalStatusWithShelter(animal, newSt, null)
                                         } else {
@@ -1200,6 +1205,19 @@ fun RescueMapScreen(
             onConfirm = { shelter ->
                 pendingShelterAnimal = null
                 onUpdateAnimalStatusWithShelter?.invoke(target, AnimalStatus.IN_SHELTER, shelter)
+            }
+        )
+    }
+
+    pendingAdopterAnimal?.let { target ->
+        AdopterInfoDialog(
+            initialName = target.adopterName,
+            initialPhone = target.adopterPhone,
+            initialAddress = target.adopterAddress,
+            onDismiss = { pendingAdopterAnimal = null },
+            onConfirm = { name, phone, address ->
+                pendingAdopterAnimal = null
+                onUpdateAnimalStatusWithAdopter?.invoke(target, AnimalStatus.PLACED, name, phone, address)
             }
         )
     }

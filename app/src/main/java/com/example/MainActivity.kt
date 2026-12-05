@@ -396,6 +396,15 @@ internal fun PawGuardAuthenticatedShell(
                     onStatusWithShelterChange = { newStatus, shelter ->
                         viewModel.updateStatus(target, newStatus, shelter)
                     },
+                    onStatusWithAdopterChange = { newStatus, name, phone, address ->
+                        viewModel.updateStatus(
+                            animal = target,
+                            newStatus = newStatus,
+                            adopterName = name,
+                            adopterPhone = phone,
+                            adopterAddress = address
+                        )
+                    },
                     onShareAnimal = onShareAnimal,
                     onTagClick = { tag -> viewModel.openAnimalsFilteredByTag(tag) }
                 )
@@ -717,7 +726,16 @@ internal fun PawGuardAuthenticatedShell(
                                     onVolunteerQueryChange = { viewModel.setVolunteerQuery(it) },
                                     onToggleMyPetsOnly = { viewModel.toggleMyPetsOnly() },
                                     onSterilizationFilterChange = { viewModel.setSterilizationFilter(it) },
-                                    onSortChange = { viewModel.setSortOption(it) }
+                                    onSortChange = { viewModel.setSortOption(it) },
+                                    onUpdateAnimalStatusWithAdopter = { animal, st, name, phone, address ->
+                                        viewModel.updateStatus(
+                                            animal = animal,
+                                            newStatus = st,
+                                            adopterName = name,
+                                            adopterPhone = phone,
+                                            adopterAddress = address
+                                        )
+                                    }
                                 )
                                 PawGuardTab.ANIMALS -> AnimalsListScreen(
                                     animals = filteredAnimals,
@@ -751,7 +769,16 @@ internal fun PawGuardAuthenticatedShell(
                                     onVolunteerQueryChange = { viewModel.setVolunteerQuery(it) },
                                     onToggleMyPetsOnly = { viewModel.toggleMyPetsOnly() },
                                     onSterilizationFilterChange = { viewModel.setSterilizationFilter(it) },
-                                    onSortChange = { viewModel.setSortOption(it) }
+                                    onSortChange = { viewModel.setSortOption(it) },
+                                    onUpdateAnimalStatusWithAdopter = { animal, st, name, phone, address ->
+                                        viewModel.updateStatus(
+                                            animal = animal,
+                                            newStatus = st,
+                                            adopterName = name,
+                                            adopterPhone = phone,
+                                            adopterAddress = address
+                                        )
+                                    }
                                 )
                                 PawGuardTab.ADMIN -> AdminDashboardScreen(
                                     animals = allAnimals,

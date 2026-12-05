@@ -61,7 +61,7 @@ Every document ID across all collections must satisfy `isValidId(id)`:
 
 **Required Keys on Create:** `registryScope`, `name`, `species`, `status`, `age`, `sex`, `tagNumber`, `healthNotes`, `vaccinations`, `urgentAdoption`, `urgentReason`, `latitude`, `longitude`, `locationLabel`, `photoCount`, `videoCount`, `createdByUid`, `createdByName`, `updatedByUid`, `updatedByName`, `createdAt`, `updatedAt`.
 
-**Optional Allowed Keys:** `shelterName`, `tags`, `medicalCardName`, `medicalCardMimeType`, `medicalCardSummary`, `coverPhotoBase64`, `videoLink`, `updateHistory`.
+**Optional Allowed Keys:** `shelterName`, `adopterName`, `adopterPhone`, `adopterAddress`, `tags`, `medicalCardName`, `medicalCardMimeType`, `medicalCardSummary`, `coverPhotoBase64`, `videoLink`, `updateHistory`.
 
 | Field | Type | Constraints |
 | :--- | :--- | :--- |
@@ -70,6 +70,9 @@ Every document ID across all collections must satisfy `isValidId(id)`:
 | `species` | `string` | Enum: `"DOG" \| "CAT"`. |
 | `status` | `string` | Enum: `"ON_STREET" \| "IN_SHELTER" \| "IN_FOSTER" \| "PLACED"`. Once `PLACED`, only `admin` can update the record. |
 | `shelterName` | `string?` | Optional, `<= 150` chars (prompted when `status == "IN_SHELTER"`). |
+| `adopterName` | `string?` | Optional, `<= 120` chars (new owner full name when `status == "PLACED"`). |
+| `adopterPhone` | `string?` | Optional, `<= 40` chars (new owner phone number when `status == "PLACED"`). |
+| `adopterAddress` | `string?` | Optional, `<= 250` chars (new owner address when `status == "PLACED"`). |
 | `age` | `string` | `<= 40` chars. |
 | `sex` | `string` | Enum: `"MALE" \| "FEMALE" \| "UNKNOWN"`. |
 | `tagNumber` | `string` | Optional ID/microchip/ear-tag string, `<= 60` chars. |

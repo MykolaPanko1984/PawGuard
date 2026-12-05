@@ -11,6 +11,7 @@ import {
   buildRecordTimeline,
   escapeCsvCell,
   extractPopularTags,
+  hasAdopterInfo,
   matchesAnimalFilter,
   parseTagInputBatch,
   resolveInitialSignupRole,
@@ -26,6 +27,9 @@ function makeAnimal(overrides: Partial<AnimalRecord> = {}): AnimalRecord {
     species: 'DOG',
     status: 'ON_STREET',
     shelterName: '',
+    adopterName: '',
+    adopterPhone: '',
+    adopterAddress: '',
     age: '4 years',
     sex: 'FEMALE',
     sterilizationStatus: 'unknown',
@@ -200,5 +204,26 @@ describe('Unified Map & List search scopes', () => {
     );
     expect(isTransientOverloadError(new Error('503 Service Unavailable'))).toBe(true);
     expect(isTransientOverloadError(new Error('Invalid API argument'))).toBe(false);
+  });
+
+  it('detects and searches placed pet adopter details (name, phone, address)', () => {
+    const placedPet = makeAnimal({
+      id: 'a_placed',
+      status: 'PLACED',
+      adopterName: 'Olena Kovalenko',
+      adopterPhone: '+380671234567',
+      adopterAddress: '12 Shevchenka St, Kyiv'
+    });
+    expect(hasAdopterInfo(reya)).toBe(false);
+    expect(hasAdopterInfo(placedPet)).toBe(true);
+    expect(
+      matchesAnimalFilter(placedPet, { ...INITIAL_FILTER_STATE, searchScope: 'ALL', searchQuery: 'Kovalenko' })
+    ).toBe(true);
+    expect(
+      matchesAnimalFilter(placedPet, { ...INITIAL_FILTER_STATE, searchScope: 'ALL', searchQuery: '+38067123' })
+    ).toBe(true);
+    expect(
+      matchesAnimalFilter(placedPet, { ...INITIAL_FILTER_STATE, searchScope: 'LOCATION', searchQuery: 'Shevchenka' })
+    ).toBe(true);
   });
 });

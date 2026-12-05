@@ -3,6 +3,7 @@ import {
   Camera,
   Crosshair,
   Hash,
+  Home,
   Mic,
   Plus,
   Sparkles,
@@ -53,6 +54,9 @@ interface EditorDraftState {
   species: AnimalSpecies;
   status: AnimalStatus;
   shelterName: string;
+  adopterName: string;
+  adopterPhone: string;
+  adopterAddress: string;
   age: string;
   sex: AnimalSex;
   sterilizationStatus: SterilizationStatus;
@@ -87,6 +91,9 @@ export const AnimalEditorModal: React.FC<{
         species: savedDraft.species ?? 'DOG',
         status: savedDraft.status ?? 'ON_STREET',
         shelterName: savedDraft.shelterName ?? '',
+        adopterName: savedDraft.adopterName ?? '',
+        adopterPhone: savedDraft.adopterPhone ?? '',
+        adopterAddress: savedDraft.adopterAddress ?? '',
         age: savedDraft.age ?? '',
         sex: savedDraft.sex ?? 'UNKNOWN',
         sterilizationStatus: resolveSterilizationStatus(savedDraft.sterilizationStatus, restoredTags),
@@ -107,6 +114,9 @@ export const AnimalEditorModal: React.FC<{
         species: existingAnimal.species,
         status: existingAnimal.status,
         shelterName: existingAnimal.shelterName,
+        adopterName: existingAnimal.adopterName,
+        adopterPhone: existingAnimal.adopterPhone,
+        adopterAddress: existingAnimal.adopterAddress,
         age: existingAnimal.age,
         sex: existingAnimal.sex,
         sterilizationStatus: resolveSterilizationStatus(
@@ -129,6 +139,9 @@ export const AnimalEditorModal: React.FC<{
       species: 'DOG',
       status: 'ON_STREET',
       shelterName: '',
+      adopterName: '',
+      adopterPhone: '',
+      adopterAddress: '',
       age: '',
       sex: 'UNKNOWN',
       sterilizationStatus: 'unknown',
@@ -355,6 +368,9 @@ export const AnimalEditorModal: React.FC<{
         species: form.species,
         status: form.status,
         shelterName: form.shelterName,
+        adopterName: form.status === 'PLACED' ? form.adopterName : '',
+        adopterPhone: form.status === 'PLACED' ? form.adopterPhone : '',
+        adopterAddress: form.status === 'PLACED' ? form.adopterAddress : '',
         age: form.age,
         sex: form.sex,
         sterilizationStatus: form.sterilizationStatus,
@@ -675,6 +691,62 @@ export const AnimalEditorModal: React.FC<{
                 placeholder={strings.shelterNamePlaceholder}
                 className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-surface px-3.5 text-base text-fg"
               />
+            </div>
+          )}
+
+          {/* New Owner Information (shown when PLACED) */}
+          {form.status === 'PLACED' && (
+            <div
+              data-testid="editor_adopter_section"
+              className="space-y-3 rounded-2xl border border-emerald-600/30 bg-emerald-500/10 p-3.5"
+            >
+              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                <Home className="h-4 w-4 shrink-0" />
+                <span>{strings.newOwnerSectionTitle}</span>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                  {strings.adopterNameLabel}
+                </label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={form.adopterName}
+                  data-testid="editor_adopter_name_input"
+                  onChange={(e) => setForm((prev) => ({ ...prev, adopterName: e.target.value }))}
+                  placeholder={strings.adopterNamePlaceholder}
+                  className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-surface px-3.5 text-base text-fg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                  {strings.adopterPhoneLabel}
+                </label>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  maxLength={40}
+                  value={form.adopterPhone}
+                  data-testid="editor_adopter_phone_input"
+                  onChange={(e) => setForm((prev) => ({ ...prev, adopterPhone: e.target.value }))}
+                  placeholder={strings.adopterPhonePlaceholder}
+                  className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-surface px-3.5 text-base text-fg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                  {strings.adopterAddressLabel}
+                </label>
+                <textarea
+                  rows={2}
+                  maxLength={250}
+                  value={form.adopterAddress}
+                  data-testid="editor_adopter_address_input"
+                  onChange={(e) => setForm((prev) => ({ ...prev, adopterAddress: e.target.value }))}
+                  placeholder={strings.adopterAddressPlaceholder}
+                  className="mt-1 w-full rounded-xl border border-border bg-surface p-3 text-base text-fg"
+                />
+              </div>
             </div>
           )}
 

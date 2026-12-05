@@ -39,9 +39,12 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.VideoCall
@@ -84,6 +87,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -112,6 +116,7 @@ import com.example.ui.components.InteractiveRescueMap
 import com.example.ui.components.StatusDropdownPill
 import com.example.ui.components.VoiceIntakeSheet
 import com.example.ui.components.isValidWebUrl
+import com.example.ui.theme.StatusPlacedBg
 import com.example.ui.theme.StatusPlacedGreen
 import com.example.viewmodel.AiParseState
 import com.example.viewmodel.VoiceParseState
@@ -161,6 +166,9 @@ fun AnimalEditorScreen(
     var speciesName by rememberSaveable { mutableStateOf((existingAnimal?.resolvedSpecies() ?: AnimalSpecies.DOG).name) }
     var statusName by rememberSaveable { mutableStateOf((existingAnimal?.resolvedStatus() ?: AnimalStatus.ON_STREET).name) }
     var shelterName by rememberSaveable { mutableStateOf(existingAnimal?.shelterName ?: "") }
+    var adopterName by rememberSaveable { mutableStateOf(existingAnimal?.adopterName ?: "") }
+    var adopterPhone by rememberSaveable { mutableStateOf(existingAnimal?.adopterPhone ?: "") }
+    var adopterAddress by rememberSaveable { mutableStateOf(existingAnimal?.adopterAddress ?: "") }
     var age by rememberSaveable { mutableStateOf(existingAnimal?.age ?: "") }
     var sexName by rememberSaveable { mutableStateOf((existingAnimal?.resolvedSex() ?: AnimalSex.UNKNOWN).name) }
     var sterilizationWire by rememberSaveable {
@@ -873,6 +881,90 @@ fun AnimalEditorScreen(
                     )
                 }
 
+                if (status == AnimalStatus.PLACED) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = StatusPlacedBg.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, StatusPlacedGreen.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("editor_adopter_section")
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(14.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Home,
+                                    contentDescription = null,
+                                    tint = StatusPlacedGreen,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = strings.sectionNewOwner,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = StatusPlacedGreen
+                                )
+                            }
+                            OutlinedTextField(
+                                value = adopterName,
+                                onValueChange = { adopterName = it.take(120) },
+                                label = { Text(strings.fieldAdopterName) },
+                                placeholder = { Text(strings.adopterNamePlaceholder) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = null
+                                    )
+                                },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("editor_adopter_name_input")
+                            )
+                            OutlinedTextField(
+                                value = adopterPhone,
+                                onValueChange = { adopterPhone = it.take(40) },
+                                label = { Text(strings.fieldAdopterPhone) },
+                                placeholder = { Text(strings.adopterPhonePlaceholder) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Phone,
+                                        contentDescription = null
+                                    )
+                                },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("editor_adopter_phone_input")
+                            )
+                            OutlinedTextField(
+                                value = adopterAddress,
+                                onValueChange = { adopterAddress = it.take(250) },
+                                label = { Text(strings.fieldAdopterAddress) },
+                                placeholder = { Text(strings.adopterAddressPlaceholder) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Home,
+                                        contentDescription = null
+                                    )
+                                },
+                                minLines = 2,
+                                maxLines = 3,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("editor_adopter_address_input")
+                            )
+                        }
+                    }
+                }
+
                 // Sex Chips
                 Text(strings.fieldSex, style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1515,6 +1607,9 @@ fun AnimalEditorScreen(
                         species = species.name,
                         status = status.name,
                         shelterName = if (status == AnimalStatus.IN_SHELTER) shelterName.trim() else "",
+                        adopterName = if (status == AnimalStatus.PLACED) adopterName.trim() else "",
+                        adopterPhone = if (status == AnimalStatus.PLACED) adopterPhone.trim() else "",
+                        adopterAddress = if (status == AnimalStatus.PLACED) adopterAddress.trim() else "",
                         age = age.trim(),
                         sex = sex.name,
                         sterilizationStatus = sterilizationStatus.wireValue,

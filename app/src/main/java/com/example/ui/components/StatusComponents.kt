@@ -21,8 +21,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CloudDone
@@ -57,6 +60,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -264,6 +268,99 @@ fun ShelterNameDialog(
             .widthIn(max = 420.dp)
             .semantics { testTagsAsResourceId = true }
             .testTag("shelter_name_dialog")
+    )
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun AdopterInfoDialog(
+    initialName: String,
+    initialPhone: String,
+    initialAddress: String,
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, phone: String, address: String) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    var nameDraft by remember(initialName) { mutableStateOf(initialName) }
+    var phoneDraft by remember(initialPhone) { mutableStateOf(initialPhone) }
+    var addressDraft by remember(initialAddress) { mutableStateOf(initialAddress) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = { Text(strings.adopterDialogTitle) },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = strings.adopterDialogHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = nameDraft,
+                    onValueChange = { nameDraft = it.take(120) },
+                    label = { Text(strings.fieldAdopterName) },
+                    placeholder = { Text(strings.adopterNamePlaceholder) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dialog_adopter_name_input")
+                )
+                OutlinedTextField(
+                    value = phoneDraft,
+                    onValueChange = { phoneDraft = it.take(40) },
+                    label = { Text(strings.fieldAdopterPhone) },
+                    placeholder = { Text(strings.adopterPhonePlaceholder) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dialog_adopter_phone_input")
+                )
+                OutlinedTextField(
+                    value = addressDraft,
+                    onValueChange = { addressDraft = it.take(250) },
+                    label = { Text(strings.fieldAdopterAddress) },
+                    placeholder = { Text(strings.adopterAddressPlaceholder) },
+                    minLines = 2,
+                    maxLines = 3,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dialog_adopter_address_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirm(
+                        nameDraft.trim(),
+                        phoneDraft.trim(),
+                        addressDraft.trim()
+                    )
+                },
+                modifier = Modifier.testTag("dialog_adopter_save_btn")
+            ) {
+                Text(strings.save)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("dialog_adopter_cancel_btn")
+            ) {
+                Text(strings.cancel)
+            }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .widthIn(max = 440.dp)
+            .semantics { testTagsAsResourceId = true }
+            .testTag("adopter_info_dialog")
     )
 }
 

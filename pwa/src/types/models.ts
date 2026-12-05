@@ -95,6 +95,9 @@ export interface AnimalRecord {
   species: AnimalSpecies;
   status: AnimalStatus;
   shelterName: string;
+  adopterName: string;
+  adopterPhone: string;
+  adopterAddress: string;
   age: string;
   sex: AnimalSex;
   sterilizationStatus: SterilizationStatus;
@@ -123,6 +126,14 @@ export interface AnimalRecord {
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
   updateHistory: RecordDateEntry[];
+}
+
+export function hasAdopterInfo(
+  animal: Pick<AnimalRecord, 'adopterName' | 'adopterPhone' | 'adopterAddress'>
+): boolean {
+  return Boolean(
+    animal.adopterName.trim() || animal.adopterPhone.trim() || animal.adopterAddress.trim()
+  );
 }
 
 export interface VolunteerOption {
@@ -683,13 +694,18 @@ export function matchesAnimalFilter(
   const matchName = animal.name.toLowerCase().includes(rawQuery);
   const matchLocation =
     animal.locationLabel.toLowerCase().includes(rawQuery) ||
-    animal.shelterName.toLowerCase().includes(rawQuery);
+    animal.shelterName.toLowerCase().includes(rawQuery) ||
+    animal.adopterAddress.toLowerCase().includes(rawQuery);
   const matchNotes =
     animal.healthNotes.toLowerCase().includes(rawQuery) ||
     animal.urgentReason.toLowerCase().includes(rawQuery);
   const matchVolunteer =
     animal.createdByName.toLowerCase().includes(rawQuery) ||
     animal.createdByEmail.toLowerCase().includes(rawQuery);
+  const matchAdopter =
+    animal.adopterName.toLowerCase().includes(rawQuery) ||
+    animal.adopterPhone.toLowerCase().includes(rawQuery) ||
+    animal.adopterAddress.toLowerCase().includes(rawQuery);
 
   switch (filter.searchScope) {
     case 'TAG':
@@ -700,7 +716,7 @@ export function matchesAnimalFilter(
       return matchLocation;
     case 'ALL':
     default:
-      return matchTag || matchName || matchLocation || matchNotes || matchVolunteer;
+      return matchTag || matchName || matchLocation || matchNotes || matchVolunteer || matchAdopter;
   }
 }
 

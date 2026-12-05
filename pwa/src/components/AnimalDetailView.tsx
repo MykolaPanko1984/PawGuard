@@ -7,9 +7,11 @@ import {
   Clock,
   Edit3,
   Hash,
+  Home,
   Lock,
   MapPin,
   Navigation,
+  Phone,
   Share2,
   Syringe,
   Trash2,
@@ -24,7 +26,8 @@ import {
   STATUS_COLORS,
   buildRecordTimeline,
   formatTimestamp,
-  formatVolunteerDisplay
+  formatVolunteerDisplay,
+  hasAdopterInfo
 } from '../types/models';
 import {
   deleteAnimalRecord,
@@ -59,6 +62,10 @@ export const AnimalDetailView: React.FC<{
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [shelterPromptStatus, setShelterPromptStatus] = useState<AnimalStatus | null>(null);
   const [shelterInput, setShelterInput] = useState(animal.shelterName);
+  const [adopterPromptOpen, setAdopterPromptOpen] = useState(false);
+  const [adopterNameInput, setAdopterNameInput] = useState(animal.adopterName);
+  const [adopterPhoneInput, setAdopterPhoneInput] = useState(animal.adopterPhone);
+  const [adopterAddressInput, setAdopterAddressInput] = useState(animal.adopterAddress);
   const [deleting, setDeleting] = useState(false);
 
   const isLockedPlaced = animal.status === 'PLACED' && !isAdmin;
@@ -88,7 +95,11 @@ export const AnimalDetailView: React.FC<{
   const previousNodes = timeline.filter((n) => n.kind === 'PREVIOUS_UPDATE');
   const createdNode = timeline.find((n) => n.kind === 'CREATED') ?? null;
 
-  const commitStatusChange = async (nextStatus: AnimalStatus, shelterName: string) => {
+  const commitStatusChange = async (
+    nextStatus: AnimalStatus,
+    shelterName: string,
+    adopterInfo?: { adopterName: string; adopterPhone: string; adopterAddress: string }
+  ) => {
     if (!firebase || !profile) return;
     setUpdatingStatus(true);
     try {
@@ -100,9 +111,11 @@ export const AnimalDetailView: React.FC<{
         {
           onFailure: (error) => showToast(`${strings.offlineWriteFailed}: ${error.message}`)
         },
-        shelterName
+        shelterName,
+        adopterInfo
       );
       setShelterPromptStatus(null);
+      setAdopterPromptOpen(false);
     } catch (err: unknown) {
       showToast((err as { message?: string })?.message ?? 'Status update failed');
     } finally {
@@ -113,10 +126,21 @@ export const AnimalDetailView: React.FC<{
   const handleStatusSelect = (nextStatus: AnimalStatus) => {
     if (nextStatus === animal.status) return;
     if (nextStatus === 'IN_SHELTER') {
+      setAdopterPromptOpen(false);
       setShelterInput(animal.shelterName);
       setShelterPromptStatus(nextStatus);
       return;
     }
+    if (nextStatus === 'PLACED') {
+      setShelterPromptStatus(null);
+      setAdopterNameInput(animal.adopterName);
+      setAdopterPhoneInput(animal.adopterPhone);
+      setAdopterAddressInput(animal.adopterAddress);
+      setAdopterPromptOpen(true);
+      return;
+    }
+    setShelterPromptStatus(null);
+    setAdopterPromptOpen(false);
     void commitStatusChange(nextStatus, animal.shelterName);
   };
 
@@ -384,6 +408,76 @@ export const AnimalDetailView: React.FC<{
                     </div>
                   </div>
                 )}
+
+                {adopterPromptOpen && (
+                  <div
+                    data-testid="detail_adopter_prompt"
+                    className="mt-3 space-y-2.5 rounded-xl border border-emerald-600/30 bg-emerald-500/10 p-3"
+                  >
+                    <div>
+                      <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                        <Home className="h-3.5 w-3.5 shrink-0" />
+                        <span>{strings.newOwnerSectionTitle}</span>
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-fg">
+                        {strings.adopterPromptHint}
+                      </p>
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={adopterNameInput}
+                      data-testid="detail_prompt_adopter_name"
+                      onChange={(e) => setAdopterNameInput(e.target.value)}
+                      placeholder={`${strings.adopterNameLabel} (${strings.adopterNamePlaceholder})`}
+                      className="min-h-[44px] w-full rounded-xl border border-border bg-surface px-3 text-base text-fg"
+                    />
+                    <input
+                      type="tel"
+                      inputMode="tel"
+                      maxLength={40}
+                      value={adopterPhoneInput}
+                      data-testid="detail_prompt_adopter_phone"
+                      onChange={(e) => setAdopterPhoneInput(e.target.value)}
+                      placeholder={`${strings.adopterPhoneLabel} (${strings.adopterPhonePlaceholder})`}
+                      className="min-h-[44px] w-full rounded-xl border border-border bg-surface px-3 text-base text-fg"
+                    />
+                    <textarea
+                      rows={2}
+                      maxLength={250}
+                      value={adopterAddressInput}
+                      data-testid="detail_prompt_adopter_address"
+                      onChange={(e) => setAdopterAddressInput(e.target.value)}
+                      placeholder={`${strings.adopterAddressLabel} (${strings.adopterAddressPlaceholder})`}
+                      className="w-full rounded-xl border border-border bg-surface p-3 text-base text-fg"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={updatingStatus}
+                        data-testid="detail_prompt_adopter_save"
+                        onClick={() =>
+                          void commitStatusChange('PLACED', '', {
+                            adopterName: adopterNameInput,
+                            adopterPhone: adopterPhoneInput,
+                            adopterAddress: adopterAddressInput
+                          })
+                        }
+                        className="min-h-[44px] flex-1 rounded-xl bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                      >
+                        {strings.save}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="detail_prompt_adopter_cancel"
+                        onClick={() => setAdopterPromptOpen(false)}
+                        className="min-h-[44px] rounded-xl border border-border bg-surface px-3 text-xs font-semibold text-fg"
+                      >
+                        {strings.cancel}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -414,6 +508,47 @@ export const AnimalDetailView: React.FC<{
               </div>
             )}
           </section>
+
+          {/* New Owner Information Card (PLACED pets) */}
+          {animal.status === 'PLACED' && hasAdopterInfo(animal) && (
+            <section
+              data-testid="detail_adopter_card"
+              className="space-y-2.5 rounded-2xl border border-emerald-600/30 bg-emerald-500/10 p-4 shadow-sm"
+            >
+              <h2 className="flex items-center gap-1.5 font-display text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                <Home className="h-4 w-4 shrink-0" />
+                <span>{strings.newOwnerSectionTitle}</span>
+              </h2>
+              {animal.adopterName.trim() && (
+                <p
+                  data-testid="detail_adopter_name"
+                  className="flex items-center gap-2 text-sm font-semibold text-fg"
+                >
+                  <UserIcon className="h-4 w-4 shrink-0 text-muted-fg" />
+                  <span>{animal.adopterName}</span>
+                </p>
+              )}
+              {animal.adopterPhone.trim() && (
+                <a
+                  href={`tel:${animal.adopterPhone.trim()}`}
+                  data-testid="detail_adopter_phone"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-1 text-sm font-semibold text-emerald-700 underline decoration-emerald-600/40 underline-offset-2 hover:text-emerald-800 dark:text-emerald-300"
+                >
+                  <Phone className="h-4 w-4 shrink-0" />
+                  <span>{animal.adopterPhone}</span>
+                </a>
+              )}
+              {animal.adopterAddress.trim() && (
+                <p
+                  data-testid="detail_adopter_address"
+                  className="flex items-start gap-2 text-sm text-fg"
+                >
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-fg" />
+                  <span className="whitespace-pre-wrap">{animal.adopterAddress}</span>
+                </p>
+              )}
+            </section>
+          )}
 
           {/* Location & Maps */}
           <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm">

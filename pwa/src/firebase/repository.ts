@@ -65,6 +65,9 @@ export interface AnimalEditorPayload {
   species: AnimalSpecies;
   status: AnimalStatus;
   shelterName: string;
+  adopterName: string;
+  adopterPhone: string;
+  adopterAddress: string;
   age: string;
   sex: AnimalSex;
   sterilizationStatus: SterilizationStatus;
@@ -169,6 +172,9 @@ function parseAnimalDoc(snap: QueryDocumentSnapshot<DocumentData> | DocumentSnap
     species,
     status,
     shelterName: String(d.shelterName ?? ''),
+    adopterName: String(d.adopterName ?? ''),
+    adopterPhone: String(d.adopterPhone ?? ''),
+    adopterAddress: String(d.adopterAddress ?? ''),
     age: String(d.age ?? ''),
     sex,
     sterilizationStatus,
@@ -522,6 +528,9 @@ export async function createAnimalWithMedia(
     species: payload.species,
     status: payload.status,
     shelterName: payload.shelterName.trim().slice(0, 150),
+    adopterName: payload.status === 'PLACED' ? payload.adopterName.trim().slice(0, 120) : '',
+    adopterPhone: payload.status === 'PLACED' ? payload.adopterPhone.trim().slice(0, 40) : '',
+    adopterAddress: payload.status === 'PLACED' ? payload.adopterAddress.trim().slice(0, 250) : '',
     age: payload.age.trim().slice(0, 40),
     sex: payload.sex,
     sterilizationStatus,
@@ -623,6 +632,9 @@ export async function updateAnimalWithMedia(
     species: payload.species,
     status: payload.status,
     shelterName: payload.shelterName.trim().slice(0, 150),
+    adopterName: payload.status === 'PLACED' ? payload.adopterName.trim().slice(0, 120) : '',
+    adopterPhone: payload.status === 'PLACED' ? payload.adopterPhone.trim().slice(0, 40) : '',
+    adopterAddress: payload.status === 'PLACED' ? payload.adopterAddress.trim().slice(0, 250) : '',
     age: payload.age.trim().slice(0, 40),
     sex: payload.sex,
     sterilizationStatus,
@@ -682,24 +694,53 @@ export async function updateAnimalWithMedia(
   await commitBatchWithOfflineSupport(batch, callbacks);
 }
 
+export interface AdopterInfoInput {
+  adopterName?: string;
+  adopterPhone?: string;
+  adopterAddress?: string;
+}
+
 export async function updateAnimalStatus(
   db: Firestore,
   actor: UserProfile,
   existing: AnimalRecord,
   newStatus: AnimalStatus,
   callbacks: OfflineWriteCallbacks,
-  shelterName: string = existing.shelterName
+  shelterName: string = existing.shelterName,
+  adopterInfo?: AdopterInfoInput
 ): Promise<void> {
   const nextHistory = buildNextUpdateHistory(existing, actor.uid, actor.displayName);
+  const resolvedAdopterName =
+    newStatus === 'PLACED'
+      ? (adopterInfo?.adopterName ?? existing.adopterName).trim().slice(0, 120)
+      : '';
+  const resolvedAdopterPhone =
+    newStatus === 'PLACED'
+      ? (adopterInfo?.adopterPhone ?? existing.adopterPhone).trim().slice(0, 40)
+      : '';
+  const resolvedAdopterAddress =
+    newStatus === 'PLACED'
+      ? (adopterInfo?.adopterAddress ?? existing.adopterAddress).trim().slice(0, 250)
+      : '';
   const batch = writeBatch(db);
   batch.update(doc(db, 'animals', existing.id), {
     status: newStatus,
     shelterName: shelterName.trim().slice(0, 150),
+    adopterName: resolvedAdopterName,
+    adopterPhone: resolvedAdopterPhone,
+    adopterAddress: resolvedAdopterAddress,
     updatedByUid: actor.uid,
     updatedByName: actor.displayName.slice(0, 80),
     updatedAt: serverTimestamp(),
     updateHistory: nextHistory
   });
+
+  const detailsSuffix =
+    newStatus === 'IN_SHELTER' && shelterName.trim()
+      ? ` (${shelterName.trim()})`
+      : newStatus === 'PLACED' && resolvedAdopterName
+        ? ` (${resolvedAdopterName})`
+        : '';
 
   batch.set(doc(db, 'activity_logs', generateDocId('log')), {
     actorUid: actor.uid,
@@ -708,10 +749,7 @@ export async function updateAnimalStatus(
     action: 'STATUS_CHANGED',
     targetId: existing.id,
     targetName: existing.name.slice(0, 120),
-    details: `${existing.status} -> ${newStatus}${shelterName.trim() ? ` (${shelterName.trim()})` : ''}`.slice(
-      0,
-      500
-    ),
+    details: `${existing.status} -> ${newStatus}${detailsSuffix}`.slice(0, 500),
     createdAt: serverTimestamp()
   });
 

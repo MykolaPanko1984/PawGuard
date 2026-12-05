@@ -35,10 +35,13 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tag
@@ -88,6 +91,7 @@ import com.example.model.RecordTimelineKind
 import com.example.model.RecordTimelineNode
 import com.example.model.UserRole
 import com.example.model.buildRecordTimeline
+import com.example.ui.components.AdopterInfoDialog
 import com.example.ui.components.Base64PhotoBox
 import com.example.ui.components.FullScreenMediaViewer
 import com.example.ui.components.InteractiveRescueMap
@@ -99,6 +103,8 @@ import com.example.ui.components.formatRecordDateTime
 import com.example.ui.components.isValidWebUrl
 import com.example.ui.components.openInExternalMaps
 import com.example.ui.components.shareUrgentAnimalIntent
+import com.example.ui.theme.StatusPlacedBg
+import com.example.ui.theme.StatusPlacedGreen
 import com.example.ui.theme.StatusStreetBg
 import com.example.ui.theme.StatusStreetRed
 import java.io.File
@@ -117,6 +123,7 @@ fun AnimalDetailScreen(
     onStatusChange: (AnimalStatus) -> Unit,
     onShowMessage: (String) -> Unit = {},
     onStatusWithShelterChange: ((AnimalStatus, String?) -> Unit)? = null,
+    onStatusWithAdopterChange: ((AnimalStatus, String?, String?, String?) -> Unit)? = null,
     onShareAnimal: ((AnimalRecord, AppStrings) -> Boolean)? = null,
     onTagClick: ((String) -> Unit)? = null
 ) {
@@ -126,6 +133,7 @@ fun AnimalDetailScreen(
     val context = LocalContext.current
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showShelterDialog by remember { mutableStateOf(false) }
+    var showAdopterDialog by remember { mutableStateOf(false) }
     var playingVideoPath by remember { mutableStateOf<String?>(null) }
     var viewerPages by remember { mutableStateOf<List<FullScreenMediaPage>?>(null) }
     var viewerInitialIndex by remember { mutableStateOf(0) }
@@ -362,6 +370,8 @@ fun AnimalDetailScreen(
                                 onStatusSelected = { newSt ->
                                     if (newSt == AnimalStatus.IN_SHELTER && onStatusWithShelterChange != null) {
                                         showShelterDialog = true
+                                    } else if (newSt == AnimalStatus.PLACED && onStatusWithAdopterChange != null) {
+                                        showAdopterDialog = true
                                     } else if (onStatusWithShelterChange != null) {
                                         onStatusWithShelterChange(newSt, null)
                                     } else {
@@ -443,6 +453,115 @@ fun AnimalDetailScreen(
                                             )
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (animal.resolvedStatus() == AnimalStatus.PLACED && animal.hasAdopterInfo()) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = StatusPlacedBg.copy(alpha = 0.6f),
+                        border = BorderStroke(1.dp, StatusPlacedGreen.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("detail_adopter_card")
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Home,
+                                    contentDescription = null,
+                                    tint = StatusPlacedGreen,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = strings.sectionNewOwner,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = StatusPlacedGreen
+                                )
+                            }
+                            if (animal.adopterName.isNotBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = strings.fieldAdopterName,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = animal.adopterName,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.testTag("detail_adopter_name")
+                                    )
+                                }
+                            }
+                            if (animal.adopterPhone.isNotBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            try {
+                                                val dialIntent = Intent(
+                                                    Intent.ACTION_DIAL,
+                                                    Uri.parse("tel:${animal.adopterPhone.trim()}")
+                                                )
+                                                context.startActivity(dialIntent)
+                                            } catch (_: Exception) {
+                                                onShowMessage(strings.noAppToOpenError)
+                                            }
+                                        }
+                                        .minimumInteractiveComponentSize()
+                                        .padding(vertical = 4.dp, horizontal = 2.dp)
+                                        .testTag("detail_adopter_phone")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Phone,
+                                        contentDescription = strings.fieldAdopterPhone,
+                                        tint = StatusPlacedGreen,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = animal.adopterPhone,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = StatusPlacedGreen
+                                    )
+                                }
+                            }
+                            if (animal.adopterAddress.isNotBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.LocationOn,
+                                        contentDescription = strings.fieldAdopterAddress,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .padding(top = 2.dp)
+                                            .size(18.dp)
+                                    )
+                                    Text(
+                                        text = animal.adopterAddress,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.testTag("detail_adopter_address")
+                                    )
                                 }
                             }
                         }
@@ -835,6 +954,19 @@ fun AnimalDetailScreen(
             onConfirm = { shelter ->
                 showShelterDialog = false
                 onStatusWithShelterChange?.invoke(AnimalStatus.IN_SHELTER, shelter)
+            }
+        )
+    }
+
+    if (showAdopterDialog) {
+        AdopterInfoDialog(
+            initialName = animal.adopterName,
+            initialPhone = animal.adopterPhone,
+            initialAddress = animal.adopterAddress,
+            onDismiss = { showAdopterDialog = false },
+            onConfirm = { name, phone, address ->
+                showAdopterDialog = false
+                onStatusWithAdopterChange?.invoke(AnimalStatus.PLACED, name, phone, address)
             }
         )
     }

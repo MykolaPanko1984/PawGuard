@@ -446,7 +446,10 @@ class FakePawGuardRepository(
         newStatus: AnimalStatus,
         actorRole: UserRole,
         isOnline: Boolean,
-        shelterName: String?
+        shelterName: String?,
+        adopterName: String?,
+        adopterPhone: String?,
+        adopterAddress: String?
     ): Result<WriteOutcome> {
         nextStatusFailure?.let { failure ->
             nextStatusFailure = null
@@ -454,6 +457,21 @@ class FakePawGuardRepository(
         }
         val resolvedShelter = if (newStatus == AnimalStatus.IN_SHELTER) {
             (shelterName ?: animal.shelterName).trim().take(150)
+        } else {
+            ""
+        }
+        val resolvedAdopterName = if (newStatus == AnimalStatus.PLACED) {
+            (adopterName ?: animal.adopterName).trim().take(120)
+        } else {
+            ""
+        }
+        val resolvedAdopterPhone = if (newStatus == AnimalStatus.PLACED) {
+            (adopterPhone ?: animal.adopterPhone).trim().take(40)
+        } else {
+            ""
+        }
+        val resolvedAdopterAddress = if (newStatus == AnimalStatus.PLACED) {
+            (adopterAddress ?: animal.adopterAddress).trim().take(250)
         } else {
             ""
         }
@@ -471,6 +489,9 @@ class FakePawGuardRepository(
                 it.copy(
                     status = newStatus.name,
                     shelterName = resolvedShelter,
+                    adopterName = resolvedAdopterName,
+                    adopterPhone = resolvedAdopterPhone,
+                    adopterAddress = resolvedAdopterAddress,
                     updatedByUid = actorUid,
                     updatedByName = actorName,
                     createdAt = it.createdAt ?: nowTs,

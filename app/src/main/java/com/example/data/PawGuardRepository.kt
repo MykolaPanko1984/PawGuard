@@ -397,6 +397,30 @@ class PawGuardRepository(
                         ""
                     }
                 )
+                put(
+                    "adopterName",
+                    if (animal.resolvedStatus() == AnimalStatus.PLACED) {
+                        animal.adopterName.trim().take(120)
+                    } else {
+                        ""
+                    }
+                )
+                put(
+                    "adopterPhone",
+                    if (animal.resolvedStatus() == AnimalStatus.PLACED) {
+                        animal.adopterPhone.trim().take(40)
+                    } else {
+                        ""
+                    }
+                )
+                put(
+                    "adopterAddress",
+                    if (animal.resolvedStatus() == AnimalStatus.PLACED) {
+                        animal.adopterAddress.trim().take(250)
+                    } else {
+                        ""
+                    }
+                )
                 put("age", animal.age.trim().take(40))
                 put("sex", animal.resolvedSex().name)
                 put("sterilizationStatus", resolvedSterilization.wireValue)
@@ -513,6 +537,30 @@ class PawGuardRepository(
                         ""
                     }
                 )
+                put(
+                    "adopterName",
+                    if (animal.resolvedStatus() == AnimalStatus.PLACED) {
+                        animal.adopterName.trim().take(120)
+                    } else {
+                        ""
+                    }
+                )
+                put(
+                    "adopterPhone",
+                    if (animal.resolvedStatus() == AnimalStatus.PLACED) {
+                        animal.adopterPhone.trim().take(40)
+                    } else {
+                        ""
+                    }
+                )
+                put(
+                    "adopterAddress",
+                    if (animal.resolvedStatus() == AnimalStatus.PLACED) {
+                        animal.adopterAddress.trim().take(250)
+                    } else {
+                        ""
+                    }
+                )
                 put("age", animal.age.trim().take(40))
                 put("sex", animal.resolvedSex().name)
                 put("sterilizationStatus", resolvedSterilization.wireValue)
@@ -618,7 +666,10 @@ class PawGuardRepository(
         newStatus: AnimalStatus,
         actorRole: UserRole,
         isOnline: Boolean,
-        shelterName: String?
+        shelterName: String?,
+        adopterName: String?,
+        adopterPhone: String?,
+        adopterAddress: String?
     ): Result<WriteOutcome> {
         val path = "animals/${animal.id}"
         return try {
@@ -630,6 +681,21 @@ class PawGuardRepository(
             } else {
                 ""
             }
+            val resolvedAdopterName = if (newStatus == AnimalStatus.PLACED) {
+                (adopterName ?: animal.adopterName).trim().take(120)
+            } else {
+                ""
+            }
+            val resolvedAdopterPhone = if (newStatus == AnimalStatus.PLACED) {
+                (adopterPhone ?: animal.adopterPhone).trim().take(40)
+            } else {
+                ""
+            }
+            val resolvedAdopterAddress = if (newStatus == AnimalStatus.PLACED) {
+                (adopterAddress ?: animal.adopterAddress).trim().take(250)
+            } else {
+                ""
+            }
             val docRef = db.collection("animals").document(animal.id)
             val batch = db.batch()
             batch.update(
@@ -637,6 +703,9 @@ class PawGuardRepository(
                 mapOf(
                     "status" to newStatus.name,
                     "shelterName" to resolvedShelter,
+                    "adopterName" to resolvedAdopterName,
+                    "adopterPhone" to resolvedAdopterPhone,
+                    "adopterAddress" to resolvedAdopterAddress,
                     "updatedByUid" to uid,
                     "updatedByName" to actorName,
                     "updatedAt" to FieldValue.serverTimestamp(),
@@ -647,10 +716,10 @@ class PawGuardRepository(
                     ).map { it.toFirestoreMap() }
                 )
             )
-            val shelterSuffix = if (newStatus == AnimalStatus.IN_SHELTER && resolvedShelter.isNotEmpty()) {
-                " ($resolvedShelter)"
-            } else {
-                ""
+            val contextSuffix = when {
+                newStatus == AnimalStatus.IN_SHELTER && resolvedShelter.isNotEmpty() -> " ($resolvedShelter)"
+                newStatus == AnimalStatus.PLACED && resolvedAdopterName.isNotEmpty() -> " ($resolvedAdopterName)"
+                else -> ""
             }
             val logId = "log_${UUID.randomUUID().toString().replace("-", "").take(16)}"
             batch.set(
@@ -662,7 +731,7 @@ class PawGuardRepository(
                     action = ActivityAction.STATUS_CHANGED,
                     targetId = animal.id,
                     targetName = animal.name,
-                    details = "${animal.status} -> ${newStatus.name}$shelterSuffix"
+                    details = "${animal.status} -> ${newStatus.name}$contextSuffix"
                 )
             )
             val outcome = executeOfflineAwareWrite(isOnline) {
