@@ -42,4 +42,6 @@ QA_TEST_EXECUTION_REPORT_*.html
 .aistudio/
 
 # Local untracked QA bug reports
-issue/
+issues/
+# Local untracked PM/BA task files
+tasks/
