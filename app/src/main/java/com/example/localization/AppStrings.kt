@@ -52,6 +52,7 @@ interface AppStrings {
     val syncPending: String
     val syncOffline: String
     val offlineBannerMessage: String
+    val quotaExceededBannerMessage: String
     val searchPlaceholder: String
     val urgentOnly: String
     val urgentBadge: String
@@ -401,6 +402,7 @@ object EnStrings : AppStrings {
     override val syncPending = "Syncing..."
     override val syncOffline = "Offline"
     override val offlineBannerMessage = "Offline mode: edits are saved locally and will sync automatically when reconnected."
+    override val quotaExceededBannerMessage = "Daily cloud read limit reached — showing saved local data. Quota resets daily at midnight PT."
     override val searchPlaceholder = "Search by name, #tag, street..."
     override val urgentOnly = "Urgent"
     override val urgentBadge = "URGENT ADOPTION"
@@ -733,6 +735,7 @@ object UkStrings : AppStrings {
     override val syncPending = "Синхронізація..."
     override val syncOffline = "Офлайн"
     override val offlineBannerMessage = "Офлайн-режим: зміни збережено локально та буде синхронізовано автоматично після підключення."
+    override val quotaExceededBannerMessage = "Добовий ліміт запитів до хмари вичерпано — показано збережені локальні дані. Ліміт оновлюється щодня о 00:00 PT."
     override val searchPlaceholder = "Пошук за ім'ям, #тегом, вулицею..."
     override val urgentOnly = "Терміново"
     override val urgentBadge = "ТЕРМІНОВЕ ПРИЛАШТУВАННЯ"

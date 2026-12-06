@@ -28,6 +28,7 @@ export interface PwaStrings {
   pendingWritesWarningTitle: string;
   pendingWritesWarningBody: string;
   offlineWriteFailed: string;
+  quotaExceededBanner: string;
   updateAvailableTitle: string;
   updateAvailableAction: string;
   iosInstallTitle: string;
@@ -261,6 +262,8 @@ export const EN_STRINGS: PwaStrings = {
     'Keep PawGuard open until you are back online so iPhone Safari can finish syncing your edits.',
   offlineWriteFailed:
     'An offline change could not be saved. Review it and retry.',
+  quotaExceededBanner:
+    'Daily cloud read limit reached — showing saved local data. Quota resets daily at midnight PT.',
   updateAvailableTitle: 'New version available',
   updateAvailableAction: 'Tap to reload',
   iosInstallTitle: 'Install PawGuard on iPhone',
@@ -550,6 +553,8 @@ export const UK_STRINGS: PwaStrings = {
     'Не закривайте PawGuard до відновлення інтернету, щоб iPhone Safari встиг зберегти ваші зміни.',
   offlineWriteFailed:
     'Не вдалося зберегти офлайн-зміну. Перевірте її та повторіть спробу.',
+  quotaExceededBanner:
+    'Добовий ліміт запитів до хмари вичерпано — показано збережені локальні дані. Ліміт оновлюється щодня о 00:00 PT.',
   updateAvailableTitle: 'Доступна нова версія',
   updateAvailableAction: 'Натисніть, щоб оновити',
   iosInstallTitle: 'Встановіть PawGuard на iPhone',

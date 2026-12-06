@@ -17,6 +17,7 @@ import { BlockedAccountView } from './components/BlockedAccountView';
 import {
   IosInstallBanner,
   PendingWritesWarningBanner,
+  QuotaExceededBanner,
   UpdatePromptBanner
 } from './components/Banners';
 import { RescueMapView } from './components/RescueMapView';
@@ -51,6 +52,8 @@ const PawGuardShell: React.FC = () => {
     isOnline,
     isFromCache,
     hasPendingWrites,
+    quotaExceeded,
+    retrySync,
     language,
     setLanguage,
     strings,
@@ -297,6 +300,11 @@ const PawGuardShell: React.FC = () => {
           <PendingWritesWarningBanner
             hasPendingWrites={hasPendingWrites}
             isOnline={isOnline}
+            strings={strings}
+          />
+          <QuotaExceededBanner
+            quotaExceeded={quotaExceeded}
+            onRetry={retrySync}
             strings={strings}
           />
         </header>

@@ -71,6 +71,39 @@ export const PendingWritesWarningBanner: React.FC<{
   );
 };
 
+export const QuotaExceededBanner: React.FC<{
+  quotaExceeded: boolean;
+  onRetry: () => void;
+  strings: PwaStrings;
+}> = ({ quotaExceeded, onRetry, strings }) => {
+  if (!quotaExceeded) return null;
+  return (
+    <div
+      role="alert"
+      data-testid="quota_exceeded_banner"
+      className="flex items-center justify-between gap-2.5 border-b border-amber-500/30 bg-amber-500/15 px-4 py-2 text-xs text-fg"
+    >
+      <div className="flex min-w-0 items-start gap-2">
+        <AlertTriangle
+          className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300"
+          aria-hidden="true"
+        />
+        <p className="font-medium text-amber-900 dark:text-amber-200">
+          {strings.quotaExceededBanner}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={onRetry}
+        data-testid="quota_retry_button"
+        className="min-h-[34px] shrink-0 rounded-lg border border-amber-600/30 bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-900 hover:bg-amber-500/30 dark:text-amber-100"
+      >
+        {strings.retry}
+      </button>
+    </div>
+  );
+};
+
 export const IosInstallBanner: React.FC<{
   strings: PwaStrings;
   forceShow?: boolean;

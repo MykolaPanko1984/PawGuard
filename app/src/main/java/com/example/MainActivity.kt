@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Notifications
@@ -50,6 +51,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -293,6 +295,7 @@ internal fun PawGuardAuthenticatedShell(
     val notifications by viewModel.notifications.collectAsStateWithLifecycle()
     val syncState by viewModel.syncBadgeState.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
+    val quotaExceeded by viewModel.quotaExceeded.collectAsStateWithLifecycle()
     val language by viewModel.language.collectAsStateWithLifecycle()
     val aiParseState by viewModel.aiParseState.collectAsStateWithLifecycle()
     val voiceParseState by viewModel.voiceParseState.collectAsStateWithLifecycle()
@@ -611,6 +614,41 @@ internal fun PawGuardAuthenticatedShell(
                                 color = StatusShelterYellow,
                                 fontWeight = FontWeight.SemiBold
                             )
+                        }
+                    }
+                    if (quotaExceeded) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(StatusShelterBg)
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                                .testTag("quota_exceeded_banner")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.WarningAmber,
+                                contentDescription = null,
+                                tint = StatusShelterYellow,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = strings.quotaExceededBannerMessage,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StatusShelterYellow,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = { viewModel.retryLoadAnimals() },
+                                modifier = Modifier.testTag("quota_retry_button")
+                            ) {
+                                Text(
+                                    text = strings.retry,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }

@@ -10,7 +10,11 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromCache,
+  getDocsFromCache,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -252,8 +256,30 @@ function parseActivityDoc(snap: QueryDocumentSnapshot<DocumentData>): ActivityLo
   };
 }
 
+const MAX_ANIMALS_QUERY_LIMIT = 500;
+const MAX_ACTIVITY_LOGS_QUERY_LIMIT = 60;
+const MAX_USERS_QUERY_LIMIT = 200;
+
+export function isQuotaExceededError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return typeof error === 'string' && /RESOURCE_EXHAUSTED|quota.*exceeded/i.test(error);
+  }
+  const err = error as { code?: unknown; message?: unknown };
+  if (typeof err.code === 'string' && err.code.toLowerCase().includes('resource-exhausted')) {
+    return true;
+  }
+  if (
+    typeof err.message === 'string' &&
+    /RESOURCE_EXHAUSTED|quota\s+(limit\s+)?exceeded/i.test(err.message)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Ensures /users/{uid} exists matching firestore.rules:
+ * - Checks local IndexedDB cache first to save daily read quota and keep boot working if quota is hit.
  * - Bootstrapped admin emails (punkfranuk@gmail.com, testtraveler23@gmail.com) with verified email
  *   get role='admin' + status='approved' (and self-heal if stale).
  * - All other new users start as role='volunteer' + status='pending'.
@@ -265,8 +291,46 @@ export async function ensureUserProfile(
   preferredLanguage: AppLanguage
 ): Promise<UserProfile> {
   const ref = doc(db, 'users', user.uid);
-  const snap = await getDoc(ref);
   const isBootstrapped = isBootstrappedAdminEmail(user.email, user.emailVerified);
+
+  // Cache-first check avoids duplicate startup read (observeUserProfile syncs live updates)
+  try {
+    const cached = await getDocFromCache(ref);
+    if (cached.exists()) {
+      const raw = cached.data() ?? {};
+      const parsed = parseUserDoc(cached);
+      const needsHeal = isBootstrapped && (raw.role !== 'admin' || raw.status !== 'approved');
+      if (!needsHeal) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Cache miss — fall through to network
+  }
+
+  let snap: DocumentSnapshot<DocumentData>;
+  try {
+    snap = await getDoc(ref);
+  } catch (err) {
+    if (isQuotaExceededError(err)) {
+      const lang: AppLanguage = preferredLanguage === 'uk' ? 'uk' : 'en';
+      return {
+        id: user.uid,
+        uid: user.uid,
+        displayName: resolveDisplayName(user),
+        email: (user.email ?? '').slice(0, 150),
+        role: isBootstrapped ? 'admin' : 'viewer',
+        status: isBootstrapped ? 'approved' : 'pending',
+        statusUpdatedBy: null,
+        statusUpdatedAt: null,
+        blockReason: null,
+        preferredLanguage: lang,
+        createdAt: null,
+        updatedAt: null
+      };
+    }
+    throw err;
+  }
 
   if (snap.exists()) {
     const raw = snap.data() ?? {};
@@ -339,6 +403,26 @@ export function observeUserProfile(
   );
 }
 
+export async function getCachedAnimals(db: Firestore): Promise<AnimalRecord[]> {
+  try {
+    const q = query(
+      collection(db, 'animals'),
+      where('registryScope', '==', REGISTRY_SCOPE_PUBLIC),
+      limit(MAX_ANIMALS_QUERY_LIMIT)
+    );
+    const snap = await getDocsFromCache(q);
+    return snap.docs
+      .map(parseAnimalDoc)
+      .sort(
+        (a, b) =>
+          (b.updatedAt?.seconds ?? b.createdAt?.seconds ?? 0) -
+          (a.updatedAt?.seconds ?? a.createdAt?.seconds ?? 0)
+      );
+  } catch {
+    return [];
+  }
+}
+
 export function observeAnimals(
   db: Firestore,
   onNext: (result: AnimalsSnapshotPayload) => void,
@@ -346,7 +430,8 @@ export function observeAnimals(
 ): Unsubscribe {
   const q = query(
     collection(db, 'animals'),
-    where('registryScope', '==', REGISTRY_SCOPE_PUBLIC)
+    where('registryScope', '==', REGISTRY_SCOPE_PUBLIC),
+    limit(MAX_ANIMALS_QUERY_LIMIT)
   );
   return onSnapshot(
     q,
@@ -377,7 +462,8 @@ export function observeAnimalMedia(
 ): Unsubscribe {
   const q = query(
     collection(db, 'animals', animalId, 'media'),
-    where('registryScope', '==', REGISTRY_SCOPE_PUBLIC)
+    where('registryScope', '==', REGISTRY_SCOPE_PUBLIC),
+    limit(20)
   );
   return onSnapshot(
     q,
@@ -394,6 +480,7 @@ export function observeAnimalMedia(
 /**
  * Strictly obeys firestore.rules line 293:
  * Admins may list all activity_logs; non-admins MUST filter by actorUid == uid.
+ * Applies server-side limit to avoid exhausting daily free-tier read quotas.
  */
 export function observeActivityLogs(
   db: Firestore,
@@ -403,14 +490,15 @@ export function observeActivityLogs(
   onError: (err: Error) => void
 ): Unsubscribe {
   const baseCol = collection(db, 'activity_logs');
-  const q = isAdmin ? query(baseCol) : query(baseCol, where('actorUid', '==', uid));
+  const q = isAdmin
+    ? query(baseCol, orderBy('createdAt', 'desc'), limit(MAX_ACTIVITY_LOGS_QUERY_LIMIT))
+    : query(baseCol, where('actorUid', '==', uid), limit(MAX_ACTIVITY_LOGS_QUERY_LIMIT));
   return onSnapshot(
     q,
     (snap) => {
       const logs = snap.docs
         .map(parseActivityDoc)
-        .sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0))
-        .slice(0, 120);
+        .sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0));
       onNext(logs);
     },
     (err) => onError(err)
@@ -426,8 +514,9 @@ export function observeAllUsersForAdmin(
   onNext: (users: UserProfile[]) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
+  const q = query(collection(db, 'users'), limit(MAX_USERS_QUERY_LIMIT));
   return onSnapshot(
-    collection(db, 'users'),
+    q,
     (snap) => {
       const users = snap.docs
         .map(parseUserDoc)
@@ -447,7 +536,11 @@ export function observeApprovedDirectoryUsers(
   onNext: (users: UserProfile[]) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
-  const q = query(collection(db, 'users'), where('status', '==', 'approved'));
+  const q = query(
+    collection(db, 'users'),
+    where('status', '==', 'approved'),
+    limit(MAX_USERS_QUERY_LIMIT)
+  );
   return onSnapshot(
     q,
     (snap) => {

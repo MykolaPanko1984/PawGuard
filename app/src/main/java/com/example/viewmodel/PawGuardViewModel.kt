@@ -16,6 +16,7 @@ import com.example.data.MedicalCardAiContract
 import com.example.data.NotificationHelper
 import com.example.data.PawGuardRepositoryContract
 import com.example.data.ReportExportContract
+import com.example.firebase.isQuotaExceededError
 import com.example.localization.AppLanguage
 import com.example.localization.AppStrings
 import com.example.localization.stringsFor
@@ -208,7 +209,7 @@ class PawGuardViewModel(
                     emit(null)
                 }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
+        .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
     // Least-privilege default: VIEWER until profile loads (unless verified bootstrapped admin)
     val currentUserRole: StateFlow<UserRole> = userProfile
@@ -271,6 +272,10 @@ class PawGuardViewModel(
 
     private val _hasPendingWrites = MutableStateFlow(false)
     private val _isFromCache = MutableStateFlow(false)
+    private val _quotaExceeded = MutableStateFlow(false)
+    val quotaExceeded: StateFlow<Boolean> = _quotaExceeded.asStateFlow()
+    private val _activityLogsRequested = MutableStateFlow(false)
+    private var lastKnownAnimals: List<AnimalRecord> = emptyList()
     private val knownAnimalIds = mutableSetOf<String>()
     private var initialSnapshotLoaded = false
 
@@ -286,6 +291,7 @@ class PawGuardViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), SyncBadgeState.ONLINE_SYNCED)
 
     // Blind-drop & lockout enforcement: only subscribe to /animals when accountStatus == APPROVED.
+    // SharingStarted.Lazily prevents detaching & re-reading the entire registry on every brief app switch.
     val animalsState: StateFlow<UiState<List<AnimalRecord>>> = combine(
         _retryTrigger,
         accountStatus
@@ -296,26 +302,42 @@ class PawGuardViewModel(
                 AccountAccessState.PENDING, AccountAccessState.BLOCKED -> {
                     _hasPendingWrites.value = false
                     _isFromCache.value = false
+                    _quotaExceeded.value = false
                     flowOf(UiState.Success(emptyList()))
                 }
                 AccountAccessState.APPROVED -> repository.observeAnimals()
                     .map<com.example.data.AnimalsSnapshotResult, UiState<List<AnimalRecord>>> { snap ->
                         _hasPendingWrites.value = snap.hasPendingWrites
                         _isFromCache.value = snap.isFromCache
-                        detectNewEntriesForNotifications(snap.animals)
-                        resolvePendingDeepLink(snap.animals)
-                        UiState.Success(snap.animals)
+                        _quotaExceeded.value = snap.quotaExceeded
+                        val resolvedAnimals = if (snap.quotaExceeded && snap.animals.isEmpty() && lastKnownAnimals.isNotEmpty()) {
+                            lastKnownAnimals
+                        } else {
+                            if (snap.animals.isNotEmpty()) {
+                                lastKnownAnimals = snap.animals
+                            }
+                            snap.animals
+                        }
+                        detectNewEntriesForNotifications(resolvedAnimals)
+                        resolvePendingDeepLink(resolvedAnimals)
+                        UiState.Success(resolvedAnimals)
                     }
                     .catch { error ->
                         val firestoreError = unwrapFirestoreError(error)
                         if (firestoreError == null && error is CancellationException) throw error
                         val root = firestoreError ?: error
                         Log.w(TAG, "Error observing animals", root)
-                        emit(UiState.Error(root.message ?: "Failed to load animal registry"))
+                        if (isQuotaExceededError(root)) {
+                            _quotaExceeded.value = true
+                            _isFromCache.value = true
+                            emit(UiState.Success(lastKnownAnimals))
+                        } else {
+                            emit(UiState.Error(root.message ?: "Failed to load animal registry"))
+                        }
                     }
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), UiState.Loading)
+        .stateIn(viewModelScope, SharingStarted.Lazily, UiState.Loading)
 
     val teamUsers: StateFlow<List<UserProfile>> = isActiveAdmin
         .flatMapLatest { activeAdmin ->
@@ -330,7 +352,7 @@ class PawGuardViewModel(
                 flowOf(emptyList())
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     // Strictly RBAC-gated: pending/blocked/loading accounts never query /users
     private val approvedDirectoryUsers: StateFlow<List<UserProfile>> = combine(
@@ -349,7 +371,7 @@ class PawGuardViewModel(
                 }
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     // Strictly RBAC-gated: pending/blocked/loading accounts never receive volunteer identities
     val availableVolunteers: StateFlow<List<VolunteerOption>> = combine(
@@ -401,12 +423,14 @@ class PawGuardViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
+    // Lazy-loaded only after visiting Admin or Alerts tab to save daily Firestore read quota
     val activityLogs: StateFlow<List<ActivityLog>> = combine(
         currentUserRole,
-        accountStatus
-    ) { role, status -> role to status }
-        .flatMapLatest { (role, status) ->
-            if (status == AccountAccessState.BLOCKED || status == AccountAccessState.LOADING) {
+        accountStatus,
+        _activityLogsRequested
+    ) { role, status, requested -> Triple(role, status, requested) }
+        .flatMapLatest { (role, status, requested) ->
+            if (!requested || status == AccountAccessState.BLOCKED || status == AccountAccessState.LOADING) {
                 flowOf(emptyList())
             } else {
                 repository.observeActivityLogs(
@@ -420,7 +444,7 @@ class PawGuardViewModel(
                 }
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     init {
         NotificationHelper.ensureChannel(appContext)
@@ -445,12 +469,18 @@ class PawGuardViewModel(
         _filters.value = AnimalFilters()
         _notifications.value = emptyList()
         _pendingDeepLinkAnimalId.value = null
+        _quotaExceeded.value = false
+        _activityLogsRequested.value = false
+        lastKnownAnimals = emptyList()
         knownAnimalIds.clear()
         initialSnapshotLoaded = false
     }
 
     fun selectTab(tab: PawGuardTab) {
         _currentTab.value = tab
+        if (tab == PawGuardTab.ADMIN || tab == PawGuardTab.ALERTS) {
+            _activityLogsRequested.value = true
+        }
     }
 
     fun openDetail(animalId: String) {
@@ -580,6 +610,7 @@ class PawGuardViewModel(
     }
 
     fun retryLoadAnimals() {
+        _quotaExceeded.value = false
         viewModelScope.launch {
             repository.ensureUserProfile(language.value.code)
         }

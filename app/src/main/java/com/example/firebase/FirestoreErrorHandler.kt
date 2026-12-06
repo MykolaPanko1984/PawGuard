@@ -55,3 +55,15 @@ fun handleFirestoreError(
     Log.e("FirestoreError", "Firestore Error: $jsonString")
     return jsonString
 }
+
+fun isQuotaExceededError(error: Throwable): Boolean {
+    val chain = generateSequence(error) { it.cause }
+    return chain.any { cause ->
+        (cause is FirebaseFirestoreException &&
+            cause.code == FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED) ||
+            cause.message?.contains("RESOURCE_EXHAUSTED", ignoreCase = true) == true ||
+            cause.message?.contains("Quota exceeded", ignoreCase = true) == true ||
+            cause.message?.contains("Quota limit exceeded", ignoreCase = true) == true
+    }
+}
+

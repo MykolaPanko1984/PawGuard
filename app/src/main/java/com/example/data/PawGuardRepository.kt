@@ -5,6 +5,7 @@ import android.util.Log
 import com.example.R
 import com.example.firebase.OperationType
 import com.example.firebase.handleFirestoreError
+import com.example.firebase.isQuotaExceededError
 import com.example.model.ActivityAction
 import com.example.model.ActivityLog
 import com.example.model.AnimalMedia
@@ -30,6 +31,8 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.PersistentCacheSettings
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -45,7 +48,8 @@ import java.util.UUID
 data class AnimalsSnapshotResult(
     val animals: List<AnimalRecord>,
     val isFromCache: Boolean,
-    val hasPendingWrites: Boolean
+    val hasPendingWrites: Boolean,
+    val quotaExceeded: Boolean = false
 )
 
 class PawGuardRepository(
@@ -57,6 +61,8 @@ class PawGuardRepository(
     companion object {
         private const val TAG = "PawGuardRepo"
         private const val ONLINE_WRITE_TIMEOUT_MS = 6_000L
+        private const val MAX_ANIMALS_QUERY_LIMIT = 500L
+        private const val MAX_ACTIVITY_LOGS_QUERY_LIMIT = 60L
 
         fun createConfiguredFirestore(context: Context): FirebaseFirestore {
             val databaseId = context.applicationContext.getString(R.string.firestore_database_id)
@@ -103,8 +109,35 @@ class PawGuardRepository(
         val path = "users/$uid"
         return try {
             val docRef = db.collection("users").document(uid)
-            val snapshot = docRef.get().await()
             val bootstrappedAdmin = isCurrentBootstrappedAdmin()
+
+            // Try local Firestore cache first to save daily read quota and keep app usable if quota is exhausted.
+            // observeUserProfile() keeps the profile synchronized in real time when online.
+            val cachedSnapshot = try {
+                docRef.get(Source.CACHE).await()
+            } catch (_: Exception) {
+                null
+            }
+            if (cachedSnapshot != null && cachedSnapshot.exists()) {
+                val existing = cachedSnapshot.toObject(
+                    UserProfile::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                ) ?: UserProfile(uid = uid, displayName = currentDisplayName())
+                val rawStatus = cachedSnapshot.getString("status")
+                val normalizedExisting = if (rawStatus.isNullOrBlank()) {
+                    existing.copy(status = UserStatus.APPROVED.wireValue)
+                } else {
+                    existing
+                }
+                val needsAdminHeal = bootstrappedAdmin &&
+                    (normalizedExisting.role != UserRole.ADMIN.wireValue ||
+                        normalizedExisting.status != UserStatus.APPROVED.wireValue)
+                if (!needsAdminHeal) {
+                    return Result.success(normalizedExisting)
+                }
+            }
+
+            val snapshot = docRef.get().await()
             if (snapshot.exists()) {
                 val existing = snapshot.toObject(
                     UserProfile::class.java,
@@ -189,9 +222,9 @@ class PawGuardRepository(
     override fun observeUserProfile(uid: String): Flow<UserProfile?> = flow {
         require(uid.isNotBlank()) { "User ID must not be blank" }
         val path = "users/$uid"
+        val docRef = db.collection("users").document(uid)
         emitAll(
-            db.collection("users").document(uid)
-                .snapshots()
+            docRef.snapshots()
                 .map { snapshot ->
                     if (snapshot.exists()) {
                         snapshot.toObject(
@@ -209,6 +242,22 @@ class PawGuardRepository(
                     if (toLog != null && auth.currentUser?.uid == uid) {
                         handleFirestoreError(toLog, OperationType.GET, path)
                     }
+                    if (isQuotaExceededError(error)) {
+                        val cached = try {
+                            docRef.get(Source.CACHE).await()
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (cached != null && cached.exists()) {
+                            emit(
+                                cached.toObject(
+                                    UserProfile::class.java,
+                                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                                )
+                            )
+                            return@catch
+                        }
+                    }
                     throw error
                 }
         )
@@ -217,9 +266,9 @@ class PawGuardRepository(
     override fun observeAllUsersForAdmin(): Flow<List<UserProfile>> = flow {
         val uid = requireUserId()
         val path = "users"
+        val query = db.collection("users").limit(200)
         emitAll(
-            db.collection("users")
-                .snapshots()
+            query.snapshots()
                 .map { snapshot ->
                     snapshot.toObjects(
                         UserProfile::class.java,
@@ -235,6 +284,18 @@ class PawGuardRepository(
                     if (toLog != null && auth.currentUser?.uid == uid) {
                         handleFirestoreError(toLog, OperationType.LIST, path)
                     }
+                    if (isQuotaExceededError(error)) {
+                        val cached = try {
+                            query.get(Source.CACHE).await().toObjects(
+                                UserProfile::class.java,
+                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                            ).sortedBy { it.displayName.lowercase() }
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                        emit(cached)
+                        return@catch
+                    }
                     throw error
                 }
         )
@@ -243,10 +304,11 @@ class PawGuardRepository(
     override fun observeApprovedDirectoryUsers(): Flow<List<UserProfile>> = flow {
         val uid = requireUserId()
         val path = "users"
+        val query = db.collection("users")
+            .whereEqualTo("status", UserStatus.APPROVED.wireValue)
+            .limit(200)
         emitAll(
-            db.collection("users")
-                .whereEqualTo("status", UserStatus.APPROVED.wireValue)
-                .snapshots()
+            query.snapshots()
                 .map { snapshot ->
                     snapshot.toObjects(
                         UserProfile::class.java,
@@ -264,6 +326,20 @@ class PawGuardRepository(
                     if (toLog != null && auth.currentUser?.uid == uid) {
                         handleFirestoreError(toLog, OperationType.LIST, path)
                     }
+                    if (isQuotaExceededError(error)) {
+                        val cached = try {
+                            query.get(Source.CACHE).await().toObjects(
+                                UserProfile::class.java,
+                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                            )
+                                .filter { it.isApprovedVolunteerOrAdmin() }
+                                .sortedBy { it.displayName.lowercase() }
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                        emit(cached)
+                        return@catch
+                    }
                     throw error
                 }
         )
@@ -272,10 +348,11 @@ class PawGuardRepository(
     override fun observeAnimals(): Flow<AnimalsSnapshotResult> = flow {
         val uid = requireUserId()
         val path = "animals"
+        val query = db.collection("animals")
+            .whereEqualTo("registryScope", REGISTRY_SCOPE_PUBLIC)
+            .limit(MAX_ANIMALS_QUERY_LIMIT)
         emitAll(
-            db.collection("animals")
-                .whereEqualTo("registryScope", REGISTRY_SCOPE_PUBLIC)
-                .snapshots(MetadataChanges.INCLUDE)
+            query.snapshots(MetadataChanges.INCLUDE)
                 .map { snapshot ->
                     val list = snapshot.toObjects(
                         AnimalRecord::class.java,
@@ -284,7 +361,8 @@ class PawGuardRepository(
                     AnimalsSnapshotResult(
                         animals = list,
                         isFromCache = snapshot.metadata.isFromCache,
-                        hasPendingWrites = snapshot.metadata.hasPendingWrites()
+                        hasPendingWrites = snapshot.metadata.hasPendingWrites(),
+                        quotaExceeded = false
                     )
                 }
                 .catch { error ->
@@ -296,6 +374,25 @@ class PawGuardRepository(
                     if (toLog != null && auth.currentUser?.uid == uid) {
                         handleFirestoreError(toLog, OperationType.LIST, path)
                     }
+                    if (isQuotaExceededError(error)) {
+                        val cached = try {
+                            query.get(Source.CACHE).await().toObjects(
+                                AnimalRecord::class.java,
+                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                            ).sortedByDescending { it.updatedAt?.seconds ?: it.createdAt?.seconds ?: 0L }
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                        emit(
+                            AnimalsSnapshotResult(
+                                animals = cached,
+                                isFromCache = true,
+                                hasPendingWrites = false,
+                                quotaExceeded = true
+                            )
+                        )
+                        return@catch
+                    }
                     throw error
                 }
         )
@@ -305,11 +402,12 @@ class PawGuardRepository(
         val uid = requireUserId()
         require(animalId.isNotBlank()) { "Animal ID must not be blank" }
         val path = "animals/$animalId/media"
+        val query = db.collection("animals").document(animalId)
+            .collection("media")
+            .whereEqualTo("registryScope", REGISTRY_SCOPE_PUBLIC)
+            .limit(20)
         emitAll(
-            db.collection("animals").document(animalId)
-                .collection("media")
-                .whereEqualTo("registryScope", REGISTRY_SCOPE_PUBLIC)
-                .snapshots()
+            query.snapshots()
                 .map { snapshot ->
                     snapshot.toObjects(
                         AnimalMedia::class.java,
@@ -325,6 +423,18 @@ class PawGuardRepository(
                     if (toLog != null && auth.currentUser?.uid == uid) {
                         handleFirestoreError(toLog, OperationType.LIST, path)
                     }
+                    if (isQuotaExceededError(error)) {
+                        val cached = try {
+                            query.get(Source.CACHE).await().toObjects(
+                                AnimalMedia::class.java,
+                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                            ).sortedBy { it.createdAt?.seconds ?: 0L }
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                        emit(cached)
+                        return@catch
+                    }
                     throw error
                 }
         )
@@ -333,10 +443,15 @@ class PawGuardRepository(
     override fun observeActivityLogs(isAdmin: Boolean, currentUid: String): Flow<List<ActivityLog>> = flow {
         val uid = requireUserId()
         val path = "activity_logs"
+        // Server-side limit prevents full collection scans that exhaust daily free-tier read quotas.
         val query = if (isAdmin) {
             db.collection("activity_logs")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(MAX_ACTIVITY_LOGS_QUERY_LIMIT)
         } else {
-            db.collection("activity_logs").whereEqualTo("actorUid", currentUid)
+            db.collection("activity_logs")
+                .whereEqualTo("actorUid", currentUid)
+                .limit(MAX_ACTIVITY_LOGS_QUERY_LIMIT)
         }
         emitAll(
             query.snapshots()
@@ -344,7 +459,7 @@ class PawGuardRepository(
                     snapshot.toObjects(
                         ActivityLog::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedByDescending { it.createdAt?.seconds ?: 0L }.take(150)
+                    ).sortedByDescending { it.createdAt?.seconds ?: 0L }
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -354,6 +469,18 @@ class PawGuardRepository(
                     val toLog = firestoreError ?: (error as? Exception)
                     if (toLog != null && auth.currentUser?.uid == uid) {
                         handleFirestoreError(toLog, OperationType.LIST, path)
+                    }
+                    if (isQuotaExceededError(error)) {
+                        val cached = try {
+                            query.get(Source.CACHE).await().toObjects(
+                                ActivityLog::class.java,
+                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                            ).sortedByDescending { it.createdAt?.seconds ?: 0L }
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                        emit(cached)
+                        return@catch
                     }
                     throw error
                 }

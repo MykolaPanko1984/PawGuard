@@ -38,6 +38,8 @@ import {
   approveUser as approveUserRepo,
   blockUser as blockUserRepo,
   ensureUserProfile,
+  getCachedAnimals,
+  isQuotaExceededError,
   observeActivityLogs,
   observeAllUsersForAdmin,
   observeAnimals,
@@ -90,6 +92,8 @@ interface AppContextValue {
   isOnline: boolean;
   isFromCache: boolean;
   hasPendingWrites: boolean;
+  quotaExceeded: boolean;
+  retrySync: () => void;
   filter: AnimalFilterState;
   setFilter: React.Dispatch<React.SetStateAction<AnimalFilterState>>;
   clearFilters: () => void;
@@ -143,6 +147,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [animalsError, setAnimalsError] = useState<string | null>(null);
   const [isFromCache, setIsFromCache] = useState(false);
   const [hasPendingWrites, setHasPendingWrites] = useState(false);
+  const [quotaExceeded, setQuotaExceeded] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
+  const [activityLogsEnabled, setActivityLogsEnabled] = useState(false);
   const [isOnline, setIsOnline] = useState(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -158,6 +165,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
   const [approvedDirectoryUsers, setApprovedDirectoryUsers] = useState<UserProfile[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const retrySync = useCallback(() => {
+    setQuotaExceeded(false);
+    setAnimalsError(null);
+    setRetryTick((t) => t + 1);
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'admin' || activeTab === 'alerts') {
+      setActivityLogsEnabled(true);
+    }
+  }, [activeTab]);
 
   const strings = useMemo(() => getStrings(language), [language]);
   const accountStatus: AccountAccessState = useMemo(() => {
@@ -270,6 +289,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setAllUsers([]);
         setApprovedDirectoryUsers([]);
         setAnimalsLoading(false);
+        setQuotaExceeded(false);
+        setActivityLogsEnabled(false);
       }
       authSeen = true;
       maybeFinishAuthBoot();
@@ -320,75 +341,117 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firebase, user?.uid]);
 
+  const userUid = user?.uid ?? null;
+
   // Live animals listener — STRICTLY gated to approved users only (pending/blocked never read /animals)
   useEffect(() => {
-    if (!firebase || !user || accountStatus !== 'approved') {
+    if (!firebase || !userUid || accountStatus !== 'approved') {
       setAnimals([]);
       setAnimalsLoading(false);
       setAnimalsError(null);
+      setQuotaExceeded(false);
       if (accountStatus === 'blocked' || accountStatus === 'pending') {
         setSelectedAnimalIdState(null);
       }
       return;
     }
+    let active = true;
     setAnimalsLoading(true);
     setAnimalsError(null);
     const unsub = observeAnimals(
       firebase.db,
       (payload) => {
+        if (!active) return;
         setAnimals(payload.animals);
         setIsFromCache(payload.isFromCache);
         setHasPendingWrites(payload.hasPendingWrites);
+        setQuotaExceeded(false);
         setAnimalsLoading(false);
         setAnimalsError(null);
       },
       (err) => {
-        setAnimalsError(err.message);
-        setAnimalsLoading(false);
+        if (!active) return;
+        if (isQuotaExceededError(err)) {
+          setQuotaExceeded(true);
+          setIsFromCache(true);
+          setAnimalsError(null);
+          void getCachedAnimals(firebase.db).then((cached) => {
+            if (!active) return;
+            if (cached.length > 0) {
+              setAnimals(cached);
+            }
+            setAnimalsLoading(false);
+          });
+        } else {
+          setAnimalsError(err.message);
+          setAnimalsLoading(false);
+        }
       }
     );
-    return unsub;
-  }, [firebase, user, accountStatus]);
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [firebase, userUid, accountStatus, retryTick]);
 
-  // Role-scoped activity logs listener (blocked users detach immediately)
+  // Role-scoped activity logs listener — lazy-loaded when visiting Admin/Alerts to conserve daily read quota
   useEffect(() => {
-    if (!firebase || !user || !profile || accountStatus === 'blocked' || accountStatus === 'loading') {
-      setActivityLogs([]);
+    if (
+      !firebase ||
+      !userUid ||
+      !activityLogsEnabled ||
+      accountStatus === 'blocked' ||
+      accountStatus === 'loading'
+    ) {
+      if (accountStatus === 'blocked' || !userUid) {
+        setActivityLogs([]);
+      }
       return;
     }
     const unsub = observeActivityLogs(
       firebase.db,
-      user.uid,
+      userUid,
       isAdmin,
       setActivityLogs,
-      (err) => console.warn('Activity logs listener warning:', err)
+      (err) => {
+        if (isQuotaExceededError(err)) {
+          setQuotaExceeded(true);
+        }
+        console.warn('Activity logs listener warning:', err);
+      }
     );
     return unsub;
-  }, [firebase, user, profile, accountStatus, isAdmin]);
+  }, [firebase, userUid, accountStatus, isAdmin, activityLogsEnabled, retryTick]);
 
   // Admin-only team users listener (never runs for volunteers/viewers/pending/blocked)
   useEffect(() => {
-    if (!firebase || !user || !isAdmin) {
+    if (!firebase || !userUid || !isAdmin) {
       setAllUsers([]);
       return;
     }
-    const unsub = observeAllUsersForAdmin(firebase.db, setAllUsers, (err) =>
-      console.warn('Admin users listener warning:', err)
-    );
+    const unsub = observeAllUsersForAdmin(firebase.db, setAllUsers, (err) => {
+      if (isQuotaExceededError(err)) {
+        setQuotaExceeded(true);
+      }
+      console.warn('Admin users listener warning:', err);
+    });
     return unsub;
-  }, [firebase, user, isAdmin]);
+  }, [firebase, userUid, isAdmin, retryTick]);
 
   // Approved non-admin directory listener (admins reuse allUsers; pending/blocked never subscribe)
   useEffect(() => {
-    if (!firebase || !user || accountStatus !== 'approved' || isAdmin) {
+    if (!firebase || !userUid || accountStatus !== 'approved' || isAdmin) {
       setApprovedDirectoryUsers([]);
       return;
     }
-    const unsub = observeApprovedDirectoryUsers(firebase.db, setApprovedDirectoryUsers, (err) =>
-      console.warn('Approved directory listener warning:', err)
-    );
+    const unsub = observeApprovedDirectoryUsers(firebase.db, setApprovedDirectoryUsers, (err) => {
+      if (isQuotaExceededError(err)) {
+        setQuotaExceeded(true);
+      }
+      console.warn('Approved directory listener warning:', err);
+    });
     return unsub;
-  }, [firebase, user, accountStatus, isAdmin]);
+  }, [firebase, userUid, accountStatus, isAdmin, retryTick]);
 
   // If an active admin loses admin tab eligibility, switch back to map
   useEffect(() => {
@@ -672,6 +735,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     isOnline,
     isFromCache,
     hasPendingWrites,
+    quotaExceeded,
+    retrySync,
     filter,
     setFilter,
     clearFilters,
