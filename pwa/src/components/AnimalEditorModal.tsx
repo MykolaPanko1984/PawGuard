@@ -944,7 +944,10 @@ export const AnimalEditorModal: React.FC<{
               <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
                 {strings.customTagsLabel} ({form.tags.length}/{MAX_ANIMAL_TAGS})
               </label>
-              <div className="mt-1 flex gap-2">
+              <div
+                data-testid="editor_custom_tag_row"
+                className="mt-1 flex w-full min-w-0 items-stretch gap-2"
+              >
                 <input
                   type="text"
                   value={tagInput}
@@ -957,15 +960,15 @@ export const AnimalEditorModal: React.FC<{
                   }}
                   placeholder={strings.customTagsPlaceholder}
                   data-testid="editor_custom_tag_input"
-                  className="min-h-[48px] flex-1 rounded-xl border border-border bg-bg px-3.5 text-base text-fg"
+                  className="min-h-[48px] w-0 min-w-0 flex-1 rounded-xl border border-border bg-bg px-3 text-base text-fg"
                 />
                 <button
                   type="button"
                   onClick={handleAddTags}
                   data-testid="editor_add_tag_button"
-                  className="flex min-h-[48px] items-center gap-1 rounded-xl bg-primary px-4 text-xs font-semibold text-on-primary"
+                  className="flex min-h-[48px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-primary px-3.5 text-xs font-semibold text-on-primary"
                 >
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-4 w-4 shrink-0" />
                   <span>{strings.addTagButton}</span>
                 </button>
               </div>

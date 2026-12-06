@@ -62,8 +62,8 @@ export const SearchFilterBar: React.FC<{
   } = useApp();
 
   const [volunteerOpen, setVolunteerOpen] = useState(false);
-  // On Map view (compact), start minimized by default so the map stays unobstructed until user taps the extend arrow.
-  const [filtersExpanded, setFiltersExpanded] = useState(!compact);
+  // Start minimized by default on both Map and Animals list so the map and pet list stay unobstructed until user taps the extend arrow.
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
   const volunteerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const volunteerPopoverRef = useRef<HTMLDivElement | null>(null);
 
@@ -128,7 +128,7 @@ export const SearchFilterBar: React.FC<{
   const volunteerActive =
     Boolean(filter.selectedVolunteerUid) || filter.volunteerQuery.trim().length > 0;
 
-  const showFilterRows = !compact || filtersExpanded;
+  const showFilterRows = filtersExpanded;
   const chipRowClass = compact
     ? 'flex flex-wrap items-center gap-1.5'
     : 'no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5';
@@ -148,12 +148,12 @@ export const SearchFilterBar: React.FC<{
       className={`space-y-2 ${
         compact
           ? 'relative rounded-2xl border border-border/80 bg-surface/95 p-2.5 shadow-md backdrop-blur-md'
-          : 'border-b border-border bg-surface px-4 py-3'
+          : 'border-b border-border bg-surface px-3 py-2.5 sm:px-4 sm:py-3'
       }`}
     >
-      {/* Search Input + Reset + Map Extend Arrow */}
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1">
+      {/* Search Input + Reset + Collapse/Expand Filter Arrow */}
+      <div className="flex min-w-0 items-center gap-2">
+        <div className="relative min-w-0 flex-1">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-fg"
             aria-hidden="true"
@@ -205,58 +205,61 @@ export const SearchFilterBar: React.FC<{
           </button>
         )}
 
-        {compact && (
-          <button
-            type="button"
-            data-testid="map_filters_toggle_btn"
-            aria-expanded={filtersExpanded}
-            aria-label={strings.toggleFiltersLabel}
-            title={strings.toggleFiltersLabel}
-            onClick={() => {
-              setFiltersExpanded((prev) => {
-                if (prev) setVolunteerOpen(false);
-                return !prev;
-              });
-            }}
-            className={`flex h-[42px] shrink-0 items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-bold transition ${
-              filtersExpanded || activeFilterCount > 0
-                ? 'border-primary/40 bg-primary-container text-primary'
-                : 'border-border bg-bg text-fg hover:bg-surface-variant'
-            }`}
-          >
-            {!filtersExpanded && activeFilterCount > 0 && (
-              <span
-                data-testid="map_filters_active_badge"
-                className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-none text-on-primary"
-              >
-                {activeFilterCount}
-              </span>
-            )}
-            {filtersExpanded ? (
-              <ChevronUp className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="h-4 w-4" aria-hidden="true" />
-            )}
-          </button>
-        )}
-      </div>
-
-      {/* Filter Rows (minimized by default on Map; full wrapped layout when extended so no swiping is needed) */}
-      {showFilterRows && (
-        <div
-          data-testid={compact ? 'map_filters_panel' : undefined}
-          className={`space-y-2 ${
-            compact
-              ? volunteerOpen
-                ? 'overflow-visible pt-0.5'
-                : 'max-h-[56dvh] overflow-y-auto overscroll-contain pt-0.5'
-              : ''
+        <button
+          type="button"
+          data-testid={compact ? 'map_filters_toggle_btn' : 'list_filters_toggle_btn'}
+          aria-expanded={filtersExpanded}
+          aria-label={strings.toggleFiltersLabel}
+          title={strings.toggleFiltersLabel}
+          onClick={() => {
+            setFiltersExpanded((prev) => {
+              if (prev) setVolunteerOpen(false);
+              return !prev;
+            });
+          }}
+          className={`flex ${
+            compact ? 'h-[42px]' : 'min-h-[48px]'
+          } shrink-0 items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-bold transition ${
+            filtersExpanded || activeFilterCount > 0
+              ? 'border-primary/40 bg-primary-container text-primary'
+              : 'border-border bg-bg text-fg hover:bg-surface-variant'
           }`}
         >
-          {/* Volunteer Picker + My Pets + Sort Row */}
-          <div className="flex flex-wrap items-center gap-2">
+          {!filtersExpanded && activeFilterCount > 0 && (
+            <span
+              data-testid={compact ? 'map_filters_active_badge' : 'list_filters_active_badge'}
+              className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-none text-on-primary"
+            >
+              {activeFilterCount}
+            </span>
+          )}
+          {filtersExpanded ? (
+            <ChevronUp className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <ChevronDown className="h-4 w-4" aria-hidden="true" />
+          )}
+        </button>
+      </div>
+
+      {/* Collapsible Filter Rows (minimized by default on both Map and Animals list) */}
+      {showFilterRows && (
+        <div
+          data-testid={compact ? 'map_filters_panel' : 'list_filters_panel'}
+          className={`space-y-2 ${
+            volunteerOpen
+              ? 'overflow-visible pt-0.5'
+              : compact
+                ? 'max-h-[56dvh] overflow-y-auto overscroll-contain pt-0.5'
+                : 'max-h-[46dvh] overflow-y-auto overscroll-contain pt-0.5'
+          }`}
+        >
+          {/* Volunteer Picker + My Pets + Sort — strictly one compact row */}
+          <div
+            data-testid="volunteer_mypets_sort_row"
+            className="flex min-w-0 flex-nowrap items-center gap-1.5"
+          >
             {/* Searchable Volunteer Selector */}
-            <div className="relative min-w-0">
+            <div className="relative min-w-0 flex-1">
               <button
                 ref={volunteerTriggerRef}
                 type="button"
@@ -264,14 +267,14 @@ export const SearchFilterBar: React.FC<{
                 aria-expanded={volunteerOpen}
                 aria-haspopup="listbox"
                 onClick={() => setVolunteerOpen((prev) => !prev)}
-                className={`flex min-h-[38px] max-w-[220px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
+                className={`flex min-h-[38px] w-full min-w-0 items-center justify-between gap-1 rounded-xl border px-2 text-[11px] font-semibold transition sm:px-3 sm:text-xs ${
                   volunteerActive
                     ? 'border-primary bg-primary-container text-primary shadow-sm'
                     : 'border-border bg-bg text-fg hover:bg-surface-variant'
                 }`}
               >
                 <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">{volunteerButtonLabel}</span>
+                <span className="min-w-0 flex-1 truncate text-left">{volunteerButtonLabel}</span>
                 <ChevronDown
                   className={`h-3.5 w-3.5 shrink-0 transition-transform ${
                     volunteerOpen ? 'rotate-180' : ''
@@ -412,18 +415,18 @@ export const SearchFilterBar: React.FC<{
                   };
                 })
               }
-              className={`flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
+              className={`flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border px-2 text-[11px] font-semibold transition sm:px-3 sm:text-xs ${
                 filter.myPetsOnly
                   ? 'border-primary bg-primary text-on-primary shadow-sm'
                   : 'border-border bg-bg text-fg hover:bg-surface-variant'
               }`}
             >
-              <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+              <Heart className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{strings.myPetsToggle}</span>
             </button>
 
             {/* Sort Selector */}
-            <label className="relative ml-auto flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl border border-border bg-bg px-2.5 text-xs font-semibold text-fg">
+            <label className="relative flex min-h-[38px] min-w-0 max-w-[128px] shrink items-center gap-1 rounded-xl border border-border bg-bg px-2 text-[11px] font-semibold text-fg sm:max-w-none sm:px-2.5 sm:text-xs">
               <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
               <span className="sr-only">{strings.sortLabel}</span>
               <select
@@ -436,7 +439,7 @@ export const SearchFilterBar: React.FC<{
                     sortBy: e.target.value as AnimalSortOption
                   }))
                 }
-                className="min-h-[36px] bg-transparent pr-1 text-xs font-semibold text-fg focus:outline-none"
+                className="min-h-[36px] w-full min-w-0 truncate bg-transparent pr-0.5 text-[11px] font-semibold text-fg focus:outline-none sm:text-xs"
               >
                 {SORT_OPTIONS.map((opt) => (
                   <option key={opt} value={opt}>

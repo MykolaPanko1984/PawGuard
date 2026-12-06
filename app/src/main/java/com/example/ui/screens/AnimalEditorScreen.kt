@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -1367,17 +1369,23 @@ fun AnimalEditorScreen(
                             keyboardActions = KeyboardActions(onDone = { commitTagInput(newTagInput) }),
                             modifier = Modifier
                                 .weight(1f)
+                                .widthIn(min = 0.dp)
                                 .testTag("editor_custom_tag_input")
                         )
                         Button(
                             onClick = { commitTagInput(newTagInput) },
                             enabled = newTagInput.isNotBlank() && customTags.size < MAX_ANIMAL_TAGS,
                             shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("editor_add_tag_button")
                         ) {
-                            Text(strings.addBtn)
+                            Text(
+                                text = strings.addBtn,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
 
