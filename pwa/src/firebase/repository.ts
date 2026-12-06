@@ -870,6 +870,45 @@ export async function updateAnimalStatus(
   await commitBatchWithOfflineSupport(batch, callbacks);
 }
 
+export async function updateAnimalLocation(
+  db: Firestore,
+  actor: UserProfile,
+  existing: AnimalRecord,
+  latitude: number,
+  longitude: number,
+  callbacks: OfflineWriteCallbacks
+): Promise<void> {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    throw new Error('Invalid GPS coordinates');
+  }
+  const safeLatitude = Math.max(-85, Math.min(85, latitude));
+  const safeLongitude = Math.max(-180, Math.min(180, longitude));
+  const nextHistory = buildNextUpdateHistory(existing, actor.uid, actor.displayName);
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'animals', existing.id), {
+    latitude: safeLatitude,
+    longitude: safeLongitude,
+    updatedByUid: actor.uid,
+    updatedByName: actor.displayName.slice(0, 80),
+    updatedAt: serverTimestamp(),
+    updateHistory: nextHistory
+  });
+
+  batch.set(doc(db, 'activity_logs', generateDocId('log')), {
+    actorUid: actor.uid,
+    actorName: actor.displayName.slice(0, 80),
+    actorRole: actor.role,
+    action: 'ANIMAL_UPDATED',
+    targetId: existing.id,
+    targetName: existing.name.slice(0, 120),
+    details: `Moved map pin to ${safeLatitude.toFixed(5)}, ${safeLongitude.toFixed(5)}`.slice(0, 500),
+    createdAt: serverTimestamp()
+  });
+
+  await commitBatchWithOfflineSupport(batch, callbacks);
+}
+
 export async function deleteAnimalRecord(
   db: Firestore,
   actor: UserProfile,

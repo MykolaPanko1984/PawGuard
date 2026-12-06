@@ -1,12 +1,15 @@
 package com.example
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import com.example.localization.EnStrings
 import com.example.localization.LocalAppStrings
 import com.example.model.AnimalRecord
@@ -155,5 +158,104 @@ class MapPinSpreadRobolectricTest {
         composeTestRule.onNodeWithTag("map_spot_next_btn").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("map_spot_counter").assertTextContains("2/4")
+    }
+
+    @Test
+    fun rescueMapScreen_movePinFlow_supportsCancelAndSavesRepositionedCoordinates() {
+        val pet = makeAnimal("move_1", "Malyi", 48.9009, 24.7508)
+        var savedTriple: Triple<String, Double, Double>? = null
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides EnStrings) {
+                PawGuardTheme {
+                    RescueMapScreen(
+                        animals = listOf(pet),
+                        filters = AnimalFilters(),
+                        userRole = UserRole.VOLUNTEER,
+                        onStatusFilterChange = {},
+                        onToggleUrgentOnly = {},
+                        onUpdateAnimalStatus = { _, _ -> },
+                        onOpenAnimalDetail = {},
+                        onAddAnimalAtLocation = { _, _ -> },
+                        onShowMessage = {},
+                        onUpdateAnimalLocation = { animal, lat, lon, onDone ->
+                            savedTriple = Triple(animal.id, lat, lon)
+                            onDone(true)
+                        }
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("map_pin_move_1", useUnmergedTree = true).performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("map_preview_move_pin_btn").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+
+        // Move mode shows top banner, draggable pin, and bottom Save/Cancel card
+        composeTestRule.onNodeWithTag("map_move_pin_banner").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("map_moving_pin", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("map_move_pin_card").assertIsDisplayed()
+
+        // Cancel restores preview card without invoking save
+        composeTestRule.onNodeWithTag("map_move_pin_cancel_btn").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(null, savedTriple)
+        composeTestRule.onNodeWithTag("map_preview_card").assertIsDisplayed()
+
+        // Re-enter move mode, tap a new location on the map, and save
+        composeTestRule.onNodeWithTag("map_preview_move_pin_btn").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("rescue_map_canvas").performTouchInput {
+            click(Offset(center.x + 90f, center.y - 70f))
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("map_move_pin_save_btn").performClick()
+        composeTestRule.waitForIdle()
+
+        val saved = savedTriple
+        assertTrue("Expected onUpdateAnimalLocation callback to be called", saved != null)
+        assertEquals("move_1", saved!!.first)
+        assertTrue(
+            "Expected tapped map coordinates to differ from original pin coordinates",
+            hypot(saved.second - pet.latitude, saved.third - pet.longitude) > 0.0001
+        )
+        composeTestRule.onNodeWithTag("map_preview_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun rescueMapScreen_movePinButton_respectsRbacAndPlacedLock() {
+        val placedPet = makeAnimal("placed_1", "Lucky", 48.9009, 24.7508).copy(
+            status = AnimalStatus.PLACED.name
+        )
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides EnStrings) {
+                PawGuardTheme {
+                    RescueMapScreen(
+                        animals = listOf(placedPet),
+                        filters = AnimalFilters(),
+                        userRole = UserRole.VOLUNTEER,
+                        onStatusFilterChange = {},
+                        onToggleUrgentOnly = {},
+                        onUpdateAnimalStatus = { _, _ -> },
+                        onOpenAnimalDetail = {},
+                        onAddAnimalAtLocation = { _, _ -> },
+                        onShowMessage = {}
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("map_pin_placed_1", useUnmergedTree = true).performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("map_preview_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("map_preview_move_pin_btn").assertDoesNotExist()
     }
 }

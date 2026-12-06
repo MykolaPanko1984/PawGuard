@@ -68,6 +68,21 @@ interface PawGuardRepositoryContract {
         fosterAddress: String? = null
     ): Result<WriteOutcome>
 
+    suspend fun updateAnimalLocation(
+        animal: AnimalRecord,
+        latitude: Double,
+        longitude: Double,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> = updateAnimal(
+        animal = animal.copy(latitude = latitude, longitude = longitude),
+        newMediaDrafts = emptyList(),
+        totalPhotoCount = animal.photoCount.toInt(),
+        totalVideoCount = animal.videoCount.toInt(),
+        actorRole = actorRole,
+        isOnline = isOnline
+    )
+
     suspend fun deleteAnimal(
         animal: AnimalRecord,
         actorRole: UserRole,

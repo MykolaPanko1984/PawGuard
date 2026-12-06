@@ -768,6 +768,9 @@ internal fun PawGuardAuthenticatedShell(
                                             fosterPhone = phone,
                                             fosterAddress = address
                                         )
+                                    },
+                                    onUpdateAnimalLocation = { animal, lat, lon, onComplete ->
+                                        viewModel.updateAnimalLocation(animal, lat, lon, onComplete)
                                     }
                                 )
                                 PawGuardTab.ANIMALS -> AnimalsListScreen(

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
   AlertTriangle,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -9,6 +10,7 @@ import {
   Crosshair,
   ListOrdered,
   MapPin,
+  Move,
   Navigation,
   Plus,
   RotateCcw,
@@ -16,6 +18,7 @@ import {
   X
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { updateAnimalLocation } from '../firebase/repository';
 import {
   AnimalRecord,
   STATUS_COLORS,
@@ -105,6 +108,8 @@ export const RescueMapView: React.FC<{
   onCreateAtLocation: (lat: number, lng: number) => void;
 }> = ({ onCreateAtLocation }) => {
   const {
+    firebase,
+    profile,
     animals,
     filteredAnimals,
     filter,
@@ -112,6 +117,7 @@ export const RescueMapView: React.FC<{
     clearFilters,
     isPending,
     canWrite,
+    isAdmin,
     isOnline,
     user,
     setSelectedAnimalId,
@@ -129,6 +135,8 @@ export const RescueMapView: React.FC<{
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
+  const movingMarkerRef = useRef<L.Marker | null>(null);
+  const isDraggingPinRef = useRef(false);
   const userMarkerRef = useRef<L.CircleMarker | null>(null);
   const lastFittedFilterKeyRef = useRef<string | null>(null);
 
@@ -137,10 +145,18 @@ export const RescueMapView: React.FC<{
     resolveFallbackMapCenter(initialSavedCenterRef.current, [])
   );
   const [previewAnimal, setPreviewAnimal] = useState<AnimalRecord | null>(null);
+  const [movingPin, setMovingPin] = useState<{
+    animal: AnimalRecord;
+    lat: number;
+    lng: number;
+  } | null>(null);
+  const [savingPinLocation, setSavingPinLocation] = useState(false);
   const [sheetExpanded, setSheetExpanded] = useState(false);
   const [locating, setLocating] = useState(false);
   const [tileErrors, setTileErrors] = useState(0);
   const [pinMode, setPinMode] = useState(false);
+  const isMovingPinRef = useRef(false);
+  isMovingPinRef.current = movingPin !== null;
 
   const showOfflineOverlay = !isOnline || tileErrors >= 4;
 
@@ -246,12 +262,18 @@ export const RescueMapView: React.FC<{
     };
   }, [storageKey]);
 
-  // Wire tap-to-pin click handler
+  // Wire tap-to-pin & move-pin click handler
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     const onClick = (e: L.LeafletMouseEvent) => {
-      if ((pinMode || isPending) && canWrite) {
+      if (movingPin) {
+        if (!savingPinLocation) {
+          setMovingPin((prev) =>
+            prev ? { ...prev, lat: e.latlng.lat, lng: e.latlng.lng } : null
+          );
+        }
+      } else if ((pinMode || isPending) && canWrite) {
         setPinMode(false);
         onCreateAtLocation(e.latlng.lat, e.latlng.lng);
       } else {
@@ -262,7 +284,61 @@ export const RescueMapView: React.FC<{
     return () => {
       map.off('click', onClick);
     };
-  }, [pinMode, isPending, canWrite, onCreateAtLocation]);
+  }, [movingPin !== null, savingPinLocation, pinMode, isPending, canWrite, onCreateAtLocation]);
+
+  // Manage dedicated draggable Leaflet marker when moving an existing pet pin
+  const movingAnimalId = movingPin?.animal.id ?? null;
+  const movingAnimalSpecies = movingPin?.animal.species ?? 'DOG';
+  useEffect(() => {
+    const map = mapRef.current;
+    if (movingMarkerRef.current) {
+      movingMarkerRef.current.remove();
+      movingMarkerRef.current = null;
+    }
+    if (!map || !movingAnimalId || !movingPin) return;
+
+    const icon = L.divIcon({
+      className: 'pawguard-pin-icon',
+      iconSize: [48, 48],
+      iconAnchor: [24, 24],
+      html: `<div data-testid="map_moving_pin" style="width:46px;height:46px;border-radius:9999px;background:#D96B43;color:#fff;border:3px solid #FDE68A;box-shadow:0 6px 18px rgba(0,0,0,0.42);display:flex;align-items:center;justify-content:center;font-size:20px;cursor:grab;">${
+        movingAnimalSpecies === 'CAT' ? '🐱' : '🐶'
+      }</div>`
+    });
+    const marker = L.marker([movingPin.lat, movingPin.lng], {
+      icon,
+      draggable: true,
+      zIndexOffset: 2000
+    });
+    marker.on('dragstart', () => {
+      isDraggingPinRef.current = true;
+    });
+    marker.on('drag', () => {
+      const pos = marker.getLatLng();
+      setMovingPin((prev) => (prev ? { ...prev, lat: pos.lat, lng: pos.lng } : null));
+    });
+    marker.on('dragend', () => {
+      isDraggingPinRef.current = false;
+      const pos = marker.getLatLng();
+      setMovingPin((prev) => (prev ? { ...prev, lat: pos.lat, lng: pos.lng } : null));
+    });
+    marker.addTo(map);
+    movingMarkerRef.current = marker;
+
+    return () => {
+      isDraggingPinRef.current = false;
+      marker.remove();
+      if (movingMarkerRef.current === marker) {
+        movingMarkerRef.current = null;
+      }
+    };
+  }, [movingAnimalId, movingAnimalSpecies]);
+
+  // Keep draggable marker synced when user taps the map to reposition it
+  useEffect(() => {
+    if (!movingMarkerRef.current || !movingPin || isDraggingPinRef.current) return;
+    movingMarkerRef.current.setLatLng([movingPin.lat, movingPin.lng]);
+  }, [movingPin?.lat, movingPin?.lng]);
 
   // Smart auto-fit bounds ONLY when active filter criteria change (never fights manual panning)
   const filterBoundsKey = useMemo(
@@ -332,14 +408,22 @@ export const RescueMapView: React.FC<{
     }
   }, [filterBoundsKey, filteredAnimals, isPending, startupCenterReady, storageKey]);
 
+  const staticMapAnimals = useMemo(
+    () =>
+      movingAnimalId
+        ? filteredAnimals.filter((a) => a.id !== movingAnimalId)
+        : filteredAnimals,
+    [filteredAnimals, movingAnimalId]
+  );
+
   const clusters = useMemo(
-    () => (isPending || zoom >= 15 ? [] : clusterAnimalsByZoom(filteredAnimals, zoom)),
-    [filteredAnimals, isPending, zoom]
+    () => (isPending || zoom >= 15 ? [] : clusterAnimalsByZoom(staticMapAnimals, zoom)),
+    [staticMapAnimals, isPending, zoom]
   );
 
   const spreadPlacements = useMemo(
-    () => (isPending ? [] : spreadOverlappingPins(filteredAnimals, Math.max(zoom, 15))),
-    [filteredAnimals, isPending, zoom]
+    () => (isPending ? [] : spreadOverlappingPins(staticMapAnimals, Math.max(zoom, 15))),
+    [staticMapAnimals, isPending, zoom]
   );
 
   const sameSpotAnimals = useMemo(() => {
@@ -422,6 +506,7 @@ export const RescueMapView: React.FC<{
           });
           marker.on('click', (ev) => {
             L.DomEvent.stopPropagation(ev);
+            if (isMovingPinRef.current) return;
             setSheetExpanded(false);
             setPreviewAnimal(animal);
           });
@@ -455,6 +540,7 @@ export const RescueMapView: React.FC<{
       });
       marker.on('click', (ev) => {
         L.DomEvent.stopPropagation(ev);
+        if (isMovingPinRef.current) return;
         setSheetExpanded(false);
         setPreviewAnimal(animal);
       });
@@ -512,24 +598,95 @@ export const RescueMapView: React.FC<{
     }
   };
 
+  const handleStartMovePin = (animal: AnimalRecord) => {
+    setPinMode(false);
+    setSheetExpanded(false);
+    setMovingPin({
+      animal,
+      lat: animal.latitude,
+      lng: animal.longitude
+    });
+    const map = mapRef.current;
+    if (map) {
+      map.setView([animal.latitude, animal.longitude], Math.max(map.getZoom(), 16), {
+        animate: true
+      });
+    }
+  };
+
+  const handleSaveMovedPin = async () => {
+    if (!movingPin || !firebase || !profile || savingPinLocation) return;
+    setSavingPinLocation(true);
+    try {
+      await updateAnimalLocation(
+        firebase.db,
+        profile,
+        movingPin.animal,
+        movingPin.lat,
+        movingPin.lng,
+        {
+          onFailure: (err) => {
+            showToast(`${strings.pinLocationSaveFailed}: ${err.message}`);
+          }
+        }
+      );
+      const updated: AnimalRecord = {
+        ...movingPin.animal,
+        latitude: movingPin.lat,
+        longitude: movingPin.lng
+      };
+      setMovingPin(null);
+      setPreviewAnimal(updated);
+      showToast(strings.pinLocationSaved);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : strings.pinLocationSaveFailed;
+      showToast(`${strings.pinLocationSaveFailed}: ${msg}`);
+    } finally {
+      setSavingPinLocation(false);
+    }
+  };
+
   const showEmptyFilterBanner =
-    !isPending && animals.length > 0 && filteredAnimals.length === 0 && activeFilterCount > 0;
+    !isPending &&
+    !movingPin &&
+    animals.length > 0 &&
+    filteredAnimals.length === 0 &&
+    activeFilterCount > 0;
   const showSortedSheet =
-    !isPending && !previewAnimal && !showOfflineOverlay && filteredAnimals.length > 0;
+    !isPending &&
+    !movingPin &&
+    !previewAnimal &&
+    !showOfflineOverlay &&
+    filteredAnimals.length > 0;
+  const canMovePreviewPin = Boolean(
+    previewAnimal && !isPending && canWrite && (previewAnimal.status !== 'PLACED' || isAdmin)
+  );
 
   return (
     <div className="relative isolate flex h-full w-full flex-col overflow-hidden">
-      {/* Floating unified search bar (or Pending Approval banner) */}
+      {/* Floating unified search bar (or Pending Approval / Move Pin banner) */}
       <div className="pointer-events-none absolute inset-x-2.5 top-2 z-[420]">
         <div className="mx-auto flex max-w-xl flex-col items-center gap-1.5">
-          <div className="pointer-events-auto w-full">
-            {isPending ? (
-              <PendingApprovalBanner strings={strings} subtitle={strings.pendingEmptyMapSubtitle} />
-            ) : (
-              <SearchFilterBar compact searchInputTestId="map_search_input" />
-            )}
-          </div>
-          {pinMode && (
+          {movingPin ? (
+            <div
+              data-testid="map_move_pin_banner"
+              className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-secondary px-4 py-2.5 text-xs font-semibold text-white shadow-lg"
+            >
+              <Move className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                {strings.movePinHint} · {movingPin.animal.name}
+              </span>
+            </div>
+          ) : (
+            <div className="pointer-events-auto w-full">
+              {isPending ? (
+                <PendingApprovalBanner strings={strings} subtitle={strings.pendingEmptyMapSubtitle} />
+              ) : (
+                <SearchFilterBar compact searchInputTestId="map_search_input" />
+              )}
+            </div>
+          )}
+          {pinMode && !movingPin && (
             <div className="pointer-events-auto rounded-full bg-primary px-4 py-2 text-xs font-semibold text-on-primary shadow-lg">
               {strings.tapMapToPin}
             </div>
@@ -646,49 +803,51 @@ export const RescueMapView: React.FC<{
       )}
 
       {/* Floating Map Action Controls */}
-      <div className="absolute bottom-4 right-3 z-[440] flex flex-col gap-2.5">
-        <button
-          type="button"
-          onClick={handleLocateMe}
-          disabled={locating}
-          data-testid="map_my_gps_button"
-          aria-label={strings.myGps}
-          className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-surface text-primary shadow-lg hover:bg-surface-variant active:scale-95"
-        >
-          <Crosshair className={`h-5 w-5 ${locating ? 'animate-spin' : ''}`} />
-        </button>
-
-        {canWrite && (
+      {!movingPin && (
+        <div className="absolute bottom-4 right-3 z-[440] flex flex-col gap-2.5">
           <button
             type="button"
-            onClick={() => setPinMode((prev) => !prev)}
-            data-testid="map_pin_mode_button"
-            aria-label={strings.tapMapToPin}
-            className={`flex h-12 w-12 items-center justify-center rounded-2xl shadow-lg active:scale-95 ${
-              pinMode
-                ? 'bg-secondary text-white'
-                : 'border border-border bg-surface text-primary hover:bg-surface-variant'
-            }`}
+            onClick={handleLocateMe}
+            disabled={locating}
+            data-testid="map_my_gps_button"
+            aria-label={strings.myGps}
+            className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-surface text-primary shadow-lg hover:bg-surface-variant active:scale-95"
           >
-            <MapPin className="h-5 w-5" />
+            <Crosshair className={`h-5 w-5 ${locating ? 'animate-spin' : ''}`} />
           </button>
-        )}
 
-        {canWrite && (
-          <button
-            type="button"
-            onClick={() => onCreateAtLocation(center.lat, center.lng)}
-            data-testid="map_add_animal_fab"
-            aria-label={strings.addAnimal}
-            className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-on-primary shadow-xl transition hover:opacity-95 active:scale-95"
-          >
-            <Plus className="h-6 w-6" />
-          </button>
-        )}
-      </div>
+          {canWrite && (
+            <button
+              type="button"
+              onClick={() => setPinMode((prev) => !prev)}
+              data-testid="map_pin_mode_button"
+              aria-label={strings.tapMapToPin}
+              className={`flex h-12 w-12 items-center justify-center rounded-2xl shadow-lg active:scale-95 ${
+                pinMode
+                  ? 'bg-secondary text-white'
+                  : 'border border-border bg-surface text-primary hover:bg-surface-variant'
+              }`}
+            >
+              <MapPin className="h-5 w-5" />
+            </button>
+          )}
+
+          {canWrite && (
+            <button
+              type="button"
+              onClick={() => onCreateAtLocation(center.lat, center.lng)}
+              data-testid="map_add_animal_fab"
+              aria-label={strings.addAnimal}
+              className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-on-primary shadow-xl transition hover:opacity-95 active:scale-95"
+            >
+              <Plus className="h-6 w-6" />
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Bottom pin preview sheet */}
-      {previewAnimal && (
+      {previewAnimal && !movingPin && (
         <div
           data-testid="map_preview_card"
           className="absolute inset-x-3 bottom-4 z-[460] mx-auto max-w-xl rounded-2xl border border-border bg-surface p-3.5 shadow-2xl"
@@ -796,7 +955,7 @@ export const RescueMapView: React.FC<{
             </div>
           </div>
 
-          <div className="mt-3 flex items-center gap-2">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setSelectedAnimalId(previewAnimal.id)}
@@ -804,6 +963,17 @@ export const RescueMapView: React.FC<{
             >
               {strings.tabAnimals} / Details
             </button>
+            {canMovePreviewPin && (
+              <button
+                type="button"
+                data-testid="map_preview_move_pin_btn"
+                onClick={() => handleStartMovePin(previewAnimal)}
+                className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-primary/40 bg-primary/10 px-3.5 text-xs font-semibold text-primary hover:bg-primary/15"
+              >
+                <Move className="h-4 w-4" aria-hidden="true" />
+                <span>{strings.movePin}</span>
+              </button>
+            )}
             <a
               href={buildExternalMapsUrl(
                 previewAnimal.latitude,
@@ -817,6 +987,56 @@ export const RescueMapView: React.FC<{
               <Navigation className="h-4 w-4 text-primary" />
               <span>{strings.openInMaps}</span>
             </a>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom Move Pin confirmation card */}
+      {movingPin && (
+        <div
+          data-testid="map_move_pin_card"
+          className="absolute inset-x-3 bottom-4 z-[470] mx-auto max-w-xl rounded-2xl border border-border bg-surface p-3.5 shadow-2xl"
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary/15 text-secondary">
+              <Move className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-display text-sm font-bold text-fg">
+                {strings.movePin}: {movingPin.animal.name}
+              </p>
+              <p
+                data-testid="map_move_pin_coords"
+                className="font-mono text-xs text-muted-fg tabular-nums"
+              >
+                {movingPin.lat.toFixed(5)}, {movingPin.lng.toFixed(5)}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-3 flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="map_move_pin_cancel_btn"
+              disabled={savingPinLocation}
+              onClick={() => {
+                setPreviewAnimal(movingPin.animal);
+                setMovingPin(null);
+              }}
+              className="min-h-[44px] flex-1 rounded-xl border border-border bg-bg px-4 text-sm font-semibold text-fg hover:bg-surface-variant disabled:opacity-60"
+            >
+              {strings.cancel}
+            </button>
+            <button
+              type="button"
+              data-testid="map_move_pin_save_btn"
+              disabled={savingPinLocation}
+              onClick={() => void handleSaveMovedPin()}
+              className="flex min-h-[44px] flex-[1.3] items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-semibold text-on-primary hover:opacity-95 disabled:opacity-60"
+            >
+              <Check className="h-4 w-4" aria-hidden="true" />
+              <span>{savingPinLocation ? strings.saving : strings.savePinLocation}</span>
+            </button>
           </div>
         </div>
       )}

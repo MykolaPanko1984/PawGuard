@@ -70,6 +70,11 @@ interface AppStrings {
     val noAnimalsTitle: String
     val noAnimalsSubtitle: String
     val tapMapToPinHint: String
+    val movePin: String
+    val movePinHint: String
+    val savePinLocation: String
+    val pinLocationSaved: String
+    val pinLocationSaveFailed: String
     val useMyLocation: String
     val locatingGps: String
     val locationPermissionDenied: String
@@ -414,6 +419,11 @@ object EnStrings : AppStrings {
     override val noAnimalsTitle = "No animals tracked yet"
     override val noAnimalsSubtitle = "Tap the + button to pin a homeless dog or cat on the rescue map or scan a veterinary medical card."
     override val tapMapToPinHint = "Tap map to set location pin"
+    override val movePin = "Move Pin"
+    override val movePinHint = "Drag pin or tap map to set new spot"
+    override val savePinLocation = "Save Location"
+    override val pinLocationSaved = "Pin location saved"
+    override val pinLocationSaveFailed = "Could not save pin location"
     override val useMyLocation = "Use My GPS"
     override val locatingGps = "Locating..."
     override val locationPermissionDenied = "Location permission denied. Tap the map to place a pin manually."
@@ -741,6 +751,11 @@ object UkStrings : AppStrings {
     override val noAnimalsTitle = "Тварин ще не додано"
     override val noAnimalsSubtitle = "Натисніть +, щоб позначити безпритульного собаку чи кота на мапі або відсканувати медкартку."
     override val tapMapToPinHint = "Торкніться мапи, щоб поставити мітку"
+    override val movePin = "Перемістити"
+    override val movePinHint = "Перетягніть мітку або торкніться мапи"
+    override val savePinLocation = "Зберегти локацію"
+    override val pinLocationSaved = "Локацію мітки збережено"
+    override val pinLocationSaveFailed = "Не вдалося зберегти локацію мітки"
     override val useMyLocation = "Моя GPS-локація"
     override val locatingGps = "Визначення..."
     override val locationPermissionDenied = "Доступ до геолокації відхилено. Поставте мітку на мапі вручну."

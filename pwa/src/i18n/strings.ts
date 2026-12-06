@@ -58,6 +58,11 @@ export interface PwaStrings {
   gpsLocating: string;
   gpsError: string;
   tapMapToPin: string;
+  movePin: string;
+  movePinHint: string;
+  savePinLocation: string;
+  pinLocationSaved: string;
+  pinLocationSaveFailed: string;
   openInMaps: string;
   offlineMapTitle: string;
   offlineMapSubtitle: string;
@@ -286,6 +291,11 @@ export const EN_STRINGS: PwaStrings = {
   gpsLocating: 'Locating…',
   gpsError: 'Unable to read GPS location. Check Safari Location permissions.',
   tapMapToPin: 'Tap map to pin',
+  movePin: 'Move Pin',
+  movePinHint: 'Drag pin or tap map to set new spot',
+  savePinLocation: 'Save Location',
+  pinLocationSaved: 'Pin location saved',
+  pinLocationSaveFailed: 'Could not save pin location',
   openInMaps: 'Open in Maps',
   offlineMapTitle: 'Offline map mode',
   offlineMapSubtitle:
@@ -570,6 +580,11 @@ export const UK_STRINGS: PwaStrings = {
   gpsLocating: 'Визначення…',
   gpsError: 'Не вдалося визначити GPS. Перевірте доступ Safari до геолокації.',
   tapMapToPin: 'Натисніть на мапу для піну',
+  movePin: 'Перемістити',
+  movePinHint: 'Перетягніть мітку або торкніться мапи',
+  savePinLocation: 'Зберегти локацію',
+  pinLocationSaved: 'Локацію мітки збережено',
+  pinLocationSaveFailed: 'Не вдалося зберегти локацію мітки',
   openInMaps: 'Відкрити в Картах',
   offlineMapTitle: 'Офлайн-режим мапи',
   offlineMapSubtitle:

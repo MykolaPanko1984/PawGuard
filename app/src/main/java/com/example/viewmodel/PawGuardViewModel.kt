@@ -1076,6 +1076,65 @@ class PawGuardViewModel(
         }
     }
 
+    fun updateAnimalLocation(
+        animal: AnimalRecord,
+        latitude: Double,
+        longitude: Double,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val strings = stringsFor(language.value)
+        if (accountStatus.value != AccountAccessState.APPROVED) {
+            _snackbarMessages.tryEmit(strings.pendingApprovalSubtitle)
+            onComplete(false)
+            return
+        }
+        val role = currentUserRole.value
+        if (!role.canWrite()) {
+            _snackbarMessages.tryEmit(strings.viewerReadOnlyNotice)
+            onComplete(false)
+            return
+        }
+        if (animal.resolvedStatus() == AnimalStatus.PLACED && role != UserRole.ADMIN) {
+            _snackbarMessages.tryEmit(strings.placedLockNotice)
+            onComplete(false)
+            return
+        }
+        if (!latitude.isFinite() || !longitude.isFinite()) {
+            _snackbarMessages.tryEmit(strings.pinLocationSaveFailed)
+            onComplete(false)
+            return
+        }
+        val safeLat = latitude.coerceIn(-85.0, 85.0)
+        val safeLon = longitude.coerceIn(-180.0, 180.0)
+
+        viewModelScope.launch {
+            val result = repository.updateAnimalLocation(
+                animal = animal,
+                latitude = safeLat,
+                longitude = safeLon,
+                actorRole = role,
+                isOnline = isOnline.value
+            )
+            result.fold(
+                onSuccess = { outcome ->
+                    val msg = if (outcome == WriteOutcome.QUEUED_OFFLINE) {
+                        strings.savedOfflineMessage
+                    } else {
+                        strings.pinLocationSaved
+                    }
+                    _snackbarMessages.tryEmit(msg)
+                    onComplete(true)
+                },
+                onFailure = { e ->
+                    _snackbarMessages.tryEmit(
+                        e.localizedMessage?.takeIf { it.isNotBlank() } ?: strings.pinLocationSaveFailed
+                    )
+                    onComplete(false)
+                }
+            )
+        }
+    }
+
     fun deleteAnimal(animal: AnimalRecord, onDeleted: () -> Unit) {
         val strings = stringsFor(language.value)
         if (accountStatus.value != AccountAccessState.APPROVED) {

@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -39,9 +40,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.AddLocationAlt
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EditLocationAlt
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Home
@@ -54,6 +57,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -218,7 +222,8 @@ fun RescueMapScreen(
     onSterilizationFilterChange: (SterilizationStatus?) -> Unit = {},
     onSortChange: (AnimalSortOption) -> Unit = {},
     onUpdateAnimalStatusWithAdopter: ((AnimalRecord, AnimalStatus, String?, String?, String?) -> Unit)? = null,
-    onUpdateAnimalStatusWithFoster: ((AnimalRecord, AnimalStatus, String?, String?, String?) -> Unit)? = null
+    onUpdateAnimalStatusWithFoster: ((AnimalRecord, AnimalStatus, String?, String?, String?) -> Unit)? = null,
+    onUpdateAnimalLocation: ((AnimalRecord, Double, Double, (Boolean) -> Unit) -> Unit)? = null
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -253,6 +258,17 @@ fun RescueMapScreen(
     var fitZoom by rememberSaveable { mutableStateOf<Int?>(null) }
     var cameraRequestNonce by rememberSaveable { mutableIntStateOf(0) }
     var lastFittedFilterKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var movingPinAnimal by remember { mutableStateOf<AnimalRecord?>(null) }
+    var movingPinLat by remember { mutableDoubleStateOf(DEFAULT_MAP_LATITUDE) }
+    var movingPinLon by remember { mutableDoubleStateOf(DEFAULT_MAP_LONGITUDE) }
+    var isSavingPinLocation by remember { mutableStateOf(false) }
+    val isMovingPin = movingPinAnimal != null
+
+    BackHandler(enabled = isMovingPin && !isSavingPinLocation) {
+        val restoredId = movingPinAnimal?.id
+        movingPinAnimal = null
+        selectedPinId = restoredId
+    }
 
     // Keep selectedPin & co-located sibling list fresh when Firestore or filters update
     val liveSelectedPin = selectedPinId?.let { id ->
@@ -417,13 +433,22 @@ fun RescueMapScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         InteractiveRescueMap(
             animals = if (isPendingUser) emptyList() else animals,
-            selectedAnimalId = if (isPendingUser) null else liveSelectedPin?.id,
+            selectedAnimalId = if (isPendingUser || isMovingPin) null else liveSelectedPin?.id,
             centerLat = mapCenterLat,
             centerLon = mapCenterLon,
             fitZoom = fitZoom,
             cameraRequestNonce = cameraRequestNonce,
+            movingAnimalId = movingPinAnimal?.id,
+            movingPinLat = movingPinLat,
+            movingPinLon = movingPinLon,
+            onMovingPinDrag = { lat, lon ->
+                if (!isSavingPinLocation) {
+                    movingPinLat = lat
+                    movingPinLon = lon
+                }
+            },
             onAnimalPinClick = { animal ->
-                if (!isPendingUser) {
+                if (!isPendingUser && !isMovingPin) {
                     resultsSheetExpanded = false
                     selectedPinId = animal.id
                     mapCenterLat = animal.latitude
@@ -434,12 +459,17 @@ fun RescueMapScreen(
                 }
             },
             onAnimalPinClickWithSiblings = { _, siblings ->
-                if (!isPendingUser) {
+                if (!isPendingUser && !isMovingPin) {
                     coLocatedPinIds = if (siblings.size > 1) siblings.map { it.id } else emptyList()
                 }
             },
             onMapTap = { lat, lon ->
-                if (isPendingUser && userRole.canWrite()) {
+                if (isMovingPin) {
+                    if (!isSavingPinLocation) {
+                        movingPinLat = lat
+                        movingPinLon = lon
+                    }
+                } else if (isPendingUser && userRole.canWrite()) {
                     mapCenterLat = lat
                     mapCenterLon = lon
                     hasInitialCenterResolved = true
@@ -461,7 +491,7 @@ fun RescueMapScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Top floating unified search + filter overlay (or Pending Approval banner)
+        // Top floating unified search + filter overlay (or Pending Approval / Move Pin banner)
         if (isPendingUser) {
             Box(
                 modifier = Modifier
@@ -470,6 +500,37 @@ fun RescueMapScreen(
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 PendingApprovalBanner(subtitle = strings.pendingEmptyMapSubtitle)
+            }
+        } else if (isMovingPin) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.secondary,
+                contentColor = MaterialTheme.colorScheme.onSecondary,
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .zIndex(5f)
+                    .testTag("map_move_pin_banner")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.EditLocationAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "${strings.movePinHint} • ${movingPinAnimal?.name.orEmpty()}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         } else {
             Column(
@@ -838,7 +899,7 @@ fun RescueMapScreen(
         }
 
         // Collapsible Sorted Results Sheet (reflects active sort order on Map view)
-        if (!isPendingUser && liveSelectedPin == null && animals.isNotEmpty()) {
+        if (!isPendingUser && !isMovingPin && liveSelectedPin == null && animals.isNotEmpty()) {
             Surface(
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
                 shape = RoundedCornerShape(20.dp),
@@ -967,7 +1028,7 @@ fun RescueMapScreen(
         }
 
         // FAB to drop a new animal pin (for Admins & Volunteers)
-        if (userRole.canWrite() && (isPendingUser || liveSelectedPin == null)) {
+        if (userRole.canWrite() && !isMovingPin && (isPendingUser || liveSelectedPin == null)) {
             FloatingActionButton(
                 onClick = { onAddAnimalAtLocation(mapCenterLat, mapCenterLon) },
                 containerColor = MaterialTheme.colorScheme.secondary,
@@ -986,7 +1047,7 @@ fun RescueMapScreen(
 
         // Selected Animal Preview Bottom Card
         AnimatedVisibility(
-            visible = liveSelectedPin != null,
+            visible = liveSelectedPin != null && !isMovingPin,
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
             exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
             modifier = Modifier
@@ -1221,7 +1282,40 @@ fun RescueMapScreen(
                             }
                         }
 
-                        Spacer(Modifier.height(12.dp))
+                        if (canEditStatus) {
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    movingPinAnimal = animal
+                                    movingPinLat = animal.safeLatitude()
+                                    movingPinLon = animal.safeLongitude()
+                                    mapCenterLat = animal.safeLatitude()
+                                    mapCenterLon = animal.safeLongitude()
+                                    fitZoom = 16
+                                    cameraRequestNonce++
+                                    hasInitialCenterResolved = true
+                                    hasUserMovedMap = true
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("map_preview_move_pin_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.EditLocationAlt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = strings.movePin,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
 
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1264,6 +1358,141 @@ fun RescueMapScreen(
                             ) {
                                 Text(
                                     text = strings.viewDetails,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Move Pin Confirmation Bottom Card
+        AnimatedVisibility(
+            visible = isMovingPin,
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(12.dp)
+                .zIndex(5f)
+        ) {
+            movingPinAnimal?.let { target ->
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shadowElevation = 10.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("map_move_pin_card")
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.EditLocationAlt,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${strings.movePin}: ${target.name}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = String.format(Locale.US, "%.5f, %.5f", movingPinLat, movingPinLon),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("map_move_pin_coords")
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    movingPinAnimal = null
+                                    selectedPinId = target.id
+                                },
+                                enabled = !isSavingPinLocation,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("map_move_pin_cancel_btn")
+                            ) {
+                                Text(
+                                    text = strings.cancel,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    if (isSavingPinLocation) return@Button
+                                    isSavingPinLocation = true
+                                    if (onUpdateAnimalLocation != null) {
+                                        onUpdateAnimalLocation(target, movingPinLat, movingPinLon) { success ->
+                                            isSavingPinLocation = false
+                                            if (success) {
+                                                movingPinAnimal = null
+                                                selectedPinId = target.id
+                                                coLocatedPinIds = emptyList()
+                                            }
+                                        }
+                                    } else {
+                                        isSavingPinLocation = false
+                                        movingPinAnimal = null
+                                        selectedPinId = target.id
+                                    }
+                                },
+                                enabled = !isSavingPinLocation,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary
+                                ),
+                                modifier = Modifier
+                                    .weight(1.3f)
+                                    .testTag("map_move_pin_save_btn")
+                            ) {
+                                if (isSavingPinLocation) {
+                                    CircularProgressIndicator(
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = if (isSavingPinLocation) strings.saving else strings.savePinLocation,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )

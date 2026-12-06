@@ -9,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -317,6 +318,10 @@ fun InteractiveRescueMap(
     pickerMode: Boolean = false,
     pickedLat: Double? = null,
     pickedLon: Double? = null,
+    movingAnimalId: String? = null,
+    movingPinLat: Double? = null,
+    movingPinLon: Double? = null,
+    onMovingPinDrag: ((Double, Double) -> Unit)? = null,
     onAnimalPinClick: (AnimalRecord) -> Unit = {},
     onAnimalPinClickWithSiblings: ((AnimalRecord, List<AnimalRecord>) -> Unit)? = null,
     onMapTap: (Double, Double) -> Unit = { _, _ -> },
@@ -338,6 +343,7 @@ fun InteractiveRescueMap(
     var mapLon by rememberSaveable { mutableDoubleStateOf(safeMapLongitude(centerLon)) }
     var zoom by rememberSaveable { mutableIntStateOf(initialZoom.coerceIn(4, 17)) }
     val currentOnMapCenterChange by rememberUpdatedState(onMapCenterChange)
+    val currentOnMapTap by rememberUpdatedState(onMapTap)
 
     LaunchedEffect(centerLat, centerLon, fitZoom, cameraRequestNonce) {
         mapLat = safeMapLatitude(centerLat)
@@ -438,7 +444,7 @@ fun InteractiveRescueMap(
                         val tappedWorldX = curX + (tapOffset.x - widthPx / 2f) / tileSizePx
                         val tappedWorldY = curY + (tapOffset.y - heightPx / 2f) / tileSizePx
                         val (lat, lon) = worldToLatLon(tappedWorldX, tappedWorldY, zoom)
-                        onMapTap(lat, lon)
+                        currentOnMapTap(lat, lon)
                     }
                 }
         } else {
@@ -487,9 +493,12 @@ fun InteractiveRescueMap(
 
             // Compute tight partial-overlap positions so co-located pins stay clickable near their true spot
             val minSeparationPx = with(density) { 20.dp.toPx() }
-            val spreadPins = remember(animals, zoom, tileSizePx, minSeparationPx) {
+            val staticAnimals = remember(animals, movingAnimalId) {
+                if (movingAnimalId == null) animals else animals.filter { it.id != movingAnimalId }
+            }
+            val spreadPins = remember(staticAnimals, zoom, tileSizePx, minSeparationPx) {
                 computeSpreadMapPins(
-                    animals = animals,
+                    animals = staticAnimals,
                     zoom = zoom,
                     tileSizePx = tileSizePx,
                     minSeparationPx = minSeparationPx
@@ -573,6 +582,84 @@ fun InteractiveRescueMap(
                                 color = pinColor
                             )
                         }
+                    }
+                }
+            }
+
+            // Draggable pin marker when repositioning an existing animal on the map
+            if (movingAnimalId != null && movingPinLat?.isFinite() == true && movingPinLon?.isFinite() == true) {
+                val safeMovingLat = movingPinLat.coerceIn(-85.0, 85.0)
+                val safeMovingLon = movingPinLon.coerceIn(-180.0, 180.0)
+                val latestMovingLat by rememberUpdatedState(safeMovingLat)
+                val latestMovingLon by rememberUpdatedState(safeMovingLon)
+                val latestOnMovingPinDrag by rememberUpdatedState(onMovingPinDrag)
+                val (wx, wy) = latLonToWorld(safeMovingLat, safeMovingLon, zoom)
+                val sx = (wx - centerWorldX) * tileSizePx + widthPx / 2f
+                val sy = (wy - centerWorldY) * tileSizePx + heightPx / 2f
+                val pinHalf = with(density) { 26.dp.toPx() }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .zIndex(2000f)
+                        .offset {
+                            IntOffset(
+                                (sx - pinHalf).roundToInt(),
+                                (sy - pinHalf).roundToInt()
+                            )
+                        }
+                        .size(52.dp)
+                        .testTag("map_moving_pin")
+                        .pointerInput(movingAnimalId, zoom, tileSizePx) {
+                            detectDragGestures { change, dragAmount ->
+                                change.consume()
+                                val (curWx, curWy) = latLonToWorld(latestMovingLat, latestMovingLon, zoom)
+                                val (newLat, newLon) = worldToLatLon(
+                                    curWx + (dragAmount.x / tileSizePx),
+                                    curWy + (dragAmount.y / tileSizePx),
+                                    zoom
+                                )
+                                latestOnMovingPinDrag?.invoke(newLat, newLon)
+                            }
+                        }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp * pulseScale)
+                            .clip(CircleShape)
+                            .background(Terracotta.copy(alpha = pulseAlpha))
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = Terracotta,
+                        shadowElevation = 10.dp,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .border(3.dp, Color(0xFFFDE68A), CircleShape)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Pets,
+                                contentDescription = "Move Pin",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .border(1.5.dp, Terracotta, CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PushPin,
+                            contentDescription = null,
+                            tint = Terracotta,
+                            modifier = Modifier.size(11.dp)
+                        )
                     }
                 }
             }

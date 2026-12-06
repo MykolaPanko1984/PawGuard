@@ -816,6 +816,64 @@ class PawGuardRepository(
         }
     }
 
+    override suspend fun updateAnimalLocation(
+        animal: AnimalRecord,
+        latitude: Double,
+        longitude: Double,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> {
+        val path = "animals/${animal.id}"
+        return try {
+            val uid = requireUserId()
+            require(animal.id.isNotBlank()) { "Animal ID must not be blank" }
+            require(latitude.isFinite() && longitude.isFinite()) { "Coordinates must be finite" }
+            val safeLat = latitude.coerceIn(-85.0, 85.0)
+            val safeLon = longitude.coerceIn(-180.0, 180.0)
+            val actorName = currentDisplayName().take(80)
+
+            val docRef = db.collection("animals").document(animal.id)
+            val batch = db.batch()
+            batch.update(
+                docRef,
+                mapOf(
+                    "latitude" to safeLat,
+                    "longitude" to safeLon,
+                    "updatedByUid" to uid,
+                    "updatedByName" to actorName,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                    "updateHistory" to buildNextUpdateHistory(
+                        existing = animal,
+                        fallbackActorUid = uid,
+                        fallbackActorName = actorName
+                    ).map { it.toFirestoreMap() }
+                )
+            )
+            val logId = "log_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+            batch.set(
+                db.collection("activity_logs").document(logId),
+                buildActivityLogPayload(
+                    actorUid = uid,
+                    actorName = actorName,
+                    actorRole = actorRole,
+                    action = ActivityAction.ANIMAL_UPDATED,
+                    targetId = animal.id,
+                    targetName = animal.name,
+                    details = String.format(java.util.Locale.US, "Moved map pin to %.5f, %.5f", safeLat, safeLon)
+                )
+            )
+            val outcome = executeOfflineAwareWrite(isOnline) {
+                batch.commit()
+            }
+            Result.success(outcome)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     override suspend fun deleteAnimal(
         animal: AnimalRecord,
         actorRole: UserRole,
