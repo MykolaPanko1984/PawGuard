@@ -3,6 +3,8 @@ import L from 'leaflet';
 import {
   AlertTriangle,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Crosshair,
   ListOrdered,
@@ -30,48 +32,12 @@ import {
   resolveFallbackMapCenter,
   saveMapCenter
 } from '../utils/mapCenter';
+import { clusterAnimalsByZoom, spreadOverlappingPins } from '../utils/mapPinLayout';
 
 const PRIMARY_TILE_URL =
   import.meta.env.VITE_MAP_TILE_URL?.trim() ||
   'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const FALLBACK_OSM_TILE_URL = 'https://tile.openstreetmap.de/{z}/{x}/{y}.png';
-
-interface MapCluster {
-  id: string;
-  lat: number;
-  lng: number;
-  animals: AnimalRecord[];
-}
-
-/**
- * Lightweight deterministic spatial clustering so dense street sightings never stack into
- * untappable markers on mobile Safari.
- */
-function clusterAnimalsByZoom(animals: readonly AnimalRecord[], zoom: number): MapCluster[] {
-  if (zoom >= 15 || animals.length <= 1) {
-    return animals.map((a) => ({
-      id: a.id,
-      lat: a.latitude,
-      lng: a.longitude,
-      animals: [a]
-    }));
-  }
-  const cellDeg = Math.max(0.002, 0.35 / Math.pow(2, Math.max(0, zoom - 9)));
-  const buckets = new Map<string, AnimalRecord[]>();
-  for (const animal of animals) {
-    const gx = Math.round(animal.latitude / cellDeg);
-    const gy = Math.round(animal.longitude / cellDeg);
-    const key = `${gx}:${gy}`;
-    const list = buckets.get(key);
-    if (list) list.push(animal);
-    else buckets.set(key, [animal]);
-  }
-  return Array.from(buckets.entries()).map(([key, list]) => {
-    const lat = list.reduce((sum, a) => sum + a.latitude, 0) / list.length;
-    const lng = list.reduce((sum, a) => sum + a.longitude, 0) / list.length;
-    return { id: key, lat, lng, animals: list };
-  });
-}
 
 function sterilizationBadgeStyle(status: AnimalRecord['sterilizationStatus']): string {
   switch (status) {
@@ -367,59 +333,168 @@ export const RescueMapView: React.FC<{
   }, [filterBoundsKey, filteredAnimals, isPending, startupCenterReady, storageKey]);
 
   const clusters = useMemo(
-    () => (isPending ? [] : clusterAnimalsByZoom(filteredAnimals, zoom)),
+    () => (isPending || zoom >= 15 ? [] : clusterAnimalsByZoom(filteredAnimals, zoom)),
     [filteredAnimals, isPending, zoom]
   );
 
-  // Sync clustered markers
+  const spreadPlacements = useMemo(
+    () => (isPending ? [] : spreadOverlappingPins(filteredAnimals, Math.max(zoom, 15))),
+    [filteredAnimals, isPending, zoom]
+  );
+
+  const sameSpotAnimals = useMemo(() => {
+    if (!previewAnimal) return [];
+    const match = spreadPlacements.find((p) => p.animal.id === previewAnimal.id);
+    return match && match.groupAnimals.length > 1 ? match.groupAnimals : [];
+  }, [previewAnimal, spreadPlacements]);
+
+  const activeSpotIndex = previewAnimal
+    ? sameSpotAnimals.findIndex((a) => a.id === previewAnimal.id)
+    : -1;
+
+  // Sync clustered markers (zoom < 15) and concentric-ring spiderfied markers (zoom >= 15)
   useEffect(() => {
     const layer = markersLayerRef.current;
     const map = mapRef.current;
     if (!layer || !map) return;
     layer.clearLayers();
 
-    for (const cluster of clusters) {
-      if (cluster.animals.length > 1) {
-        const hasUrgent = cluster.animals.some((a) => a.urgentAdoption);
-        const icon = L.divIcon({
-          className: 'pawguard-pin-icon',
-          iconSize: [48, 48],
-          iconAnchor: [24, 24],
-          html: `<div data-testid="map_cluster_marker" data-cluster-count="${cluster.animals.length}" style="width:44px;height:44px;border-radius:9999px;background:${
-            hasUrgent ? '#D96B43' : '#1E4D3B'
-          };color:#fff;border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;">${
-            cluster.animals.length
-          }</div>`
-        });
-        const marker = L.marker([cluster.lat, cluster.lng], { icon });
-        marker.on('click', (ev) => {
-          L.DomEvent.stopPropagation(ev);
-          map.setView([cluster.lat, cluster.lng], Math.min(17, map.getZoom() + 2), {
-            animate: true
+    const selectedId = previewAnimal?.id ?? null;
+
+    if (zoom < 15) {
+      for (const cluster of clusters) {
+        if (cluster.animals.length > 1) {
+          const hasUrgent = cluster.animals.some((a) => a.urgentAdoption);
+          const icon = L.divIcon({
+            className: 'pawguard-pin-icon',
+            iconSize: [48, 48],
+            iconAnchor: [24, 24],
+            html: `<div data-testid="map_cluster_marker" data-cluster-count="${cluster.animals.length}" style="width:44px;height:44px;border-radius:9999px;background:${
+              hasUrgent ? '#D96B43' : '#1E4D3B'
+            };color:#fff;border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;">${
+              cluster.animals.length
+            }</div>`
           });
-        });
-        marker.addTo(layer);
-      } else {
-        const animal = cluster.animals[0];
-        const color = STATUS_COLORS[animal.status];
-        const icon = L.divIcon({
-          className: 'pawguard-pin-icon',
-          iconSize: [44, 44],
-          iconAnchor: [22, 22],
-          html: `<div data-testid="map_pin_${animal.id}" style="width:36px;height:36px;margin:4px;border-radius:9999px;background:${color};color:#fff;border:3px solid #fff;box-shadow:0 4px 10px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;font-size:15px;">${
-            animal.species === 'CAT' ? '🐱' : '🐶'
-          }</div>`
-        });
-        const marker = L.marker([animal.latitude, animal.longitude], { icon });
-        marker.on('click', (ev) => {
-          L.DomEvent.stopPropagation(ev);
-          setSheetExpanded(false);
-          setPreviewAnimal(animal);
-        });
-        marker.addTo(layer);
+          const marker = L.marker([cluster.lat, cluster.lng], { icon });
+          marker.on('click', (ev) => {
+            L.DomEvent.stopPropagation(ev);
+            const lats = cluster.animals.map((a) => a.latitude);
+            const lngs = cluster.animals.map((a) => a.longitude);
+            const latSpan = Math.max(...lats) - Math.min(...lats);
+            const lngSpan = Math.max(...lngs) - Math.min(...lngs);
+            if (latSpan < 0.002 && lngSpan < 0.002) {
+              // Co-located pets: jump directly to zoom 16+ so all pins fan out immediately
+              map.setView(
+                [cluster.lat, cluster.lng],
+                Math.max(16, Math.min(18, map.getZoom() + 2)),
+                { animate: true }
+              );
+            } else {
+              const clusterBounds = L.latLngBounds(
+                cluster.animals.map((a) => [a.latitude, a.longitude] as [number, number])
+              );
+              map.fitBounds(clusterBounds, {
+                paddingTopLeft: [48, 120],
+                paddingBottomRight: [48, 120],
+                maxZoom: 17,
+                animate: true
+              });
+            }
+          });
+          marker.addTo(layer);
+        } else {
+          const animal = cluster.animals[0];
+          const color = STATUS_COLORS[animal.status];
+          const isSelected = animal.id === selectedId;
+          const size = isSelected ? 42 : 36;
+          const box = size + 8;
+          const icon = L.divIcon({
+            className: 'pawguard-pin-icon',
+            iconSize: [box, box],
+            iconAnchor: [box / 2, box / 2],
+            html: `<div data-testid="map_pin_${animal.id}" style="width:${size}px;height:${size}px;margin:4px;border-radius:9999px;background:${color};color:#fff;border:${
+              isSelected ? '3.5px solid #FDE68A' : '3px solid #fff'
+            };box-shadow:0 4px 10px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;font-size:${
+              isSelected ? 17 : 15
+            }px;">${animal.species === 'CAT' ? '🐱' : '🐶'}</div>`
+          });
+          const marker = L.marker([animal.latitude, animal.longitude], {
+            icon,
+            zIndexOffset: isSelected ? 1000 : 0
+          });
+          marker.on('click', (ev) => {
+            L.DomEvent.stopPropagation(ev);
+            setSheetExpanded(false);
+            setPreviewAnimal(animal);
+          });
+          marker.addTo(layer);
+        }
+      }
+      return;
+    }
+
+    // Zoom >= 15: render all individual pins, fanning out co-located stacks with subtle spokes
+    const drawnAnchors = new Set<string>();
+    for (const placement of spreadPlacements) {
+      if (placement.isSpread && placement.groupId) {
+        L.polyline(
+          [
+            [placement.anchorLat, placement.anchorLng],
+            [placement.displayLat, placement.displayLng]
+          ],
+          {
+            color: '#1E4D3B',
+            weight: 1.5,
+            opacity: 0.45,
+            dashArray: '3 4',
+            interactive: false
+          }
+        ).addTo(layer);
+
+        if (!drawnAnchors.has(placement.groupId)) {
+          drawnAnchors.add(placement.groupId);
+          L.circleMarker([placement.anchorLat, placement.anchorLng], {
+            radius: 4.5,
+            color: '#ffffff',
+            weight: 2,
+            fillColor: '#1E4D3B',
+            fillOpacity: 0.9,
+            interactive: false
+          }).addTo(layer);
+        }
       }
     }
-  }, [clusters]);
+
+    for (const placement of spreadPlacements) {
+      const animal = placement.animal;
+      const color = STATUS_COLORS[animal.status];
+      const isSelected = animal.id === selectedId;
+      const size = isSelected ? 42 : 36;
+      const box = size + 8;
+      const icon = L.divIcon({
+        className: 'pawguard-pin-icon',
+        iconSize: [box, box],
+        iconAnchor: [box / 2, box / 2],
+        html: `<div data-testid="map_pin_${animal.id}" data-spread="${
+          placement.isSpread ? 'true' : 'false'
+        }" style="width:${size}px;height:${size}px;margin:4px;border-radius:9999px;background:${color};color:#fff;border:${
+          isSelected ? '3.5px solid #FDE68A' : '3px solid #fff'
+        };box-shadow:0 4px 10px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;font-size:${
+          isSelected ? 17 : 15
+        }px;">${animal.species === 'CAT' ? '🐱' : '🐶'}</div>`
+      });
+      const marker = L.marker([placement.displayLat, placement.displayLng], {
+        icon,
+        zIndexOffset: isSelected ? 1000 : 0
+      });
+      marker.on('click', (ev) => {
+        L.DomEvent.stopPropagation(ev);
+        setSheetExpanded(false);
+        setPreviewAnimal(animal);
+      });
+      marker.addTo(layer);
+    }
+  }, [clusters, spreadPlacements, zoom, previewAnimal?.id]);
 
   const handleLocateMe = () => {
     if (!navigator.geolocation) {
@@ -708,14 +783,51 @@ export const RescueMapView: React.FC<{
               )}
             </div>
 
-            <button
-              type="button"
-              aria-label={strings.dismiss}
-              onClick={() => setPreviewAnimal(null)}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-fg hover:bg-surface-variant"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              {sameSpotAnimals.length > 1 && activeSpotIndex >= 0 && (
+                <div
+                  data-testid="map_spot_switcher"
+                  className="flex items-center rounded-full border border-border bg-bg px-1 py-0.5 text-[11px] font-bold text-fg"
+                >
+                  <button
+                    type="button"
+                    data-testid="map_spot_prev_btn"
+                    aria-label="Previous pet at this location"
+                    onClick={() => {
+                      const prevIdx =
+                        (activeSpotIndex - 1 + sameSpotAnimals.length) % sameSpotAnimals.length;
+                      setPreviewAnimal(sameSpotAnimals[prevIdx]);
+                    }}
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-muted-fg hover:bg-surface-variant hover:text-fg"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </button>
+                  <span data-testid="map_spot_counter" className="px-1 tabular-nums">
+                    {activeSpotIndex + 1}/{sameSpotAnimals.length}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="map_spot_next_btn"
+                    aria-label="Next pet at this location"
+                    onClick={() => {
+                      const nextIdx = (activeSpotIndex + 1) % sameSpotAnimals.length;
+                      setPreviewAnimal(sameSpotAnimals[nextIdx]);
+                    }}
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-muted-fg hover:bg-surface-variant hover:text-fg"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+              <button
+                type="button"
+                aria-label={strings.dismiss}
+                onClick={() => setPreviewAnimal(null)}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-fg hover:bg-surface-variant"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           <div className="mt-3 flex items-center gap-2">

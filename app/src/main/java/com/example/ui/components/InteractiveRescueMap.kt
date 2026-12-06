@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
@@ -75,9 +76,13 @@ import kotlin.math.atan
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sinh
 import kotlin.math.tan
 
@@ -98,6 +103,142 @@ private fun worldToLatLon(x: Double, y: Double, zoom: Int): Pair<Double, Double>
     val latRad = atan(sinh(PI * (1.0 - 2.0 * y / n)))
     val lat = Math.toDegrees(latRad).coerceIn(-85.0, 85.0)
     return lat to lon.coerceIn(-180.0, 180.0)
+}
+
+internal data class SpreadMapPin(
+    val animal: AnimalRecord,
+    val displayWorldPxX: Double,
+    val displayWorldPxY: Double,
+    val anchorWorldPxX: Double,
+    val anchorWorldPxY: Double,
+    val isSpread: Boolean,
+    val groupAnimals: List<AnimalRecord>
+)
+
+/**
+ * Fans out co-located or colliding pins in world-pixel space using deterministic concentric rings
+ * so every animal at the same shelter/street spot stays individually visible and tappable.
+ */
+internal fun computeSpreadMapPins(
+    animals: List<AnimalRecord>,
+    zoom: Int,
+    tileSizePx: Float,
+    collisionRadiusPx: Float,
+    minPinGapPx: Float
+): List<SpreadMapPin> {
+    if (animals.isEmpty()) return emptyList()
+
+    data class PixelItem(val animal: AnimalRecord, val x: Double, val y: Double)
+    class PixelGroup(first: PixelItem) {
+        val members = mutableListOf(first)
+        var sumX = first.x
+        var sumY = first.y
+        var anchorX = first.x
+        var anchorY = first.y
+    }
+
+    val sorted = animals.sortedBy { it.id }
+    val groups = mutableListOf<PixelGroup>()
+
+    for (animal in sorted) {
+        val (wx, wy) = latLonToWorld(animal.safeLatitude(), animal.safeLongitude(), zoom)
+        val px = wx * tileSizePx
+        val py = wy * tileSizePx
+        var target: PixelGroup? = null
+        var bestDist = collisionRadiusPx.toDouble()
+        for (group in groups) {
+            val dist = hypot(px - group.anchorX, py - group.anchorY)
+            if (dist <= bestDist) {
+                bestDist = dist
+                target = group
+            }
+        }
+        if (target != null) {
+            target.members.add(PixelItem(animal, px, py))
+            target.sumX += px
+            target.sumY += py
+            target.anchorX = target.sumX / target.members.size
+            target.anchorY = target.sumY / target.members.size
+        } else {
+            groups.add(PixelGroup(PixelItem(animal, px, py)))
+        }
+    }
+
+    val result = ArrayList<SpreadMapPin>(animals.size)
+    for (group in groups) {
+        val count = group.members.size
+        if (count == 1) {
+            val only = group.members[0]
+            result.add(
+                SpreadMapPin(
+                    animal = only.animal,
+                    displayWorldPxX = only.x,
+                    displayWorldPxY = only.y,
+                    anchorWorldPxX = only.x,
+                    anchorWorldPxY = only.y,
+                    isSpread = false,
+                    groupAnimals = listOf(only.animal)
+                )
+            )
+            continue
+        }
+
+        val groupAnimals = group.members.map { it.animal }
+        if (count == 2) {
+            val radius = minPinGapPx * 0.62
+            group.members.forEachIndexed { idx, member ->
+                val angle = if (idx == 0) PI else 0.0
+                result.add(
+                    SpreadMapPin(
+                        animal = member.animal,
+                        displayWorldPxX = group.anchorX + cos(angle) * radius,
+                        displayWorldPxY = group.anchorY + sin(angle) * radius,
+                        anchorWorldPxX = group.anchorX,
+                        anchorWorldPxY = group.anchorY,
+                        isSpread = true,
+                        groupAnimals = groupAnimals
+                    )
+                )
+            }
+            continue
+        }
+
+        val ring0Count = min(count, 8)
+        val baseRadius = max(
+            minPinGapPx * 0.92,
+            (ring0Count * minPinGapPx) / (2.0 * PI)
+        )
+        val ringStep = minPinGapPx * 1.05
+
+        var cursor = 0
+        var ringIdx = 0
+        while (cursor < count) {
+            val capacity = 8 + ringIdx * 6
+            val itemsInRing = min(capacity, count - cursor)
+            val radius = baseRadius + ringIdx * ringStep
+            val startAngle = -PI / 2.0 + if (ringIdx % 2 == 1) PI / max(itemsInRing, 6) else 0.0
+
+            for (i in 0 until itemsInRing) {
+                val member = group.members[cursor + i]
+                val angle = startAngle + (2.0 * PI * i) / itemsInRing
+                result.add(
+                    SpreadMapPin(
+                        animal = member.animal,
+                        displayWorldPxX = group.anchorX + cos(angle) * radius,
+                        displayWorldPxY = group.anchorY + sin(angle) * radius,
+                        anchorWorldPxX = group.anchorX,
+                        anchorWorldPxY = group.anchorY,
+                        isSpread = true,
+                        groupAnimals = groupAnimals
+                    )
+                )
+            }
+            cursor += itemsInRing
+            ringIdx++
+        }
+    }
+
+    return result
 }
 
 private object OsmTileImageLoader {
@@ -148,6 +289,7 @@ fun InteractiveRescueMap(
     pickedLat: Double? = null,
     pickedLon: Double? = null,
     onAnimalPinClick: (AnimalRecord) -> Unit = {},
+    onAnimalPinClickWithSiblings: ((AnimalRecord, List<AnimalRecord>) -> Unit)? = null,
     onMapTap: (Double, Double) -> Unit = { _, _ -> },
     onRequestMyLocation: (() -> Unit)? = null,
     onMapCenterChange: (Double, Double) -> Unit = { _, _ -> },
@@ -314,11 +456,70 @@ fun InteractiveRescueMap(
                 }
             }
 
+            // Compute non-overlapping concentric-ring positions for co-located/colliding pins
+            val collisionRadiusPx = with(density) { 36.dp.toPx() }
+            val minPinGapPx = with(density) { 42.dp.toPx() }
+            val spreadPins = remember(animals, zoom, tileSizePx, collisionRadiusPx, minPinGapPx) {
+                computeSpreadMapPins(
+                    animals = animals,
+                    zoom = zoom,
+                    tileSizePx = tileSizePx,
+                    collisionRadiusPx = collisionRadiusPx,
+                    minPinGapPx = minPinGapPx
+                )
+            }
+            val centerWorldPxX = centerWorldX * tileSizePx
+            val centerWorldPxY = centerWorldY * tileSizePx
+
+            // Spiderfy connecting spokes & true GPS anchor dots for co-located pet groups
+            val hasSpreadPins = remember(spreadPins) { spreadPins.any { it.isSpread } }
+            if (hasSpreadPins) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val spokeDash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                    val spokeColor = Color(0xFF1E4D3B).copy(alpha = 0.45f)
+                    val anchorFill = Color(0xFF1E4D3B).copy(alpha = 0.9f)
+                    val drawnAnchors = HashSet<String>()
+
+                    for (pin in spreadPins) {
+                        if (!pin.isSpread) continue
+                        val sx = (pin.displayWorldPxX - centerWorldPxX + widthPx / 2.0).toFloat()
+                        val sy = (pin.displayWorldPxY - centerWorldPxY + heightPx / 2.0).toFloat()
+                        val ax = (pin.anchorWorldPxX - centerWorldPxX + widthPx / 2.0).toFloat()
+                        val ay = (pin.anchorWorldPxY - centerWorldPxY + heightPx / 2.0).toFloat()
+                        val nearViewport =
+                            (sx > -140f && sx < widthPx + 140f && sy > -140f && sy < heightPx + 140f) ||
+                                (ax > -140f && ax < widthPx + 140f && ay > -140f && ay < heightPx + 140f)
+                        if (!nearViewport) continue
+
+                        drawLine(
+                            color = spokeColor,
+                            start = Offset(ax, ay),
+                            end = Offset(sx, sy),
+                            strokeWidth = 1.5.dp.toPx(),
+                            pathEffect = spokeDash
+                        )
+                        val anchorKey = "${pin.anchorWorldPxX.roundToInt()}:${pin.anchorWorldPxY.roundToInt()}"
+                        if (drawnAnchors.add(anchorKey)) {
+                            drawCircle(
+                                color = Color.White,
+                                radius = 5.5.dp.toPx(),
+                                center = Offset(ax, ay)
+                            )
+                            drawCircle(
+                                color = anchorFill,
+                                radius = 4.dp.toPx(),
+                                center = Offset(ax, ay)
+                            )
+                        }
+                    }
+                }
+            }
+
             // Animal markers
-            animals.forEach { animal ->
-                val (wx, wy) = latLonToWorld(animal.safeLatitude(), animal.safeLongitude(), zoom)
-                val sx = (wx - centerWorldX) * tileSizePx + widthPx / 2f
-                val sy = (wy - centerWorldY) * tileSizePx + heightPx / 2f
+            spreadPins.forEach { spreadPin ->
+                val animal = spreadPin.animal
+                val sx = (spreadPin.displayWorldPxX - centerWorldPxX + widthPx / 2.0).toFloat()
+                val sy = (spreadPin.displayWorldPxY - centerWorldPxY + heightPx / 2.0).toFloat()
                 if (sx > -80f && sx < widthPx + 80f && sy > -80f && sy < heightPx + 80f) {
                     val isSelected = animal.id == selectedAnimalId
                     val pinColor = animal.resolvedStatus().accentColor()
@@ -328,6 +529,7 @@ fun InteractiveRescueMap(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
+                            .zIndex(if (isSelected) 2f else 1f)
                             .offset {
                                 IntOffset(
                                     (sx - halfPx).roundToInt(),
@@ -336,7 +538,10 @@ fun InteractiveRescueMap(
                             }
                             .size(pinSize)
                             .testTag("map_pin_${animal.id}")
-                            .clickable { onAnimalPinClick(animal) }
+                            .clickable {
+                                onAnimalPinClick(animal)
+                                onAnimalPinClickWithSiblings?.invoke(animal, spreadPin.groupAnimals)
+                            }
                     ) {
                         if (animal.urgentAdoption) {
                             Box(
@@ -354,7 +559,7 @@ fun InteractiveRescueMap(
                                 .size(if (isSelected) 40.dp else 32.dp)
                                 .border(
                                     width = if (isSelected) 3.dp else 2.dp,
-                                    color = Color.White,
+                                    color = if (isSelected) Color(0xFFFDE68A) else Color.White,
                                     shape = CircleShape
                                 )
                         ) {

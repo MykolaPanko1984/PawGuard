@@ -39,6 +39,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.AddLocationAlt
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -235,6 +237,7 @@ fun RescueMapScreen(
     )
 
     var selectedPinId by rememberSaveable { mutableStateOf<String?>(null) }
+    var coLocatedPinIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var pendingShelterAnimal by remember { mutableStateOf<AnimalRecord?>(null) }
     var pendingAdopterAnimal by remember { mutableStateOf<AnimalRecord?>(null) }
     var pendingFosterAnimal by remember { mutableStateOf<AnimalRecord?>(null) }
@@ -251,9 +254,18 @@ fun RescueMapScreen(
     var cameraRequestNonce by rememberSaveable { mutableIntStateOf(0) }
     var lastFittedFilterKey by rememberSaveable { mutableStateOf<String?>(null) }
 
-    // Keep selectedPin fresh when Firestore or filters update
+    // Keep selectedPin & co-located sibling list fresh when Firestore or filters update
     val liveSelectedPin = selectedPinId?.let { id ->
         animals.firstOrNull { it.id == id }
+    }
+    val liveCoLocatedAnimals = remember(animals, coLocatedPinIds, liveSelectedPin?.id) {
+        if (liveSelectedPin == null) {
+            emptyList()
+        } else {
+            val byId = animals.associateBy { it.id }
+            val resolved = coLocatedPinIds.mapNotNull { byId[it] }
+            if (resolved.size > 1 && resolved.any { it.id == liveSelectedPin.id }) resolved else emptyList()
+        }
     }
 
     // Smart auto-fit bounds when active filter criteria change (never fights manual user pan)
@@ -421,6 +433,11 @@ fun RescueMapScreen(
                     cameraRequestNonce++
                 }
             },
+            onAnimalPinClickWithSiblings = { _, siblings ->
+                if (!isPendingUser) {
+                    coLocatedPinIds = if (siblings.size > 1) siblings.map { it.id } else emptyList()
+                }
+            },
             onMapTap = { lat, lon ->
                 if (isPendingUser && userRole.canWrite()) {
                     mapCenterLat = lat
@@ -430,6 +447,7 @@ fun RescueMapScreen(
                     onAddAnimalAtLocation(lat, lon)
                 } else {
                     selectedPinId = null
+                    coLocatedPinIds = emptyList()
                     resultsSheetExpanded = false
                 }
             },
@@ -891,6 +909,7 @@ fun RescueMapScreen(
                                         .fillMaxWidth()
                                         .clickable {
                                             resultsSheetExpanded = false
+                                            coLocatedPinIds = emptyList()
                                             selectedPinId = item.id
                                             mapCenterLat = item.safeLatitude()
                                             mapCenterLon = item.safeLongitude()
@@ -1073,11 +1092,76 @@ fun RescueMapScreen(
                                     }
                                 }
                             }
-                            IconButton(
-                                onClick = { selectedPinId = null },
-                                modifier = Modifier.testTag("map_preview_close")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = strings.cancel)
+                                val spotIndex = liveCoLocatedAnimals.indexOfFirst { it.id == animal.id }
+                                if (liveCoLocatedAnimals.size > 1 && spotIndex >= 0) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        modifier = Modifier.testTag("map_spot_switcher")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+                                        ) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable {
+                                                        val prevIdx = (spotIndex - 1 + liveCoLocatedAnimals.size) % liveCoLocatedAnimals.size
+                                                        selectedPinId = liveCoLocatedAnimals[prevIdx].id
+                                                    }
+                                                    .testTag("map_spot_prev_btn")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.ChevronLeft,
+                                                    contentDescription = "Previous pet at this location",
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = "${spotIndex + 1}/${liveCoLocatedAnimals.size}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier
+                                                    .padding(horizontal = 3.dp)
+                                                    .testTag("map_spot_counter")
+                                            )
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable {
+                                                        val nextIdx = (spotIndex + 1) % liveCoLocatedAnimals.size
+                                                        selectedPinId = liveCoLocatedAnimals[nextIdx].id
+                                                    }
+                                                    .testTag("map_spot_next_btn")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.ChevronRight,
+                                                    contentDescription = "Next pet at this location",
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                IconButton(
+                                    onClick = {
+                                        selectedPinId = null
+                                        coLocatedPinIds = emptyList()
+                                    },
+                                    modifier = Modifier.testTag("map_preview_close")
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = strings.cancel)
+                                }
                             }
                         }
 
