@@ -383,7 +383,7 @@ export const RescueMapView: React.FC<{
             const latSpan = Math.max(...lats) - Math.min(...lats);
             const lngSpan = Math.max(...lngs) - Math.min(...lngs);
             if (latSpan < 0.002 && lngSpan < 0.002) {
-              // Co-located pets: jump directly to zoom 16+ so all pins fan out immediately
+              // Co-located pets: jump directly to zoom 16+ so all pins show with tight partial overlap
               map.setView(
                 [cluster.lat, cluster.lng],
                 Math.max(16, Math.min(18, map.getZoom() + 2)),
@@ -393,12 +393,11 @@ export const RescueMapView: React.FC<{
               const clusterBounds = L.latLngBounds(
                 cluster.animals.map((a) => [a.latitude, a.longitude] as [number, number])
               );
-              map.fitBounds(clusterBounds, {
-                paddingTopLeft: [48, 120],
-                paddingBottomRight: [48, 120],
-                maxZoom: 17,
-                animate: true
-              });
+              const targetZoom = Math.max(
+                15,
+                Math.min(17, map.getBoundsZoom(clusterBounds, false, L.point(96, 220)))
+              );
+              map.setView(clusterBounds.getCenter(), targetZoom, { animate: true });
             }
           });
           marker.addTo(layer);
@@ -407,16 +406,15 @@ export const RescueMapView: React.FC<{
           const color = STATUS_COLORS[animal.status];
           const isSelected = animal.id === selectedId;
           const size = isSelected ? 42 : 36;
-          const box = size + 8;
           const icon = L.divIcon({
             className: 'pawguard-pin-icon',
-            iconSize: [box, box],
-            iconAnchor: [box / 2, box / 2],
-            html: `<div data-testid="map_pin_${animal.id}" style="width:${size}px;height:${size}px;margin:4px;border-radius:9999px;background:${color};color:#fff;border:${
-              isSelected ? '3.5px solid #FDE68A' : '3px solid #fff'
-            };box-shadow:0 4px 10px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;font-size:${
+            iconSize: [size, size],
+            iconAnchor: [size / 2, size / 2],
+            html: `<div data-testid="map_pin_${animal.id}" style="width:${size}px;height:${size}px;border-radius:9999px;background:${color};color:#fff;border:${
+              isSelected ? '3px solid #FDE68A' : '2.5px solid #fff'
+            };box-shadow:0 2px 7px rgba(0,0,0,0.34);display:flex;align-items:center;justify-content:center;font-size:${
               isSelected ? 17 : 15
-            }px;">${animal.species === 'CAT' ? '🐱' : '🐶'}</div>`
+            }px;cursor:pointer;">${animal.species === 'CAT' ? '🐱' : '🐶'}</div>`
           });
           const marker = L.marker([animal.latitude, animal.longitude], {
             icon,
@@ -433,59 +431,27 @@ export const RescueMapView: React.FC<{
       return;
     }
 
-    // Zoom >= 15: render all individual pins, fanning out co-located stacks with subtle spokes
-    const drawnAnchors = new Set<string>();
-    for (const placement of spreadPlacements) {
-      if (placement.isSpread && placement.groupId) {
-        L.polyline(
-          [
-            [placement.anchorLat, placement.anchorLng],
-            [placement.displayLat, placement.displayLng]
-          ],
-          {
-            color: '#1E4D3B',
-            weight: 1.5,
-            opacity: 0.45,
-            dashArray: '3 4',
-            interactive: false
-          }
-        ).addTo(layer);
-
-        if (!drawnAnchors.has(placement.groupId)) {
-          drawnAnchors.add(placement.groupId);
-          L.circleMarker([placement.anchorLat, placement.anchorLng], {
-            radius: 4.5,
-            color: '#ffffff',
-            weight: 2,
-            fillColor: '#1E4D3B',
-            fillOpacity: 0.9,
-            interactive: false
-          }).addTo(layer);
-        }
-      }
-    }
-
+    // Zoom >= 15: render every pet cleanly with tight partial overlap (no spider-web lines)
     for (const placement of spreadPlacements) {
       const animal = placement.animal;
       const color = STATUS_COLORS[animal.status];
       const isSelected = animal.id === selectedId;
       const size = isSelected ? 42 : 36;
-      const box = size + 8;
       const icon = L.divIcon({
         className: 'pawguard-pin-icon',
-        iconSize: [box, box],
-        iconAnchor: [box / 2, box / 2],
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
         html: `<div data-testid="map_pin_${animal.id}" data-spread="${
           placement.isSpread ? 'true' : 'false'
-        }" style="width:${size}px;height:${size}px;margin:4px;border-radius:9999px;background:${color};color:#fff;border:${
-          isSelected ? '3.5px solid #FDE68A' : '3px solid #fff'
-        };box-shadow:0 4px 10px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;font-size:${
+        }" style="width:${size}px;height:${size}px;border-radius:9999px;background:${color};color:#fff;border:${
+          isSelected ? '3px solid #FDE68A' : '2.5px solid #fff'
+        };box-shadow:0 2px 7px rgba(0,0,0,0.34);display:flex;align-items:center;justify-content:center;font-size:${
           isSelected ? 17 : 15
-        }px;">${animal.species === 'CAT' ? '🐱' : '🐶'}</div>`
+        }px;cursor:pointer;">${animal.species === 'CAT' ? '🐱' : '🐶'}</div>`
       });
       const marker = L.marker([placement.displayLat, placement.displayLng], {
         icon,
-        zIndexOffset: isSelected ? 1000 : 0
+        zIndexOffset: isSelected ? 1000 : placement.stackOrder
       });
       marker.on('click', (ev) => {
         L.DomEvent.stopPropagation(ev);

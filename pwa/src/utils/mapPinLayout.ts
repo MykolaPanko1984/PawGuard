@@ -9,18 +9,18 @@ export interface MapCluster {
 
 export interface SpreadPinPlacement {
   animal: AnimalRecord;
-  /** Display latitude (equals animal.latitude when unspread). */
+  /** Display latitude (equals animal.latitude when not colliding with an earlier pin). */
   displayLat: number;
-  /** Display longitude (equals animal.longitude when unspread). */
+  /** Display longitude (equals animal.longitude when not colliding with an earlier pin). */
   displayLng: number;
-  /** True geographic anchor centroid of the co-located/colliding group. */
+  /** True geographic coordinate of this animal. */
   anchorLat: number;
   anchorLng: number;
-  /** True when the pin was fanned out from an overlapping/co-located stack. */
+  /** True when the pin was nudged slightly to keep a partial-overlap clickable face. */
   isSpread: boolean;
-  /** Stable identifier of the collision group (null when unspread). */
-  groupId: string | null;
-  /** All animals sharing this overlapping/co-located spot (sorted deterministically by id). */
+  /** Natural z-order index (higher = further south / rendered on top). */
+  stackOrder: number;
+  /** Nearby/co-located pets sharing this immediate spot (for quick < 1/N > cycling). */
   groupAnimals: AnimalRecord[];
 }
 
@@ -58,8 +58,8 @@ export function worldPxToLatLng(
 
 /**
  * Lightweight deterministic spatial clustering when zoomed out (< 15).
- * At zoom >= 15, individual pins are returned and later spread via `spreadOverlappingPins`
- * so co-located pets never hide behind a single top marker.
+ * At zoom >= 15, individual pins are rendered via `spreadOverlappingPins` with tight
+ * partial overlap so every pet stays visible right near its real GPS coordinates.
  */
 export function clusterAnimalsByZoom(
   animals: readonly AnimalRecord[],
@@ -91,153 +91,176 @@ export function clusterAnimalsByZoom(
 }
 
 /**
- * Fans out co-located or screen-colliding pins into deterministic concentric rings around
- * their true GPS centroid so every pet in a shelter/street group stays visible and tappable.
+ * Google Maps–style tight partial-overlap pin placement:
+ * - Pins that are already >= `minSeparationPx` apart stay at their EXACT real GPS coordinates.
+ * - Co-located or nearly-overlapping pins nudge outward by the minimum tight distance (~22px for
+ *   36px circles) so every pin shows a clean clickable face with crisp partial overlap and stays
+ *   visually anchored right on its real street/building (no wide spider-web rings).
  */
 export function spreadOverlappingPins(
   animals: readonly AnimalRecord[],
   zoom: number,
   options?: {
-    collisionRadiusPx?: number;
-    minPinGapPx?: number;
+    minSeparationPx?: number;
+    spotGroupRadiusPx?: number;
   }
 ): SpreadPinPlacement[] {
   if (animals.length === 0) return [];
 
-  const collisionRadiusPx = options?.collisionRadiusPx ?? 38;
-  const minPinGapPx = options?.minPinGapPx ?? 44;
+  const minSeparationPx = options?.minSeparationPx ?? 22;
+  const spotGroupRadiusPx = options?.spotGroupRadiusPx ?? minSeparationPx * 1.5;
 
-  // Deterministic ordering prevents pin angles from jumping on re-renders or panning
-  const sorted = [...animals].sort((a, b) => a.id.localeCompare(b.id));
-
-  interface PixelItem {
+  interface ProjectedItem {
     animal: AnimalRecord;
+    origX: number;
+    origY: number;
+  }
+
+  interface PlacedItem extends ProjectedItem {
     x: number;
     y: number;
-  }
-  interface PixelGroup {
-    members: PixelItem[];
-    sumX: number;
-    sumY: number;
-    anchorX: number;
-    anchorY: number;
+    isSpread: boolean;
   }
 
-  const groups: PixelGroup[] = [];
+  // Sort north-to-south, west-to-east, then id for stable natural 2.5D overlap order
+  const projected: ProjectedItem[] = animals
+    .map((animal) => {
+      const { x, y } = latLngToWorldPx(animal.latitude, animal.longitude, zoom);
+      return { animal, origX: x, origY: y };
+    })
+    .sort((a, b) => {
+      if (Math.abs(a.origY - b.origY) > 0.5) return a.origY - b.origY;
+      if (Math.abs(a.origX - b.origX) > 0.5) return a.origX - b.origX;
+      return a.animal.id.localeCompare(b.animal.id);
+    });
 
-  for (const animal of sorted) {
-    const { x, y } = latLngToWorldPx(animal.latitude, animal.longitude, zoom);
-    let targetGroup: PixelGroup | null = null;
-    let bestDist = collisionRadiusPx;
+  const placed: PlacedItem[] = [];
+  const minSepSq = minSeparationPx * minSeparationPx;
 
-    for (const group of groups) {
-      const dist = Math.hypot(x - group.anchorX, y - group.anchorY);
-      if (dist <= bestDist) {
-        bestDist = dist;
-        targetGroup = group;
+  const findNearestBlocker = (cx: number, cy: number): PlacedItem | null => {
+    let best: PlacedItem | null = null;
+    let bestDistSq = minSepSq;
+    for (const p of placed) {
+      const dx = cx - p.x;
+      const dy = cy - p.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        best = p;
       }
     }
+    return best;
+  };
 
-    if (targetGroup) {
-      targetGroup.members.push({ animal, x, y });
-      targetGroup.sumX += x;
-      targetGroup.sumY += y;
-      targetGroup.anchorX = targetGroup.sumX / targetGroup.members.length;
-      targetGroup.anchorY = targetGroup.sumY / targetGroup.members.length;
-    } else {
-      groups.push({
-        members: [{ animal, x, y }],
-        sumX: x,
-        sumY: y,
-        anchorX: x,
-        anchorY: y
-      });
-    }
-  }
-
-  const placements: SpreadPinPlacement[] = [];
-
-  for (const group of groups) {
-    const count = group.members.length;
-    if (count === 1) {
-      const only = group.members[0].animal;
-      placements.push({
-        animal: only,
-        displayLat: only.latitude,
-        displayLng: only.longitude,
-        anchorLat: only.latitude,
-        anchorLng: only.longitude,
-        isSpread: false,
-        groupId: null,
-        groupAnimals: [only]
+  for (const item of projected) {
+    const initialBlocker = findNearestBlocker(item.origX, item.origY);
+    if (!initialBlocker) {
+      placed.push({
+        ...item,
+        x: item.origX,
+        y: item.origY,
+        isSpread: false
       });
       continue;
     }
 
-    const anchorLatLng = worldPxToLatLng(group.anchorX, group.anchorY, zoom);
-    const groupAnimals = group.members.map((m) => m.animal);
-    const groupId = `spot_${groupAnimals[0].id}_${count}`;
+    // Preserve natural relative direction when coordinates differ slightly; otherwise start
+    // slightly down-right (~35°) for Google Maps–style staggered partial overlap.
+    const rawDx = item.origX - initialBlocker.x;
+    const rawDy = item.origY - initialBlocker.y;
+    const baseAngle =
+      Math.hypot(rawDx, rawDy) > 1.0 ? Math.atan2(rawDy, rawDx) : Math.PI * 0.22;
 
-    if (count === 2) {
-      const radius = minPinGapPx * 0.62;
-      group.members.forEach((member, idx) => {
-        const angle = idx === 0 ? Math.PI : 0;
-        const dx = Math.cos(angle) * radius;
-        const dy = Math.sin(angle) * radius;
-        const display = worldPxToLatLng(group.anchorX + dx, group.anchorY + dy, zoom);
-        placements.push({
-          animal: member.animal,
-          displayLat: display.lat,
-          displayLng: display.lng,
-          anchorLat: anchorLatLng.lat,
-          anchorLng: anchorLatLng.lng,
-          isSpread: true,
-          groupId,
-          groupAnimals
-        });
-      });
-      continue;
+    let chosenX = item.origX;
+    let chosenY = item.origY;
+    let found = false;
+
+    for (let ring = 1; ring <= 8 && !found; ring++) {
+      const radius =
+        ring === 1
+          ? minSeparationPx * 1.02
+          : minSeparationPx * (1.02 + (ring - 1) * 0.85);
+      const steps = 8 + (ring - 1) * 6;
+
+      // Test angles symmetrically outward from baseAngle so slight coordinate differences keep direction
+      for (let s = 0; s < steps; s++) {
+        const signedStep = s === 0 ? 0 : s % 2 === 1 ? Math.ceil(s / 2) : -Math.ceil(s / 2);
+        const angle = baseAngle + (signedStep * 2 * Math.PI) / steps;
+        const cx = item.origX + Math.cos(angle) * radius;
+        const cy = item.origY + Math.sin(angle) * radius;
+        if (!findNearestBlocker(cx, cy)) {
+          chosenX = cx;
+          chosenY = cy;
+          found = true;
+          break;
+        }
+      }
     }
 
-    // Concentric rings for 3+ co-located pets: ring 0 holds up to 8, ring 1 holds 14, ring 2 holds 20...
-    const ring0Count = Math.min(count, 8);
-    const baseRadius = Math.max(
-      minPinGapPx * 0.92,
-      (ring0Count * minPinGapPx) / (2 * Math.PI)
-    );
-    const ringStep = minPinGapPx * 1.05;
+    placed.push({
+      ...item,
+      x: chosenX,
+      y: chosenY,
+      isSpread: true
+    });
+  }
 
-    let cursor = 0;
-    let ringIdx = 0;
-    while (cursor < count) {
-      const capacity = 8 + ringIdx * 6;
-      const itemsInRing = Math.min(capacity, count - cursor);
-      const radius = baseRadius + ringIdx * ringStep;
-      const startAngle =
-        -Math.PI / 2 + (ringIdx % 2 === 1 ? Math.PI / Math.max(itemsInRing, 6) : 0);
+  // Group tightly co-located pets (connected within spotGroupRadiusPx) for the optional < 1/N > switcher
+  const visited = new Array<boolean>(placed.length).fill(false);
+  const groupByIndex = new Array<AnimalRecord[]>(placed.length);
 
-      for (let i = 0; i < itemsInRing; i++) {
-        const member = group.members[cursor + i];
-        const angle = startAngle + (2 * Math.PI * i) / itemsInRing;
-        const dx = Math.cos(angle) * radius;
-        const dy = Math.sin(angle) * radius;
-        const display = worldPxToLatLng(group.anchorX + dx, group.anchorY + dy, zoom);
-        placements.push({
-          animal: member.animal,
-          displayLat: display.lat,
-          displayLng: display.lng,
-          anchorLat: anchorLatLng.lat,
-          anchorLng: anchorLatLng.lng,
-          isSpread: true,
-          groupId,
-          groupAnimals
-        });
+  for (let i = 0; i < placed.length; i++) {
+    if (visited[i]) continue;
+    const queue = [i];
+    visited[i] = true;
+    const component: number[] = [];
+
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      component.push(curr);
+      for (let j = 0; j < placed.length; j++) {
+        if (visited[j]) continue;
+        const dist = Math.hypot(
+          placed[curr].origX - placed[j].origX,
+          placed[curr].origY - placed[j].origY
+        );
+        if (dist <= spotGroupRadiusPx) {
+          visited[j] = true;
+          queue.push(j);
+        }
       }
+    }
 
-      cursor += itemsInRing;
-      ringIdx += 1;
+    const groupAnimals = component
+      .map((idx) => placed[idx].animal)
+      .sort((a, b) => a.id.localeCompare(b.id));
+    for (const idx of component) {
+      groupByIndex[idx] = groupAnimals;
     }
   }
 
-  return placements;
+  // Order final output north-to-south by display Y so south pins overlap naturally on top
+  const orderedIndices = placed
+    .map((_, idx) => idx)
+    .sort((a, b) => {
+      if (Math.abs(placed[a].y - placed[b].y) > 0.5) return placed[a].y - placed[b].y;
+      return placed[a].x - placed[b].x;
+    });
+
+  return orderedIndices.map((idx, order) => {
+    const p = placed[idx];
+    const display = p.isSpread
+      ? worldPxToLatLng(p.x, p.y, zoom)
+      : { lat: p.animal.latitude, lng: p.animal.longitude };
+    return {
+      animal: p.animal,
+      displayLat: display.lat,
+      displayLng: display.lng,
+      anchorLat: p.animal.latitude,
+      anchorLng: p.animal.longitude,
+      isSpread: p.isSpread,
+      stackOrder: order,
+      groupAnimals: groupByIndex[idx]
+    };
+  });
 }

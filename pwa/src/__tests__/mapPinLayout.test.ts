@@ -51,67 +51,77 @@ function makeAnimal(id: string, lat: number, lng: number, name = id): AnimalReco
   };
 }
 
-describe('Map pin clustering & concentric-ring spiderfy layout', () => {
-  it('fans out all 20 pets across 10+6+4 co-located spots into 20 distinct non-overlapping pins when zoomed in', () => {
+describe('Map pin clustering & Google Maps-style partial-overlap layout', () => {
+  it('separates all 20 pets across 10+6+4 dense spots with tight partial overlap right near their true coordinates', () => {
     const animals: AnimalRecord[] = [
-      // 10 pets at the exact same location (area 1)
-      ...Array.from({ length: 10 }, (_, i) => makeAnimal(`area1_${i}`, 48.9052, 24.7165)),
-      // 6 pets at the exact same location (area 2)
-      ...Array.from({ length: 6 }, (_, i) => makeAnimal(`area2_${i}`, 48.9009, 24.7508)),
-      // 4 pets at the exact same location (area 3)
-      ...Array.from({ length: 4 }, (_, i) => makeAnimal(`area3_${i}`, 48.8780, 24.7780))
+      // 10 pets in area 1 (mix of exact same & slightly different nearby coordinates)
+      ...Array.from({ length: 10 }, (_, i) =>
+        makeAnimal(`area1_${i}`, 48.9052 + (i % 3) * 0.00002, 24.7165 + Math.floor(i / 3) * 0.00002)
+      ),
+      // 6 pets in area 2
+      ...Array.from({ length: 6 }, (_, i) =>
+        makeAnimal(`area2_${i}`, 48.9009 + (i % 2) * 0.00001, 24.7508)
+      ),
+      // 4 pets in area 3
+      ...Array.from({ length: 4 }, (_, i) => makeAnimal(`area3_${i}`, 48.878, 24.778))
     ];
 
     // Zoomed out (zoom 12): 3 clusters totaling 20 pets (10, 6, 4)
     const clusters = clusterAnimalsByZoom(animals, 12);
     expect(clusters.map((c) => c.animals.length).sort((a, b) => b - a)).toEqual([10, 6, 4]);
 
-    // Zoomed in (zoom 16): all 20 pets get unique, non-overlapping screen coordinates
+    // Zoomed in (zoom 16): all 20 pets get unique, clickable partial-overlap coordinates
     const placements = spreadOverlappingPins(animals, 16);
     expect(placements).toHaveLength(20);
-    expect(placements.every((p) => p.isSpread)).toBe(true);
 
-    // Verify group sizes match 10, 6, and 4
-    const groupSizesByArea = [
-      placements.find((p) => p.animal.id === 'area1_0')?.groupAnimals.length,
-      placements.find((p) => p.animal.id === 'area2_0')?.groupAnimals.length,
-      placements.find((p) => p.animal.id === 'area3_0')?.groupAnimals.length
-    ];
-    expect(groupSizesByArea).toEqual([10, 6, 4]);
+    // First anchor pin of each dense spot stays unmoved on its exact real coordinate
+    expect(placements.some((p) => p.animal.id.startsWith('area3_') && !p.isSpread)).toBe(true);
 
-    // Verify no two pins in the entire 20-pet map collide in pixel space at zoom 16
+    // Every pair across all 20 pets is at least ~21.5px apart (crisp partial overlap, all clickable)
     const points = placements.map((p) => ({
       id: p.animal.id,
-      ...latLngToWorldPx(p.displayLat, p.displayLng, 16)
+      orig: latLngToWorldPx(p.anchorLat, p.anchorLng, 16),
+      disp: latLngToWorldPx(p.displayLat, p.displayLng, 16)
     }));
     for (let i = 0; i < points.length; i++) {
+      // Stays tightly anchored near the real location (no wide 100px+ spider-web displacement)
+      const drift = Math.hypot(
+        points[i].disp.x - points[i].orig.x,
+        points[i].disp.y - points[i].orig.y
+      );
+      expect(drift).toBeLessThan(70);
+
       for (let j = i + 1; j < points.length; j++) {
-        const distPx = Math.hypot(points[i].x - points[j].x, points[i].y - points[j].y);
-        expect(distPx).toBeGreaterThanOrEqual(36);
+        const distPx = Math.hypot(
+          points[i].disp.x - points[j].disp.x,
+          points[i].disp.y - points[j].disp.y
+        );
+        expect(distPx).toBeGreaterThanOrEqual(21.5);
       }
     }
   });
 
-  it('keeps isolated pins at their exact GPS coordinates and separates pairs cleanly', () => {
-    const solo = makeAnimal('solo', 48.9200, 24.7100);
-    const pairA = makeAnimal('pair_a', 48.9009, 24.7508);
-    const pairB = makeAnimal('pair_b', 48.9009, 24.7508);
+  it('keeps nearby pins with different coordinates (>22px apart) untouched at their exact GPS locations', () => {
+    // Two pins ~27px apart at zoom 16 (visually partially overlapping on 36px circles, like Google Maps)
+    const pinA = makeAnimal('near_a', 48.9009, 24.7508);
+    const pinB = makeAnimal('near_b', 48.9009, 24.75138);
 
-    const placements = spreadOverlappingPins([solo, pairA, pairB], 16);
-    const soloPlacement = placements.find((p) => p.animal.id === 'solo')!;
-    expect(soloPlacement.isSpread).toBe(false);
-    expect(soloPlacement.displayLat).toBeCloseTo(solo.latitude, 6);
-    expect(soloPlacement.displayLng).toBeCloseTo(solo.longitude, 6);
-    expect(soloPlacement.groupAnimals).toHaveLength(1);
+    const pxA = latLngToWorldPx(pinA.latitude, pinA.longitude, 16);
+    const pxB = latLngToWorldPx(pinB.latitude, pinB.longitude, 16);
+    const rawDist = Math.hypot(pxA.x - pxB.x, pxA.y - pxB.y);
+    expect(rawDist).toBeGreaterThan(22);
+    expect(rawDist).toBeLessThan(36);
 
-    const pA = placements.find((p) => p.animal.id === 'pair_a')!;
-    const pB = placements.find((p) => p.animal.id === 'pair_b')!;
-    expect(pA.isSpread).toBe(true);
-    expect(pB.isSpread).toBe(true);
-    expect(pA.groupAnimals.map((a) => a.id)).toEqual(['pair_a', 'pair_b']);
+    const placements = spreadOverlappingPins([pinA, pinB], 16);
+    const placedA = placements.find((p) => p.animal.id === 'near_a')!;
+    const placedB = placements.find((p) => p.animal.id === 'near_b')!;
 
-    const pxA = latLngToWorldPx(pA.displayLat, pA.displayLng, 16);
-    const pxB = latLngToWorldPx(pB.displayLat, pB.displayLng, 16);
-    expect(Math.hypot(pxA.x - pxB.x, pxA.y - pxB.y)).toBeGreaterThanOrEqual(48);
+    // Neither pin should be displaced because they already have natural partial overlap
+    expect(placedA.isSpread).toBe(false);
+    expect(placedB.isSpread).toBe(false);
+    expect(placedA.displayLat).toBeCloseTo(pinA.latitude, 6);
+    expect(placedA.displayLng).toBeCloseTo(pinA.longitude, 6);
+    expect(placedB.displayLat).toBeCloseTo(pinB.latitude, 6);
+    expect(placedB.displayLng).toBeCloseTo(pinB.longitude, 6);
   });
 });

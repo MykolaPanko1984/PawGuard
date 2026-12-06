@@ -47,48 +47,58 @@ class MapPinSpreadRobolectricTest {
     )
 
     @Test
-    fun computeSpreadMapPins_fansOutCoLocatedGroupsWithoutOverlapAndKeepsSoloPinExact() {
+    fun computeSpreadMapPins_appliesTightPartialOverlapAndPreservesAlreadySeparatedNearbyPins() {
         val animals = buildList {
-            repeat(10) { i -> add(makeAnimal("a1_$i", "Area1-$i", 48.9052, 24.7165)) }
+            // Mix of exact same & slightly offset nearby coordinates (10 + 6 + 4)
+            repeat(10) { i ->
+                add(makeAnimal("a1_$i", "Area1-$i", 48.9052 + (i % 3) * 0.00002, 24.7165 + (i / 3) * 0.00002))
+            }
             repeat(6) { i -> add(makeAnimal("a2_$i", "Area2-$i", 48.9009, 24.7508)) }
             repeat(4) { i -> add(makeAnimal("a3_$i", "Area3-$i", 48.8780, 24.7780)) }
-            add(makeAnimal("solo", "SoloDog", 48.9400, 24.6900))
+            // Two nearby distinct pins that are naturally partially overlapping (~27dp apart at zoom 16)
+            add(makeAnimal("near_a", "NearA", 48.9400, 24.6900))
+            add(makeAnimal("near_b", "NearB", 48.9400, 24.69058))
         }
 
+        val minSepPx = 60f // 20dp at xxhdpi (3x)
         val spread = computeSpreadMapPins(
             animals = animals,
             zoom = 16,
             tileSizePx = 768f,
-            collisionRadiusPx = 108f,
-            minPinGapPx = 126f
+            minSeparationPx = minSepPx
         )
 
-        assertEquals(21, spread.size)
-        val solo = spread.first { it.animal.id == "solo" }
-        assertFalse(solo.isSpread)
-        assertEquals(1, solo.groupAnimals.size)
+        assertEquals(22, spread.size)
 
-        val area1 = spread.filter { it.animal.id.startsWith("a1_") }
-        assertEquals(10, area1.size)
-        assertTrue(area1.all { it.isSpread && it.groupAnimals.size == 10 })
+        // Nearby pins with different coordinates >= minSepPx apart stay untouched at exact GPS coordinates
+        val nearA = spread.first { it.animal.id == "near_a" }
+        val nearB = spread.first { it.animal.id == "near_b" }
+        assertFalse(nearA.isSpread)
+        assertFalse(nearB.isSpread)
 
-        // Every pair of pins across all 21 pets must stay separated in pixel space
+        // Every pair of pins stays separated by at least minSepPx while staying tightly anchored
         for (i in spread.indices) {
+            val drift = hypot(
+                spread[i].displayWorldPxX - spread[i].anchorWorldPxX,
+                spread[i].displayWorldPxY - spread[i].anchorWorldPxY
+            )
+            assertTrue("Pin ${spread[i].animal.id} drifted too far from true spot (drift=$drift)", drift < minSepPx * 3.2)
+
             for (j in i + 1 until spread.size) {
                 val dist = hypot(
                     spread[i].displayWorldPxX - spread[j].displayWorldPxX,
                     spread[i].displayWorldPxY - spread[j].displayWorldPxY
                 )
                 assertTrue(
-                    "Pins ${spread[i].animal.id} and ${spread[j].animal.id} overlapped (dist=$dist)",
-                    dist >= 100.0
+                    "Pins ${spread[i].animal.id} and ${spread[j].animal.id} overlapped too closely (dist=$dist)",
+                    dist >= minSepPx * 0.95
                 )
             }
         }
     }
 
     @Test
-    fun rescueMapScreen_rendersAllCoLocatedPinsSeparatelyAndAllowsCyclingInPreviewCard() {
+    fun rescueMapScreen_rendersCoLocatedPinsWithPartialOverlapAndClickablePreviewCycling() {
         val sameSpotPets = listOf(
             makeAnimal("same_0", "Malyi", 48.9009, 24.7508),
             makeAnimal("same_1", "Bim", 48.9009, 24.7508),
@@ -116,7 +126,7 @@ class MapPinSpreadRobolectricTest {
 
         composeTestRule.waitForIdle()
 
-        // All 4 co-located pins must be visible at distinct screen positions (never stacked on 1 point)
+        // All 4 co-located pins are visible with tight Google Maps-style partial overlap (>= 19dp apart, < 45dp spread)
         val centers = sameSpotPets.map { pet ->
             val bounds = composeTestRule
                 .onNodeWithTag("map_pin_${pet.id}", useUnmergedTree = true)
@@ -130,11 +140,11 @@ class MapPinSpreadRobolectricTest {
                     (centers[i].first - centers[j].first).toDouble(),
                     (centers[i].second - centers[j].second).toDouble()
                 )
-                assertTrue("Co-located pins $i and $j must not stack (distDp=$distDp)", distDp >= 30.0)
+                assertTrue("Co-located pins $i and $j must keep clickable partial overlap (distDp=$distDp)", distDp >= 18.0)
             }
         }
 
-        // Tapping one co-located pin opens the preview card with a 1/4 spot switcher
+        // Clicking a co-located pin opens the preview card with the < 1/4 > switcher
         composeTestRule.onNodeWithTag("map_pin_same_0", useUnmergedTree = true).performClick()
         composeTestRule.waitForIdle()
 
