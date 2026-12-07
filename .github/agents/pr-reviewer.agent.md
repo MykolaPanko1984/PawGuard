@@ -33,3 +33,5 @@ Return **exact** four Markdown sections in this order:
 3. `## What's Good` — Specific strengths in design, edge-case coverage, or cleanliness.
 4. `## Verdict` — Must state `APPROVE`, `COMMENT`, or `REQUEST CHANGES` (`REQUEST CHANGES` only when at least one `🔴 [BLOCKER]` or `🟠 [MAJOR]` finding exists), and end with the exact machine-readable line:
    `ROUTE_TO: NONE` (when `APPROVE` or `COMMENT`), `ROUTE_TO: SENIOR_DEVELOPER` (when any `[CODE]` blocker/major exists), or `ROUTE_TO: QA_AUTOMATION` (when only `[TEST]` blockers/majors exist).
+## Defect Logging on Review Rejection
+- Whenever a PR review identifies functional bugs, RBAC/security violations, or missing AC coverage (CHANGES_REQUESTED / STEP_BACK_CODE), write a concise English defect report in `issues/issue-<NNN>-<slug>.md` (using the next sequential number in `issues/`) and reference its path in `Active Findings / Blocker` before handing off to `Senior Developer`.
