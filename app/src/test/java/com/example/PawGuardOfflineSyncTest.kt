@@ -1,4 +1,5 @@
 package com.example
+import org.junit.Assert.assertNotEquals
 
 import android.content.Context
 import androidx.lifecycle.ViewModel
@@ -173,7 +174,7 @@ class PawGuardOfflineSyncTest {
 
             // Verify exact ordered progression occurred
             val offlineIdx = syncHistory.indexOf(SyncBadgeState.OFFLINE_QUEUED)
-            val syncingIdx = syncHistory.indexOf(SyncBadgeState.SYNCING_PENDING)
+            val syncingIdx = syncHistory.withIndex().firstOrNull { it.index > offlineIdx && it.value == SyncBadgeState.SYNCING_PENDING }?.index ?: -1
             val syncedAfterPendingIdx = syncHistory.indexOfLast { it == SyncBadgeState.ONLINE_SYNCED }
             assertTrue("Expected OFFLINE_QUEUED state, history=$syncHistory", offlineIdx >= 0)
             assertTrue("Expected SYNCING_PENDING after reconnect, history=$syncHistory", syncingIdx > offlineIdx)

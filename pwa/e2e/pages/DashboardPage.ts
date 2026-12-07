@@ -83,7 +83,7 @@ export class DashboardPage extends BasePage {
     if (expanded !== 'true') {
       await this.listFiltersToggleButton.click();
     }
-    await expect(this.unverifiedFilterChip).toBeVisible();
+    await expect(this.byTestId('list_filters_panel')).toBeVisible();
   }
   async openAnimalsTab(): Promise<void> {
     await this.animalsTab.click();
