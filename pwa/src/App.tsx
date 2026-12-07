@@ -55,6 +55,7 @@ const PawGuardShell: React.FC = () => {
     hasPendingWrites,
     quotaExceeded,
     retrySync,
+    animalsLoading,
     language,
     setLanguage,
     strings,
@@ -148,7 +149,9 @@ const PawGuardShell: React.FC = () => {
   const catalogSyncState = resolveCatalogSyncState({
     isOnline,
     isFromCache,
-    hasPendingWrites
+    hasPendingWrites,
+    accountStatus,
+    animalsLoading
   });
   const syncLabel =
     catalogSyncState === 'offline'
@@ -273,10 +276,10 @@ const PawGuardShell: React.FC = () => {
               {accountStatus === 'approved' && (
                 <div
                   data-testid="sync_status_pill"
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold sm:gap-1.5 sm:px-3 sm:text-xs ${
-                    !isOnline
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold sm:gap-1.5 sm:px-3 sm:text-xs                   ${
+                    catalogSyncState === 'offline'
                       ? 'bg-amber-500/15 text-amber-800 dark:text-amber-200'
-                      : hasPendingWrites || isFromCache
+                      : catalogSyncState === 'syncing'
                         ? 'bg-secondary/15 text-secondary'
                         : 'bg-primary-container/80 text-primary'
                   }`}

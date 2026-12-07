@@ -13,6 +13,7 @@ import com.example.fakes.FakePawGuardRepository
 import com.example.fakes.FakeReportExportContract
 import com.example.localization.AppLanguage
 import com.example.localization.EnStrings
+import com.example.model.AccountAccessState
 import com.example.model.AnimalRecord
 import com.example.model.AnimalSex
 import com.example.model.AnimalSpecies
@@ -21,6 +22,7 @@ import com.example.model.SyncBadgeState
 import com.example.model.UiState
 import com.example.model.UserProfile
 import com.example.model.UserRole
+import com.example.model.UserStatus
 import com.example.viewmodel.PawGuardViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -229,6 +231,50 @@ class PawGuardOfflineSyncTest {
             advanceUntilIdle()
 
             assertEquals(SyncBadgeState.ONLINE_SYNCED, vm.syncBadgeState.value)
+        }
+
+    @Test
+    fun `initial loading and unapproved accounts never report synced`() =
+        runTest(testDispatcher) {
+            val connectivity = FakeConnectivitySource(initialOnline = true)
+
+            val loadingRepo = FakePawGuardRepository(
+                initialProfile = null,
+                initialAnimals = null
+            )
+            val loadingVm = createViewModel(loadingRepo, connectivity)
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                loadingVm.syncBadgeState.collect {}
+            }
+            advanceUntilIdle()
+
+            assertEquals(AccountAccessState.LOADING, loadingVm.accountStatus.value)
+            assertEquals(SyncBadgeState.SYNCING_PENDING, loadingVm.syncBadgeState.value)
+
+            listOf(UserStatus.PENDING, UserStatus.BLOCKED).forEach { status ->
+                val profile = UserProfile(
+                    id = "user_${status.wireValue}",
+                    uid = "user_${status.wireValue}",
+                    displayName = "Restricted User",
+                    email = "restricted@example.com",
+                    role = UserRole.VOLUNTEER.wireValue,
+                    status = status.wireValue
+                )
+                val repo = FakePawGuardRepository(
+                    actorUid = profile.uid,
+                    initialProfile = profile,
+                    initialAnimals = emptyList(),
+                    initialUsers = listOf(profile)
+                )
+                val vm = createViewModel(repo, connectivity)
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    vm.animalsState.collect {}
+                    vm.syncBadgeState.collect {}
+                }
+                advanceUntilIdle()
+
+                assertNotEquals(SyncBadgeState.ONLINE_SYNCED, vm.syncBadgeState.value)
+            }
         }
 
     @Test

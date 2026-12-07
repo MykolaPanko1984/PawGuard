@@ -31,11 +31,18 @@ describe('commitBatchWithOfflineSupport', () => {
   });
 
   it('uses offline, cache/pending, and server-backed snapshot precedence', () => {
-    expect(resolveCatalogSyncState({ isOnline: false, isFromCache: false, hasPendingWrites: false })).toBe('offline');
-    expect(resolveCatalogSyncState({ isOnline: false, isFromCache: true, hasPendingWrites: true })).toBe('offline');
-    expect(resolveCatalogSyncState({ isOnline: true, isFromCache: true, hasPendingWrites: false })).toBe('syncing');
-    expect(resolveCatalogSyncState({ isOnline: true, isFromCache: false, hasPendingWrites: true })).toBe('syncing');
-    expect(resolveCatalogSyncState({ isOnline: true, isFromCache: false, hasPendingWrites: false })).toBe('synced');
+    expect(resolveCatalogSyncState({ isOnline: false, isFromCache: false, hasPendingWrites: false, accountStatus: 'approved', animalsLoading: false })).toBe('offline');
+    expect(resolveCatalogSyncState({ isOnline: false, isFromCache: true, hasPendingWrites: true, accountStatus: 'approved', animalsLoading: false })).toBe('offline');
+    expect(resolveCatalogSyncState({ isOnline: true, isFromCache: true, hasPendingWrites: false, accountStatus: 'approved', animalsLoading: false })).toBe('syncing');
+    expect(resolveCatalogSyncState({ isOnline: true, isFromCache: false, hasPendingWrites: true, accountStatus: 'approved', animalsLoading: false })).toBe('syncing');
+    expect(resolveCatalogSyncState({ isOnline: true, isFromCache: false, hasPendingWrites: false, accountStatus: 'approved', animalsLoading: false })).toBe('synced');
+  });
+
+  it('hides catalog sync semantics while loading or for unapproved accounts', () => {
+    expect(resolveCatalogSyncState({ isOnline: true, isFromCache: false, hasPendingWrites: false, accountStatus: 'loading', animalsLoading: true })).toBe('hidden');
+    expect(resolveCatalogSyncState({ isOnline: true, isFromCache: false, hasPendingWrites: false, accountStatus: 'pending', animalsLoading: false })).toBe('hidden');
+    expect(resolveCatalogSyncState({ isOnline: true, isFromCache: false, hasPendingWrites: false, accountStatus: 'blocked', animalsLoading: false })).toBe('hidden');
+    expect(resolveCatalogSyncState({ isOnline: true, isFromCache: false, hasPendingWrites: false, accountStatus: 'approved', animalsLoading: true })).toBe('syncing');
   });
 
   it('surfaces a delayed offline commit rejection to its caller', async () => {
