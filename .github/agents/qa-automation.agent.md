@@ -105,3 +105,6 @@ Whenever automated test execution or exploratory verification uncovers a genuine
 - **Routing Status:** `READY_FOR_PR_REVIEW` | `STEP_BACK_CODE` | `STEP_BACK_TEST` | `APPROVED`
 - **Active Findings / Blocker:** `<none or concise English bullet summary, including any filed BUG-XXX IDs>`
 ```
+## Firebase Emulator Lifecycle & Resource Cleanup
+- **Prefer Self-Contained Execution:** When Playwright E2E tests require Firebase Auth (127.0.0.1:9099) and Firestore (127.0.0.1:8085) and they are not already listening, prefer running tests via `firebase emulators:exec --only auth,firestore "<playwright-command>"` so the CLI automatically tears down JVM processes on exit.
+- **Mandatory Post-Run Teardown:** After completing E2E verification (whether emulators were started in a background shell or manually), stop any lingering emulator processes bound to ports `9099` and `8085` using PowerShell (`Get-NetTCPConnection -LocalPort 9099,8085 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }`) to free system RAM before handing off to `PR Reviewer`.
