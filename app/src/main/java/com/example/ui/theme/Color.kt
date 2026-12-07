@@ -52,3 +52,9 @@ val FosterBlueTint = Color(0xFF3B82F6)
 val FosterBlueBorder = Color(0xFF2563EB)
 val FosterBlueAccentLight = Color(0xFF1D4ED8)
 val FosterBlueAccentDark = Color(0xFF93C5FD)
+
+// Semantic Animal Sex Badge Colors
+val SexMaleBlue = Color(0xFF0369A1)
+val SexMaleBg = Color(0xFFE0F2FE)
+val SexFemaleRose = Color(0xFFBE185D)
+val SexFemaleBg = Color(0xFFFCE7F3)

@@ -239,6 +239,7 @@ export interface PwaStrings {
   saveFailedPrefix: string;
   savePermissionDeniedError: string;
   backKeepPreviousData: string;
+  ageYearShort: string;
 }
 
 export const EN_STRINGS: PwaStrings = {
@@ -529,7 +530,8 @@ export const EN_STRINGS: PwaStrings = {
   saveFailedPrefix: 'Could not save changes',
   savePermissionDeniedError:
     'Permission denied: you do not have access to save these changes. Previous data was kept.',
-  backKeepPreviousData: 'Back (keep previous data)'
+  backKeepPreviousData: 'Back (keep previous data)',
+  ageYearShort: 'y'
 };
 
 export const UK_STRINGS: PwaStrings = {
@@ -820,7 +822,8 @@ export const UK_STRINGS: PwaStrings = {
   saveFailedPrefix: 'Не вдалося зберегти зміни',
   savePermissionDeniedError:
     'Немає дозволу на збереження цих змін. Попередні дані збережено без змін.',
-  backKeepPreviousData: 'Назад (залишити попередні дані)'
+  backKeepPreviousData: 'Назад (залишити попередні дані)',
+  ageYearShort: 'р'
 };
 
 export function getStrings(lang: AppLanguage): PwaStrings {

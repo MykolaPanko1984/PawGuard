@@ -70,10 +70,15 @@ import com.example.localization.AppLanguage
 import com.example.localization.AppStrings
 import com.example.localization.LocalAppStrings
 import com.example.model.AnimalRecord
+import com.example.model.AnimalSex
 import com.example.model.AnimalStatus
 import com.example.model.AccountAccessState
 import com.example.model.SterilizationStatus
 import com.example.model.SyncBadgeState
+import com.example.ui.theme.SexFemaleBg
+import com.example.ui.theme.SexFemaleRose
+import com.example.ui.theme.SexMaleBg
+import com.example.ui.theme.SexMaleBlue
 import com.example.ui.theme.StatusFosterBg
 import com.example.ui.theme.StatusFosterBlue
 import com.example.ui.theme.StatusPlacedBg
@@ -804,6 +809,65 @@ fun SterilizationStatusBadge(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }
+}
+
+@Composable
+fun AnimalSexBadge(
+    sex: AnimalSex,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalAppStrings.current
+    val (bg, fg, borderColor) = when (sex) {
+        AnimalSex.MALE -> Triple(
+            SexMaleBg,
+            SexMaleBlue,
+            SexMaleBlue.copy(alpha = 0.4f)
+        )
+        AnimalSex.FEMALE -> Triple(
+            SexFemaleBg,
+            SexFemaleRose,
+            SexFemaleRose.copy(alpha = 0.4f)
+        )
+        AnimalSex.UNKNOWN -> Triple(
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            MaterialTheme.colorScheme.outlineVariant
+        )
+    }
+    val prefix = when (sex) {
+        AnimalSex.MALE -> "♂ "
+        AnimalSex.FEMALE -> "♀ "
+        AnimalSex.UNKNOWN -> ""
+    }
+    Surface(
+        color = bg,
+        shape = RoundedCornerShape(50),
+        border = BorderStroke(0.75.dp, borderColor),
+        modifier = modifier.testTag("sex_badge_${sex.name.lowercase()}")
+    ) {
+        Text(
+            text = "$prefix${sex.label(strings)}",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
+    }
+}
+
+private val AGE_YEAR_PATTERN = Regex(
+    pattern = "^([~≈]?\\s*\\d+(?:[.,]\\d+)?(?:\\s*\\+)?)\\s*(?:y|yr|yrs|year|years|р|рік|роки|років)?\\.?$",
+    option = RegexOption.IGNORE_CASE
+)
+
+fun formatAnimalAgeCompact(rawAge: String?, yearShort: String): String {
+    val trimmed = rawAge?.trim().orEmpty()
+    if (trimmed.isEmpty()) return ""
+    val match = AGE_YEAR_PATTERN.matchEntire(trimmed) ?: return trimmed
+    val numericPart = match.groupValues[1].replace(Regex("\\s+"), "")
+    return "$numericPart $yearShort"
 }
 
 private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)

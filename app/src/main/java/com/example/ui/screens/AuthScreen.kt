@@ -45,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -109,14 +111,25 @@ fun AuthScreen(
     var confirmPasswordInput by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     val showEmulatorAuth = BuildConfig.DEBUG && FirebaseEmulatorConfig.isEmulatorModeActive
+    val windowInfo = LocalWindowInfo.current
+    var autoSignInAttempted by remember { mutableStateOf(false) }
 
-    LaunchedEffect(showEmulatorAuth) {
-        if (showEmulatorAuth) return@LaunchedEffect
-        // Wait for the initial Activity frame & SurfaceSyncGroup transaction to complete before
-        // invoking Credential Manager so system overlays do not stall MainActivity's first draw.
+    DisposableEffect(Unit) {
+        onDispose {
+            autoSignInJob?.cancel()
+            autoSignInJob = null
+        }
+    }
+
+    LaunchedEffect(showEmulatorAuth, windowInfo.isWindowFocused) {
+        if (showEmulatorAuth || autoSignInAttempted || !windowInfo.isWindowFocused) return@LaunchedEffect
+        // Wait until MainActivity has window focus and finishes its initial SurfaceSyncGroup
+        // draw transactions before invoking Credential Manager so system overlays do not stall sync.
         withFrameNanos { }
-        delay(300L)
-        if (!isLoading) {
+        withFrameNanos { }
+        delay(800L)
+        if (!isLoading && windowInfo.isWindowFocused && !autoSignInAttempted) {
+            autoSignInAttempted = true
             autoSignInJob = attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
@@ -210,11 +223,14 @@ fun AuthScreen(
                         .height(220.dp)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
+                    val heroImageRequest = remember(context) {
+                        ImageRequest.Builder(context)
                             .data(R.drawable.img_rescue_hero_1796036961435)
                             .crossfade(true)
-                            .build(),
+                            .build()
+                    }
+                    AsyncImage(
+                        model = heroImageRequest,
                         contentDescription = strings.authHeadline,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()

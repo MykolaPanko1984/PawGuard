@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -59,6 +60,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -353,25 +355,7 @@ fun InteractiveRescueMap(
         }
     }
 
-    val pulseTransition = rememberInfiniteTransition(label = "urgentPulse")
-    val pulseScale by pulseTransition.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.45f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1100),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "pulseScale"
-    )
-    val pulseAlpha by pulseTransition.animateFloat(
-        initialValue = 0.65f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1100),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "pulseAlpha"
-    )
+    val gridDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f) }
 
     BoxWithConstraints(
         modifier = modifier
@@ -388,7 +372,6 @@ fun InteractiveRescueMap(
         // Subtle cartographic grid fallback (visible immediately while tiles load or offline)
         Canvas(modifier = Modifier.fillMaxSize()) {
             val gridStep = 64.dp.toPx()
-            val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
             var x = 0f
             while (x < size.width) {
                 drawLine(
@@ -396,7 +379,7 @@ fun InteractiveRescueMap(
                     start = Offset(x, 0f),
                     end = Offset(x, size.height),
                     strokeWidth = 1f,
-                    pathEffect = dash
+                    pathEffect = gridDashEffect
                 )
                 x += gridStep
             }
@@ -407,7 +390,7 @@ fun InteractiveRescueMap(
                     start = Offset(0f, y),
                     end = Offset(size.width, y),
                     strokeWidth = 1f,
-                    pathEffect = dash
+                    pathEffect = gridDashEffect
                 )
                 y += gridStep
             }
@@ -420,11 +403,13 @@ fun InteractiveRescueMap(
         val baseTileY = floor(centerWorldY).toInt()
         val maxTileIndex = (1 shl zoom)
 
+        val latestMapLat by rememberUpdatedState(mapLat)
+        val latestMapLon by rememberUpdatedState(mapLon)
         val gestureModifier = if (enablePanGestures) {
             Modifier
                 .pointerInput(zoom, widthPx, heightPx) {
                     detectTransformGestures { _, pan, zoomChange, _ ->
-                        val (curX, curY) = latLonToWorld(mapLat, mapLon, zoom)
+                        val (curX, curY) = latLonToWorld(latestMapLat, latestMapLon, zoom)
                         val newWorldX = curX - (pan.x / tileSizePx)
                         val newWorldY = curY - (pan.y / tileSizePx)
                         val (newLat, newLon) = worldToLatLon(newWorldX, newWorldY, zoom)
@@ -438,9 +423,9 @@ fun InteractiveRescueMap(
                         }
                     }
                 }
-                .pointerInput(zoom, mapLat, mapLon, widthPx, heightPx) {
+                .pointerInput(zoom, widthPx, heightPx) {
                     detectTapGestures { tapOffset ->
-                        val (curX, curY) = latLonToWorld(mapLat, mapLon, zoom)
+                        val (curX, curY) = latLonToWorld(latestMapLat, latestMapLon, zoom)
                         val tappedWorldX = curX + (tapOffset.x - widthPx / 2f) / tileSizePx
                         val tappedWorldY = curY + (tapOffset.y - heightPx / 2f) / tileSizePx
                         val (lat, lon) = worldToLatLon(tappedWorldX, tappedWorldY, zoom)
@@ -467,11 +452,14 @@ fun InteractiveRescueMap(
                     val tileUrl = "https://tile.openstreetmap.org/$zoom/$wrappedTx/$ty.png"
 
                     key(zoom, wrappedTx, ty) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
+                        val tileRequest = remember(context, tileUrl) {
+                            ImageRequest.Builder(context)
                                 .data(tileUrl)
                                 .crossfade(false)
-                                .build(),
+                                .build()
+                        }
+                        AsyncImage(
+                            model = tileRequest,
                             imageLoader = imageLoader,
                             contentDescription = null,
                             contentScale = ContentScale.FillBounds,
@@ -537,12 +525,7 @@ fun InteractiveRescueMap(
                             }
                     ) {
                         if (animal.urgentAdoption) {
-                            Box(
-                                modifier = Modifier
-                                    .size(pinSize * pulseScale)
-                                    .clip(CircleShape)
-                                    .background(StatusStreetRed.copy(alpha = pulseAlpha))
-                            )
+                            UrgentPinPulse(pinSize = pinSize)
                         }
                         Surface(
                             shape = CircleShape,
@@ -622,12 +605,7 @@ fun InteractiveRescueMap(
                             }
                         }
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp * pulseScale)
-                            .clip(CircleShape)
-                            .background(Terracotta.copy(alpha = pulseAlpha))
-                    )
+                    UrgentPinPulse(pinSize = 48.dp, color = Terracotta)
                     Surface(
                         shape = CircleShape,
                         color = Terracotta,
@@ -788,4 +766,41 @@ fun InteractiveRescueMap(
             )
         }
     }
+}
+
+@Composable
+private fun UrgentPinPulse(
+    pinSize: Dp,
+    color: Color = StatusStreetRed
+) {
+    val pulseTransition = rememberInfiniteTransition(label = "urgentPulse")
+    val pulseScale = pulseTransition.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.45f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "pulseScale"
+    )
+    val pulseAlpha = pulseTransition.animateFloat(
+        initialValue = 0.65f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "pulseAlpha"
+    )
+    Box(
+        modifier = Modifier
+            .size(pinSize)
+            .graphicsLayer {
+                scaleX = pulseScale.value
+                scaleY = pulseScale.value
+                alpha = pulseAlpha.value
+            }
+            .clip(CircleShape)
+            .background(color)
+    )
 }

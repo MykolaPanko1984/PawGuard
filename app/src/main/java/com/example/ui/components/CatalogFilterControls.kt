@@ -56,9 +56,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.localization.LocalAppStrings
+import com.example.model.AnimalSex
 import com.example.model.AnimalSortOption
 import com.example.model.SterilizationStatus
 import com.example.model.VolunteerOption
+import com.example.ui.theme.SexFemaleBg
+import com.example.ui.theme.SexFemaleRose
+import com.example.ui.theme.SexMaleBg
+import com.example.ui.theme.SexMaleBlue
 import com.example.ui.theme.StatusPlacedBg
 import com.example.ui.theme.StatusPlacedGreen
 import com.example.ui.theme.StatusShelterBg
@@ -268,6 +273,44 @@ fun SterilizationFilterChips(
                 selectedLabelColor = content
             ),
             modifier = chipHeightModifier.testTag("sterilization_filter_${option.wireValue}")
+        )
+    }
+}
+
+/**
+ * Toggleable Sex filter chips: Male / Female / Unknown (tap active chip to clear back to All).
+ */
+@Composable
+fun SexFilterChips(
+    selectedSex: AnimalSex?,
+    onSelectSex: (AnimalSex?) -> Unit,
+    compact: Boolean = false
+) {
+    val strings = LocalAppStrings.current
+    val chipHeightModifier = if (compact) Modifier.height(30.dp) else Modifier
+    val chipTextStyle = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge
+
+    AnimalSex.entries.forEach { option ->
+        val (container, content) = when (option) {
+            AnimalSex.MALE -> SexMaleBg to SexMaleBlue
+            AnimalSex.FEMALE -> SexFemaleBg to SexFemaleRose
+            AnimalSex.UNKNOWN ->
+                MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        val prefix = when (option) {
+            AnimalSex.MALE -> "♂ "
+            AnimalSex.FEMALE -> "♀ "
+            AnimalSex.UNKNOWN -> ""
+        }
+        FilterChip(
+            selected = selectedSex == option,
+            onClick = { onSelectSex(if (selectedSex == option) null else option) },
+            label = { Text(text = "$prefix${option.label(strings)}", style = chipTextStyle, maxLines = 1) },
+            colors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = container,
+                selectedLabelColor = content
+            ),
+            modifier = chipHeightModifier.testTag("sex_filter_${option.name.lowercase()}")
         )
     }
 }

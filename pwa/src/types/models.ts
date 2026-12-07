@@ -25,6 +25,7 @@ export const TARGET_MEDIA_BASE64_CHARS = 205_000;
 export type AnimalSpecies = 'DOG' | 'CAT';
 export type AnimalStatus = 'ON_STREET' | 'IN_SHELTER' | 'IN_FOSTER' | 'PLACED';
 export type AnimalSex = 'MALE' | 'FEMALE' | 'UNKNOWN';
+export type SexFilter = 'ALL' | AnimalSex;
 export type SterilizationStatus = 'sterilized' | 'not_sterilized' | 'unknown';
 export type SterilizationFilter = 'ALL' | SterilizationStatus;
 export type AnimalSortOption = 'newest' | 'oldest' | 'volunteer_asc' | 'volunteer_desc';
@@ -197,6 +198,7 @@ export interface AnimalFilterState {
   selectedTag: string | null;
   status: AnimalStatus | 'ALL';
   species: AnimalSpecies | 'ALL';
+  sex: SexFilter;
   urgentOnly: boolean;
   unverifiedOnly: boolean;
   selectedVolunteerUid: string | null;
@@ -212,6 +214,7 @@ export const INITIAL_FILTER_STATE: AnimalFilterState = {
   selectedTag: null,
   status: 'ALL',
   species: 'ALL',
+  sex: 'ALL',
   urgentOnly: false,
   unverifiedOnly: false,
   selectedVolunteerUid: null,
@@ -663,6 +666,7 @@ export function matchesAnimalFilter(
 ): boolean {
   if (filter.status !== 'ALL' && animal.status !== filter.status) return false;
   if (filter.species !== 'ALL' && animal.species !== filter.species) return false;
+  if (filter.sex !== 'ALL' && animal.sex !== filter.sex) return false;
   if (filter.urgentOnly && !animal.urgentAdoption) return false;
   if (filter.unverifiedOnly && animal.createdByApprovedUser) return false;
 
@@ -806,6 +810,7 @@ export function countActiveFilters(filter: AnimalFilterState): number {
   if (filter.selectedTag) count += 1;
   if (filter.status !== 'ALL') count += 1;
   if (filter.species !== 'ALL') count += 1;
+  if (filter.sex !== 'ALL') count += 1;
   if (filter.urgentOnly) count += 1;
   if (filter.unverifiedOnly) count += 1;
   if (filter.myPetsOnly || filter.selectedVolunteerUid || filter.volunteerQuery.trim()) count += 1;
@@ -817,6 +822,7 @@ export function countActiveFilters(filter: AnimalFilterState): number {
 const VALID_SCOPES: readonly SearchScope[] = ['ALL', 'TAG', 'NAME', 'LOCATION'];
 const VALID_STATUSES: readonly AnimalStatus[] = ['ON_STREET', 'IN_SHELTER', 'IN_FOSTER', 'PLACED'];
 const VALID_SPECIES: readonly AnimalSpecies[] = ['DOG', 'CAT'];
+const VALID_SEXES: readonly AnimalSex[] = ['MALE', 'FEMALE', 'UNKNOWN'];
 const VALID_STERIL: readonly SterilizationStatus[] = ['sterilized', 'not_sterilized', 'unknown'];
 const VALID_SORTS: readonly AnimalSortOption[] = ['newest', 'oldest', 'volunteer_asc', 'volunteer_desc'];
 
@@ -825,6 +831,7 @@ export function parseFilterFromSearchParams(search: string): AnimalFilterState {
   const rawScope = params.get('scope')?.toUpperCase() as SearchScope | undefined;
   const rawStatus = params.get('status')?.toUpperCase() as AnimalStatus | undefined;
   const rawSpecies = params.get('species')?.toUpperCase() as AnimalSpecies | undefined;
+  const rawSex = params.get('sex')?.toUpperCase() as AnimalSex | undefined;
   const rawSteril = params.get('steril')?.toLowerCase() as SterilizationStatus | undefined;
   const rawSort = params.get('sort')?.toLowerCase() as AnimalSortOption | undefined;
   const myPetsOnly = params.get('mine') === '1';
@@ -835,6 +842,7 @@ export function parseFilterFromSearchParams(search: string): AnimalFilterState {
     selectedTag: params.get('tag') || null,
     status: rawStatus && VALID_STATUSES.includes(rawStatus) ? rawStatus : 'ALL',
     species: rawSpecies && VALID_SPECIES.includes(rawSpecies) ? rawSpecies : 'ALL',
+    sex: rawSex && VALID_SEXES.includes(rawSex) ? rawSex : 'ALL',
     urgentOnly: params.get('urgent') === '1',
     unverifiedOnly: params.get('unverified') === '1',
     selectedVolunteerUid: myPetsOnly ? null : params.get('vol') || null,
@@ -858,6 +866,7 @@ export function applyFilterToUrlSearchParams(
   setOrDelete('tag', filter.selectedTag);
   setOrDelete('status', filter.status !== 'ALL' ? filter.status : null);
   setOrDelete('species', filter.species !== 'ALL' ? filter.species : null);
+  setOrDelete('sex', filter.sex !== 'ALL' ? filter.sex : null);
   setOrDelete('urgent', filter.urgentOnly ? '1' : null);
   setOrDelete('unverified', filter.unverifiedOnly ? '1' : null);
   setOrDelete('mine', filter.myPetsOnly ? '1' : null);
@@ -896,6 +905,17 @@ export function safeLng(value: unknown): number {
   const n = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(n)) return DEFAULT_LNG;
   return Math.max(-180, Math.min(180, n));
+}
+
+const AGE_YEAR_REGEX = /^([~≈]?\s*\d+(?:[.,]\d+)?(?:\s*\+)?)\s*(?:y|yr|yrs|year|years|р|рік|роки|років)?\.?$/i;
+
+export function formatAnimalAgeCompact(rawAge: string | null | undefined, yearShort: string): string {
+  const trimmed = (rawAge ?? '').trim();
+  if (!trimmed) return '';
+  const match = AGE_YEAR_REGEX.exec(trimmed);
+  if (!match) return trimmed;
+  const numericPart = match[1].replace(/\s+/g, '');
+  return `${numericPart} ${yearShort}`;
 }
 
 export function formatTimestamp(

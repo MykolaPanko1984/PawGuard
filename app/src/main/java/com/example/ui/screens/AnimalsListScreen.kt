@@ -78,6 +78,7 @@ import com.example.R
 import com.example.localization.AppStrings
 import com.example.localization.LocalAppStrings
 import com.example.model.AnimalRecord
+import com.example.model.AnimalSex
 import com.example.model.AnimalSortOption
 import com.example.model.AnimalSpecies
 import com.example.model.AnimalStatus
@@ -86,10 +87,12 @@ import com.example.model.UserRole
 import com.example.model.VolunteerOption
 import com.example.ui.components.ActiveFilterSummaryBar
 import com.example.ui.components.AdopterInfoDialog
+import com.example.ui.components.AnimalSexBadge
 import com.example.ui.components.FosterInfoDialog
 import com.example.ui.components.AnimalTagBadge
 import com.example.ui.components.Base64PhotoBox
 import com.example.ui.components.PendingApprovalBanner
+import com.example.ui.components.SexFilterChips
 import com.example.ui.components.ShelterNameDialog
 import com.example.ui.components.StatusDropdownPill
 import com.example.ui.components.SterilizationFilterRow
@@ -98,6 +101,7 @@ import com.example.ui.components.UnverifiedSubmissionBadge
 import com.example.ui.components.VolunteerAndSortControlsRow
 import com.example.ui.components.VolunteerFilterSheet
 import com.example.ui.components.accentColor
+import com.example.ui.components.formatAnimalAgeCompact
 import com.example.ui.components.formatRecordShortDate
 import com.example.ui.components.shareUrgentAnimalIntent
 import com.example.ui.theme.StatusShelterBg
@@ -138,6 +142,7 @@ fun AnimalsListScreen(
     onVolunteerQueryChange: (String) -> Unit = {},
     onToggleMyPetsOnly: () -> Unit = {},
     onSterilizationFilterChange: (SterilizationStatus?) -> Unit = {},
+    onSexFilterChange: (AnimalSex?) -> Unit = {},
     onSortChange: (AnimalSortOption) -> Unit = {},
     onUpdateAnimalStatusWithAdopter: ((AnimalRecord, AnimalStatus, String?, String?, String?) -> Unit)? = null,
     onUpdateAnimalStatusWithFoster: ((AnimalRecord, AnimalStatus, String?, String?, String?) -> Unit)? = null
@@ -440,6 +445,10 @@ fun AnimalsListScreen(
                         modifier = Modifier.testTag("list_filter_species_${sp.name.lowercase()}")
                     )
                 }
+                SexFilterChips(
+                    selectedSex = filters.sex,
+                    onSelectSex = onSexFilterChange
+                )
             }
 
             // Synchronized result count + Reset Filters CTA
@@ -681,10 +690,16 @@ private fun AnimalDirectoryCard(
                         }
                     }
 
+                    val formattedAge = formatAnimalAgeCompact(animal.age, strings.ageYearShort)
                     Text(
-                        text = "${animal.resolvedSpecies().label(strings)} • ${animal.resolvedSex().label(strings)} • ${animal.age.ifBlank { "-" }}",
+                        text = if (formattedAge.isNotEmpty()) {
+                            "${animal.resolvedSpecies().label(strings)} $formattedAge"
+                        } else {
+                            animal.resolvedSpecies().label(strings)
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("animal_card_species_age_${animal.id}")
                     )
 
                     if (animal.tagNumber.isNotBlank()) {
@@ -796,24 +811,35 @@ private fun AnimalDirectoryCard(
 
             Spacer(Modifier.height(10.dp))
 
-            // Bottom row: Status Dropdown + Sterilization Badge + Media/Medical badges
+            // Bottom row: Status Dropdown + Sex & Sterilization Badges + Media/Medical badges
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     StatusDropdownPill(
                         status = status,
                         enabled = canEditStatus,
                         onStatusSelected = onStatusSelected,
+                        modifier = Modifier.align(Alignment.CenterVertically),
                         testTag = "card_status_dropdown_${animal.id}"
                     )
-                    SterilizationStatusBadge(status = animal.resolvedSterilizationStatus())
+                    AnimalSexBadge(
+                        sex = animal.resolvedSex(),
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
+                    SterilizationStatusBadge(
+                        status = animal.resolvedSterilizationStatus(),
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
                 }
+
+                Spacer(Modifier.width(8.dp))
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

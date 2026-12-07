@@ -96,6 +96,7 @@ import com.example.data.LocationFetcher
 import com.example.localization.AppStrings
 import com.example.localization.LocalAppStrings
 import com.example.model.AnimalRecord
+import com.example.model.AnimalSex
 import com.example.model.AnimalSortOption
 import com.example.model.AnimalSpecies
 import com.example.model.AnimalStatus
@@ -109,6 +110,7 @@ import com.example.ui.components.AnimalTagBadge
 import com.example.ui.components.Base64PhotoBox
 import com.example.ui.components.InteractiveRescueMap
 import com.example.ui.components.PendingApprovalBanner
+import com.example.ui.components.SexFilterChips
 import com.example.ui.components.ShelterNameDialog
 import com.example.ui.components.StatusDropdownPill
 import com.example.ui.components.SterilizationFilterChips
@@ -220,6 +222,7 @@ fun RescueMapScreen(
     onVolunteerQueryChange: (String) -> Unit = {},
     onToggleMyPetsOnly: () -> Unit = {},
     onSterilizationFilterChange: (SterilizationStatus?) -> Unit = {},
+    onSexFilterChange: (AnimalSex?) -> Unit = {},
     onSortChange: (AnimalSortOption) -> Unit = {},
     onUpdateAnimalStatusWithAdopter: ((AnimalRecord, AnimalStatus, String?, String?, String?) -> Unit)? = null,
     onUpdateAnimalStatusWithFoster: ((AnimalRecord, AnimalStatus, String?, String?, String?) -> Unit)? = null,
@@ -291,6 +294,7 @@ fun RescueMapScreen(
         filters.selectedTag,
         filters.status,
         filters.species,
+        filters.sex,
         filters.urgentOnly,
         filters.unverifiedOnly,
         filters.selectedVolunteerUid,
@@ -304,6 +308,7 @@ fun RescueMapScreen(
             filters.selectedTag.orEmpty().lowercase(),
             filters.status?.name.orEmpty(),
             filters.species?.name.orEmpty(),
+            filters.sex?.name.orEmpty(),
             filters.urgentOnly.toString(),
             filters.unverifiedOnly.toString(),
             filters.selectedVolunteerUid.orEmpty(),
@@ -685,6 +690,11 @@ fun RescueMapScreen(
                                         SterilizationFilterChips(
                                             selectedStatus = filters.sterilizationStatus,
                                             onSelectStatus = onSterilizationFilterChange,
+                                            compact = true
+                                        )
+                                        SexFilterChips(
+                                            selectedSex = filters.sex,
+                                            onSelectSex = onSexFilterChange,
                                             compact = true
                                         )
                                     }

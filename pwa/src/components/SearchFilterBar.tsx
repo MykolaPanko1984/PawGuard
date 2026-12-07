@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
+  AnimalSex,
   AnimalSortOption,
   AnimalSpecies,
   AnimalStatus,
@@ -32,6 +33,7 @@ const STATUSES: Array<AnimalStatus | 'ALL'> = [
   'PLACED'
 ];
 const SPECIES_OPTIONS: Array<AnimalSpecies | 'ALL'> = ['ALL', 'DOG', 'CAT'];
+const SEX_OPTIONS: AnimalSex[] = ['MALE', 'FEMALE', 'UNKNOWN'];
 const STERILIZATION_FILTERS: SterilizationFilter[] = [
   'ALL',
   'sterilized',
@@ -564,6 +566,38 @@ export const SearchFilterBar: React.FC<{
                 </button>
               );
             })}
+
+            <span className="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+
+            {/* Sex filter */}
+            {SEX_OPTIONS.map((sx) => {
+              const active = filter.sex === sx;
+              const prefix = sx === 'MALE' ? '♂ ' : sx === 'FEMALE' ? '♀ ' : '';
+              const activeStyle =
+                sx === 'MALE'
+                  ? 'bg-sky-600 text-white shadow-sm'
+                  : sx === 'FEMALE'
+                    ? 'bg-rose-600 text-white shadow-sm'
+                    : 'bg-slate-600 text-white shadow-sm';
+              return (
+                <button
+                  key={sx}
+                  type="button"
+                  data-testid={`sex_filter_${sx.toLowerCase()}`}
+                  onClick={() =>
+                    setFilter((prev) => ({ ...prev, sex: prev.sex === sx ? 'ALL' : sx }))
+                  }
+                  className={`min-h-[32px] shrink-0 rounded-full px-2.5 text-xs font-semibold transition ${
+                    active
+                      ? activeStyle
+                      : 'bg-surface-variant text-muted-fg hover:text-fg'
+                  }`}
+                >
+                  {prefix}
+                  {strings.sexLabels[sx]}
+                </button>
+              );
+            })}
           </div>
 
           {/* Status chips */}
@@ -671,6 +705,26 @@ export const SearchFilterBar: React.FC<{
               className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
             >
               <span>{strings.sterilizationFilterLabels[filter.sterilizationStatus]}</span>
+              <X className="h-3 w-3" />
+            </button>
+          )}
+          {filter.sex !== 'ALL' && (
+            <button
+              type="button"
+              data-testid="active_sex_filter_pill"
+              onClick={() => setFilter((prev) => ({ ...prev, sex: 'ALL' }))}
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                filter.sex === 'MALE'
+                  ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-200'
+                  : filter.sex === 'FEMALE'
+                    ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200'
+                    : 'bg-surface-variant text-fg'
+              }`}
+            >
+              <span>
+                {filter.sex === 'MALE' ? '♂ ' : filter.sex === 'FEMALE' ? '♀ ' : ''}
+                {strings.sexLabels[filter.sex]}
+              </span>
               <X className="h-3 w-3" />
             </button>
           )}

@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         // STEP 1: Configure debug-only Firebase Emulators (if enabled) or App Check BEFORE UI/Firebase calls
         val usingEmulators = FirebaseEmulatorConfig.configureFirebaseEmulators(this, intent)
@@ -135,8 +136,6 @@ class MainActivity : ComponentActivity() {
             configureAppCheck(this, intent)
         }
         deepLinkAnimalIdState.value = extractDeepLinkAnimalId(intent)
-
-        enableEdgeToEdge()
 
         setContent {
             PawGuardTheme {
@@ -792,6 +791,7 @@ internal fun PawGuardAuthenticatedShell(
                                     onVolunteerQueryChange = { viewModel.setVolunteerQuery(it) },
                                     onToggleMyPetsOnly = { viewModel.toggleMyPetsOnly() },
                                     onSterilizationFilterChange = { viewModel.setSterilizationFilter(it) },
+                                    onSexFilterChange = { viewModel.setSexFilter(it) },
                                     onSortChange = { viewModel.setSortOption(it) },
                                     onUpdateAnimalStatusWithAdopter = { animal, st, name, phone, address ->
                                         viewModel.updateStatus(
@@ -847,6 +847,7 @@ internal fun PawGuardAuthenticatedShell(
                                     onVolunteerQueryChange = { viewModel.setVolunteerQuery(it) },
                                     onToggleMyPetsOnly = { viewModel.toggleMyPetsOnly() },
                                     onSterilizationFilterChange = { viewModel.setSterilizationFilter(it) },
+                                    onSexFilterChange = { viewModel.setSexFilter(it) },
                                     onSortChange = { viewModel.setSortOption(it) },
                                     onUpdateAnimalStatusWithAdopter = { animal, st, name, phone, address ->
                                         viewModel.updateStatus(

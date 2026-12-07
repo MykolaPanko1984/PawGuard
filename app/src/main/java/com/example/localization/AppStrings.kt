@@ -350,6 +350,7 @@ interface AppStrings {
     val aboutLinkedInCta: String
     val aboutCloseAction: String
     val aboutIconTooltip: String
+    val ageYearShort: String
 
     fun actionLabel(rawAction: String): String = when (rawAction.uppercase()) {
         "ANIMAL_CREATED" -> actionAnimalCreated
@@ -698,6 +699,7 @@ object EnStrings : AppStrings {
     override val aboutLinkedInCta = "LinkedIn Profile"
     override val aboutCloseAction = "Close"
     override val aboutIconTooltip = "About PawGuard"
+    override val ageYearShort = "y"
 }
 
 @Immutable
@@ -1031,6 +1033,7 @@ object UkStrings : AppStrings {
     override val aboutLinkedInCta = "Профіль LinkedIn"
     override val aboutCloseAction = "Закрити"
     override val aboutIconTooltip = "Про PawGuard"
+    override val ageYearShort = "р"
 }
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

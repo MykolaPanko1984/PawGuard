@@ -26,6 +26,7 @@ import com.example.model.ActivityAction
 import com.example.model.ActivityLog
 import com.example.model.AnimalMedia
 import com.example.model.AnimalRecord
+import com.example.model.AnimalSex
 import com.example.model.AnimalSortOption
 import com.example.model.AnimalSpecies
 import com.example.model.AnimalStatus
@@ -90,6 +91,7 @@ enum class SearchScope {
 data class AnimalFilters(
     val status: AnimalStatus? = null,
     val species: AnimalSpecies? = null,
+    val sex: AnimalSex? = null,
     val urgentOnly: Boolean = false,
     val unverifiedOnly: Boolean = false,
     val searchQuery: String = "",
@@ -108,6 +110,7 @@ data class AnimalFilters(
         var count = 0
         if (status != null) count++
         if (species != null) count++
+        if (sex != null) count++
         if (urgentOnly) count++
         if (unverifiedOnly) count++
         if (searchQuery.isNotBlank()) count++
@@ -753,6 +756,10 @@ class PawGuardViewModel(
 
     fun setSterilizationFilter(status: SterilizationStatus?) {
         _filters.value = _filters.value.copy(sterilizationStatus = status)
+    }
+
+    fun setSexFilter(sex: AnimalSex?) {
+        _filters.value = _filters.value.copy(sex = sex)
     }
 
     fun setSortOption(sort: AnimalSortOption) {
@@ -1520,6 +1527,7 @@ class PawGuardViewModel(
             return allAnimals.filter { animal ->
                 val matchesStatus = filter.status == null || animal.resolvedStatus() == filter.status
                 val matchesSpecies = filter.species == null || animal.resolvedSpecies() == filter.species
+                val matchesSex = filter.sex == null || animal.resolvedSex() == filter.sex
                 val matchesUrgent = !filter.urgentOnly || animal.urgentAdoption
                 val matchesUnverified = !filter.unverifiedOnly || !animal.createdByApprovedUser
                 val matchesSelectedTag = selectedTagClean.isEmpty() ||
@@ -1581,6 +1589,7 @@ class PawGuardViewModel(
                 }
                 matchesStatus &&
                     matchesSpecies &&
+                    matchesSex &&
                     matchesUrgent &&
                     matchesUnverified &&
                     matchesSelectedTag &&

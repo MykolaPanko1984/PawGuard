@@ -9,7 +9,12 @@ import {
   User as UserIcon
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { STATUS_COLORS, formatTimestamp, formatVolunteerDisplay } from '../types/models';
+import {
+  STATUS_COLORS,
+  formatAnimalAgeCompact,
+  formatTimestamp,
+  formatVolunteerDisplay
+} from '../types/models';
 import { PendingApprovalBanner, UnverifiedSubmissionBadge } from './Banners';
 import { SearchFilterBar } from './SearchFilterBar';
 import { BlobImage } from './BlobImage';
@@ -175,6 +180,19 @@ export const AnimalsListView: React.FC<{
                       {strings.statusLabels[animal.status]}
                     </span>
                     <span
+                      data-testid={`sex_badge_${animal.sex.toLowerCase()}`}
+                      className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                        animal.sex === 'MALE'
+                          ? 'border-sky-600/30 bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                          : animal.sex === 'FEMALE'
+                            ? 'border-rose-600/30 bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                            : 'border-border bg-surface-variant text-muted-fg'
+                      }`}
+                    >
+                      {animal.sex === 'MALE' ? '♂ ' : animal.sex === 'FEMALE' ? '♀ ' : ''}
+                      {strings.sexLabels[animal.sex]}
+                    </span>
+                    <span
                       data-testid={`sterilization_badge_${animal.sterilizationStatus}`}
                       className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                         animal.sterilizationStatus === 'sterilized'
@@ -186,9 +204,14 @@ export const AnimalsListView: React.FC<{
                     >
                       {strings.sterilizationLabels[animal.sterilizationStatus]}
                     </span>
-                    <span className="text-muted-fg">
+                    <span
+                      data-testid={`animal_card_species_age_${animal.id}`}
+                      className="text-muted-fg"
+                    >
                       {strings.speciesLabels[animal.species]}
-                      {animal.age ? ` • ${animal.age}` : ''}
+                      {formatAnimalAgeCompact(animal.age, strings.ageYearShort)
+                        ? ` ${formatAnimalAgeCompact(animal.age, strings.ageYearShort)}`
+                        : ''}
                     </span>
                   </div>
 

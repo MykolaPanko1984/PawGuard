@@ -106,6 +106,9 @@ internal fun persistAppCheckDebugSecretSync(
         "$DEBUG_STORE_PREFIX$persistenceKey",
         Context.MODE_PRIVATE
     )
+    if (prefs.getString(DEBUG_SECRET_KEY, null) == debugToken) {
+        return true
+    }
     // CRITICAL: MUST use commit() instead of apply() so the secret is persisted synchronously
     // before DebugAppCheckProviderFactory initializes and reads it.
     return prefs.edit()

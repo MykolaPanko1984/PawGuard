@@ -32,8 +32,11 @@ You are working in the **PawGuard** monorepo (`pwa/` Web & iPhone PWA + `app/` N
 4. **Test Integrity:** Never weaken production logic or write vacuous assertions (`assertTrue(true)`) to pass tests.
 5. **Repository Hygiene:** Never stage or commit `tasks/`, `issues/`, temporary reports (`*.html`), `__pycache__`, `.aistudio/`, or untracked local artifacts.
 
-## Token-Efficient Command Execution (Windows PowerShell)
-- Always pipe verbose build/test output through `Select-Object -Last 40` while preserving exit codes:
+## Context & Token Optimization (Windows PowerShell)
+- **Response Style & Token Efficiency:** Be concise and direct; skip greetings, filler, and obvious explanations. Output code, commands, and exact error messages accurately. If a task is clear, execute immediately.
+- **Code Navigation (Serena MCP):** Prefer `serena` symbolic tools (find/read/replace symbols) over reading entire files.
+- **Terminal Output (RTK):** Since this workspace runs in PowerShell (where the Bash auto-rewrite hook doesn't apply), prefix noisy commands with `rtk` (`rtk git diff`, `rtk git status`, `rtk npx playwright test`, `rtk npm test`, etc.). If `rtk` hides a detail needed to debug a failure, re-run that specific command without `rtk`.
+- **Fallback Tail Pipe (when `rtk` is unavailable or bypassed):** Pipe verbose build/test output through `Select-Object -Last 40` while preserving exit codes:
   `<command> 2>&1 | Select-Object -Last 40; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }`
 
 ## Circuit Breaker & State Continuity
