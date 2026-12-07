@@ -6,7 +6,9 @@
                                             "/^node scripts\\/run-web-e2e\\.mjs\\b/":  true,
                                             "/^\\.\\\\gradlew\\.bat :app:testDebugUnitTest\\b/":  true,
                                             "/^gh pr create\\b/":  false,
-                                            "^rtk (git (status|diff|log|branch)|npm --prefix pwa run (test|build))\\b":  true
+                                            "^rtk (git (status|diff|log|branch)|npm --prefix pwa run (test|build))\\b":  true,
+                                            "firebase emulators:exec": true,
+                                            "rtk firebase emulators:exec": true
                                         },
     "chat.useAgentSkills":  true,
     "chat.customAgentInSubagent.enabled":  true
