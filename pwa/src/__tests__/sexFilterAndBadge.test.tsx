@@ -126,9 +126,15 @@ describe('Sex filter & list page sex badge', () => {
 
     render(<AnimalsListView onCreateAnimal={vi.fn()} />);
 
-    expect(screen.getByTestId('sex_badge_male')).toHaveTextContent(`♂ ${UK_STRINGS.sexLabels.MALE}`);
-    expect(screen.getByTestId('sex_badge_female')).toHaveTextContent(`♀ ${UK_STRINGS.sexLabels.FEMALE}`);
-    expect(screen.getByTestId('sex_badge_unknown')).toHaveTextContent(UK_STRINGS.sexLabels.UNKNOWN);
+    const maleBadge = screen.getByTestId('sex_badge_male');
+    const femaleBadge = screen.getByTestId('sex_badge_female');
+    const unknownBadge = screen.getByTestId('sex_badge_unknown');
+    expect(maleBadge).toHaveTextContent(UK_STRINGS.sexLabels.MALE);
+    expect(maleBadge.querySelector('[data-testid="sex_icon_male"]')).not.toBeNull();
+    expect(femaleBadge).toHaveTextContent(UK_STRINGS.sexLabels.FEMALE);
+    expect(femaleBadge.querySelector('[data-testid="sex_icon_female"]')).not.toBeNull();
+    expect(unknownBadge).toHaveTextContent(UK_STRINGS.sexLabels.UNKNOWN);
+    expect(unknownBadge.querySelector('svg')).toBeNull();
     expect(screen.getByTestId('animal_card_species_age_m1')).toHaveTextContent('Собака 5 р');
     expect(screen.getByTestId('animal_card_species_age_f1')).toHaveTextContent('Собака 5.5 р');
     expect(screen.getByTestId('animal_card_species_age_u1')).toHaveTextContent(
@@ -170,7 +176,8 @@ describe('Sex filter & list page sex badge', () => {
 
     rerender(<SearchFilterBar searchInputTestId="animals_search_input" />);
     const activePill = screen.getByTestId('active_sex_filter_pill');
-    expect(activePill).toHaveTextContent('♀ Female');
+    expect(activePill).toHaveTextContent('Female');
+    expect(activePill.querySelector('[data-testid="sex_icon_female"]')).not.toBeNull();
 
     fireEvent.click(activePill);
     expect(currentFilter.sex).toBe('ALL');

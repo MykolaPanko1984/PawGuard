@@ -23,6 +23,7 @@ import {
   SterilizationFilter,
   extractPopularTags
 } from '../types/models';
+import { SexSymbolIcon } from './SexSymbolIcon';
 
 const SCOPES: SearchScope[] = ['ALL', 'TAG', 'NAME', 'LOCATION'];
 const STATUSES: Array<AnimalStatus | 'ALL'> = [
@@ -572,7 +573,6 @@ export const SearchFilterBar: React.FC<{
             {/* Sex filter */}
             {SEX_OPTIONS.map((sx) => {
               const active = filter.sex === sx;
-              const prefix = sx === 'MALE' ? '♂ ' : sx === 'FEMALE' ? '♀ ' : '';
               const activeStyle =
                 sx === 'MALE'
                   ? 'bg-sky-600 text-white shadow-sm'
@@ -587,14 +587,14 @@ export const SearchFilterBar: React.FC<{
                   onClick={() =>
                     setFilter((prev) => ({ ...prev, sex: prev.sex === sx ? 'ALL' : sx }))
                   }
-                  className={`min-h-[32px] shrink-0 rounded-full px-2.5 text-xs font-semibold transition ${
+                  className={`inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition ${
                     active
                       ? activeStyle
                       : 'bg-surface-variant text-muted-fg hover:text-fg'
                   }`}
                 >
-                  {prefix}
-                  {strings.sexLabels[sx]}
+                  <SexSymbolIcon sex={sx} className="h-3 w-3 shrink-0" />
+                  <span>{strings.sexLabels[sx]}</span>
                 </button>
               );
             })}
@@ -721,10 +721,8 @@ export const SearchFilterBar: React.FC<{
                     : 'bg-surface-variant text-fg'
               }`}
             >
-              <span>
-                {filter.sex === 'MALE' ? '♂ ' : filter.sex === 'FEMALE' ? '♀ ' : ''}
-                {strings.sexLabels[filter.sex]}
-              </span>
+              <SexSymbolIcon sex={filter.sex} className="h-3 w-3 shrink-0" />
+              <span>{strings.sexLabels[filter.sex]}</span>
               <X className="h-3 w-3" />
             </button>
           )}

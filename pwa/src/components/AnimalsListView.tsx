@@ -18,6 +18,7 @@ import {
 import { PendingApprovalBanner, UnverifiedSubmissionBadge } from './Banners';
 import { SearchFilterBar } from './SearchFilterBar';
 import { BlobImage } from './BlobImage';
+import { SexSymbolIcon } from './SexSymbolIcon';
 
 const PAGE_SIZE = 24;
 
@@ -181,7 +182,7 @@ export const AnimalsListView: React.FC<{
                     </span>
                     <span
                       data-testid={`sex_badge_${animal.sex.toLowerCase()}`}
-                      className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                         animal.sex === 'MALE'
                           ? 'border-sky-600/30 bg-sky-500/15 text-sky-700 dark:text-sky-300'
                           : animal.sex === 'FEMALE'
@@ -189,8 +190,8 @@ export const AnimalsListView: React.FC<{
                             : 'border-border bg-surface-variant text-muted-fg'
                       }`}
                     >
-                      {animal.sex === 'MALE' ? '♂ ' : animal.sex === 'FEMALE' ? '♀ ' : ''}
-                      {strings.sexLabels[animal.sex]}
+                      <SexSymbolIcon sex={animal.sex} className="h-3 w-3 shrink-0" />
+                      <span>{strings.sexLabels[animal.sex]}</span>
                     </span>
                     <span
                       data-testid={`sterilization_badge_${animal.sterilizationStatus}`}
