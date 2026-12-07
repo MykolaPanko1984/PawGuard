@@ -17,6 +17,7 @@ export class DashboardPage extends BasePage {
   readonly animalsSearchInput: Locator;
   readonly mapSearchInput: Locator;
   readonly mapFiltersToggleButton: Locator;
+  readonly listFiltersToggleButton: Locator;
   readonly topBarLanguageEnButton: Locator;
   readonly topBarLanguageUkButton: Locator;
   readonly clearFiltersButton: Locator;
@@ -45,6 +46,7 @@ export class DashboardPage extends BasePage {
     this.animalsSearchInput = this.byTestId('animals_search_input');
     this.mapSearchInput = this.byTestId('map_search_input');
     this.mapFiltersToggleButton = this.byTestId('map_filters_toggle_btn');
+    this.listFiltersToggleButton = this.byTestId('list_filters_toggle_btn');
     this.topBarLanguageEnButton = this.byTestId('topbar_language_en_button');
     this.topBarLanguageUkButton = this.byTestId('topbar_language_uk_button');
     this.clearFiltersButton = this.byTestId('clear_filters_button');
@@ -75,6 +77,14 @@ export class DashboardPage extends BasePage {
     await expect(this.byTestId('map_filters_panel')).toBeVisible();
   }
 
+
+  async expandListFilters(): Promise<void> {
+    const expanded = await this.listFiltersToggleButton.getAttribute('aria-expanded');
+    if (expanded !== 'true') {
+      await this.listFiltersToggleButton.click();
+    }
+    await expect(this.unverifiedFilterChip).toBeVisible();
+  }
   async openAnimalsTab(): Promise<void> {
     await this.animalsTab.click();
     await expect(this.animalsSearchInput).toBeVisible({ timeout: 15_000 });

@@ -179,6 +179,59 @@ class PawGuardOfflineSyncTest {
         }
 
     @Test
+    fun `online cache backed snapshot remains syncing until server acknowledges it`() =
+        runTest(testDispatcher) {
+            val connectivity = FakeConnectivitySource(initialOnline = true)
+            val repo = FakePawGuardRepository(
+                actorUid = "vol_offline",
+                initialProfile = UserProfile(
+                    id = "vol_offline",
+                    uid = "vol_offline",
+                    displayName = "Field Volunteer",
+                    email = "field@example.com",
+                    role = UserRole.VOLUNTEER.wireValue
+                ),
+                initialAnimals = listOf(
+                    AnimalRecord(
+                        id = "anm_cache",
+                        name = "Cached Animal",
+                        species = AnimalSpecies.DOG.name,
+                        status = AnimalStatus.ON_STREET.name
+                    )
+                )
+            )
+            val vm = createViewModel(repo, connectivity)
+
+            val unconfined = UnconfinedTestDispatcher(testScheduler)
+            backgroundScope.launch(unconfined) { vm.animalsState.collect {} }
+            backgroundScope.launch(unconfined) { vm.accountStatus.collect {} }
+            backgroundScope.launch(unconfined) { vm.syncBadgeState.collect {} }
+            advanceUntilIdle()
+
+            repo.emitAnimals(
+                animals = listOf(
+                    AnimalRecord(
+                        id = "anm_cache",
+                        name = "Cached Animal",
+                        species = AnimalSpecies.DOG.name,
+                        status = AnimalStatus.ON_STREET.name
+                    )
+                ),
+                isFromCache = true,
+                hasPendingWrites = false
+            )
+            advanceUntilIdle()
+
+            assertTrue(connectivity.isOnline.value)
+            assertEquals(SyncBadgeState.SYNCING_PENDING, vm.syncBadgeState.value)
+
+            repo.flushPendingOfflineWrites()
+            advanceUntilIdle()
+
+            assertEquals(SyncBadgeState.ONLINE_SYNCED, vm.syncBadgeState.value)
+        }
+
+    @Test
     fun `failed write error is never presented as successful sync or offline queue success`() =
         runTest(testDispatcher) {
             val connectivity = FakeConnectivitySource(initialOnline = false)

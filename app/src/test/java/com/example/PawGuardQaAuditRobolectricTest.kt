@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,7 @@ import com.example.localization.AppLanguage
 import com.example.localization.EnStrings
 import com.example.localization.LocalAppStrings
 import com.example.localization.UkStrings
+import com.example.model.AccountAccessState
 import com.example.model.ActivityAction
 import com.example.model.ActivityLog
 import com.example.model.AnimalRecord
@@ -67,6 +69,7 @@ import com.example.model.SyncBadgeState
 import com.example.model.UserRole
 import com.example.ui.components.InteractiveRescueMap
 import com.example.ui.components.LanguageTogglePill
+import com.example.ui.components.ApprovedAccountSyncStatusChip
 import com.example.ui.components.SyncStatusChip
 import com.example.ui.components.openInExternalMaps
 import com.example.ui.components.shareUrgentAnimalIntent
@@ -324,6 +327,42 @@ class PawGuardQaAuditRobolectricTest {
 
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText(UkStrings.syncOffline).assertIsDisplayed()
+    }
+
+    @Test
+    fun `sync status chip is rendered only for approved accounts`() {
+        val accountStatusFlow = kotlinx.coroutines.flow.MutableStateFlow(AccountAccessState.LOADING)
+        composeTestRule.setContent {
+            val currentStatus = accountStatusFlow.collectAsState().value
+            CompositionLocalProvider(LocalAppStrings provides EnStrings) {
+                PawGuardTheme {
+                    ApprovedAccountSyncStatusChip(
+                        accountStatus = currentStatus,
+                        syncState = SyncBadgeState.ONLINE_SYNCED,
+                        compact = true
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        assertEquals(0, composeTestRule.onAllNodesWithTag("sync_status_pill").fetchSemanticsNodes().size)
+
+        accountStatusFlow.value = AccountAccessState.PENDING
+        composeTestRule.mainClock.advanceTimeByFrame()
+        composeTestRule.waitForIdle()
+        assertEquals(0, composeTestRule.onAllNodesWithTag("sync_status_pill").fetchSemanticsNodes().size)
+
+        accountStatusFlow.value = AccountAccessState.BLOCKED
+        composeTestRule.mainClock.advanceTimeByFrame()
+        composeTestRule.waitForIdle()
+        assertEquals(0, composeTestRule.onAllNodesWithTag("sync_status_pill").fetchSemanticsNodes().size)
+
+        accountStatusFlow.value = AccountAccessState.APPROVED
+        composeTestRule.mainClock.advanceTimeByFrame()
+        composeTestRule.waitForIdle()
+        assertEquals(1, composeTestRule.onAllNodesWithTag("sync_status_pill").fetchSemanticsNodes().size)
+        composeTestRule.onNodeWithTag("sync_status_pill").assertIsDisplayed()
     }
 
     @Test

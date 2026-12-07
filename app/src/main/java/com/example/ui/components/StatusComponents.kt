@@ -71,6 +71,7 @@ import com.example.localization.AppStrings
 import com.example.localization.LocalAppStrings
 import com.example.model.AnimalRecord
 import com.example.model.AnimalStatus
+import com.example.model.AccountAccessState
 import com.example.model.SterilizationStatus
 import com.example.model.SyncBadgeState
 import com.example.ui.theme.StatusFosterBg
@@ -456,6 +457,18 @@ fun FosterInfoDialog(
             .semantics { testTagsAsResourceId = true }
             .testTag("foster_info_dialog")
     )
+}
+
+@Composable
+fun ApprovedAccountSyncStatusChip(
+    accountStatus: AccountAccessState,
+    syncState: SyncBadgeState,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    if (accountStatus == AccountAccessState.APPROVED) {
+        SyncStatusChip(syncState = syncState, modifier = modifier, compact = compact)
+    }
 }
 
 @Composable

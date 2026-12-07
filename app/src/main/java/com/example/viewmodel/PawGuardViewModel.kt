@@ -281,11 +281,15 @@ class PawGuardViewModel(
 
     val syncBadgeState: StateFlow<SyncBadgeState> = combine(
         isOnline,
-        _hasPendingWrites
-    ) { online, pending ->
+        _hasPendingWrites,
+        _isFromCache,
+        accountStatus
+    ) { online, pending, fromCache, status ->
         when {
+            status != AccountAccessState.APPROVED -> SyncBadgeState.OFFLINE_QUEUED
             !online -> SyncBadgeState.OFFLINE_QUEUED
             pending -> SyncBadgeState.SYNCING_PENDING
+            fromCache -> SyncBadgeState.SYNCING_PENDING
             else -> SyncBadgeState.ONLINE_SYNCED
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), SyncBadgeState.ONLINE_SYNCED)

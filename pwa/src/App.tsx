@@ -27,6 +27,7 @@ import { AnimalEditorModal } from './components/AnimalEditorModal';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { AlertsProfileView } from './components/AlertsProfileView';
 import { AboutAppModal } from './components/AboutAppModal';
+import { resolveCatalogSyncState } from './utils/syncStatus';
 
 interface EditorSession {
   animal: AnimalRecord | null;
@@ -144,19 +145,24 @@ const PawGuardShell: React.FC = () => {
     }
   ];
 
-  const syncLabel = !isOnline
-    ? strings.syncOffline
-    : hasPendingWrites
-      ? strings.syncSyncing
-      : isFromCache
+  const catalogSyncState = resolveCatalogSyncState({
+    isOnline,
+    isFromCache,
+    hasPendingWrites
+  });
+  const syncLabel =
+    catalogSyncState === 'offline'
+      ? strings.syncOffline
+      : catalogSyncState === 'syncing'
         ? strings.syncSyncing
         : strings.syncSynced;
 
-  const SyncIcon = !isOnline
-    ? CloudOff
-    : hasPendingWrites
-      ? CloudUpload
-      : Cloud;
+  const SyncIcon =
+    catalogSyncState === 'offline'
+      ? CloudOff
+      : catalogSyncState === 'syncing'
+        ? CloudUpload
+        : Cloud;
 
   return (
     <div className="app-shell-dvh flex flex-col overflow-hidden bg-bg md:flex-row">
@@ -264,19 +270,21 @@ const PawGuardShell: React.FC = () => {
                 </button>
               </div>
 
-              <div
-                data-testid="sync_status_pill"
-                className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold sm:gap-1.5 sm:px-3 sm:text-xs ${
-                  !isOnline
-                    ? 'bg-amber-500/15 text-amber-800 dark:text-amber-200'
-                    : hasPendingWrites
-                      ? 'bg-secondary/15 text-secondary'
-                      : 'bg-primary-container/80 text-primary'
-                }`}
-              >
-                <SyncIcon className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
-                <span>{syncLabel}</span>
-              </div>
+              {accountStatus === 'approved' && (
+                <div
+                  data-testid="sync_status_pill"
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold sm:gap-1.5 sm:px-3 sm:text-xs ${
+                    !isOnline
+                      ? 'bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                      : hasPendingWrites || isFromCache
+                        ? 'bg-secondary/15 text-secondary'
+                        : 'bg-primary-container/80 text-primary'
+                  }`}
+                >
+                  <SyncIcon className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
+                  <span>{syncLabel}</span>
+                </div>
+              )}
 
               <button
                 type="button"

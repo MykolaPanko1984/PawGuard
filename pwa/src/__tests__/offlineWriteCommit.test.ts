@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { commitBatchWithOfflineSupport } from '../firebase/repository';
+import { resolveCatalogSyncState } from '../utils/syncStatus';
+import { EN_STRINGS, UK_STRINGS } from '../i18n/strings';
 
 const originalOnLine = Object.getOwnPropertyDescriptor(window.navigator, 'onLine');
 
@@ -19,6 +21,23 @@ afterEach(() => {
 });
 
 describe('commitBatchWithOfflineSupport', () => {
+  it('uses the exact bilingual sync labels required by the catalog header', () => {
+    expect(EN_STRINGS.syncOffline).toBe('Offline');
+    expect(EN_STRINGS.syncSyncing).toBe('Syncing');
+    expect(EN_STRINGS.syncSynced).toBe('Synced');
+    expect(UK_STRINGS.syncOffline).toBe('Офлайн');
+    expect(UK_STRINGS.syncSyncing).toBe('Синхронізація...');
+    expect(UK_STRINGS.syncSynced).toBe('Синхронізовано');
+  });
+
+  it('uses offline, cache/pending, and server-backed snapshot precedence', () => {
+    expect(resolveCatalogSyncState({ isOnline: false, isFromCache: false, hasPendingWrites: false })).toBe('offline');
+    expect(resolveCatalogSyncState({ isOnline: false, isFromCache: true, hasPendingWrites: true })).toBe('offline');
+    expect(resolveCatalogSyncState({ isOnline: true, isFromCache: true, hasPendingWrites: false })).toBe('syncing');
+    expect(resolveCatalogSyncState({ isOnline: true, isFromCache: false, hasPendingWrites: true })).toBe('syncing');
+    expect(resolveCatalogSyncState({ isOnline: true, isFromCache: false, hasPendingWrites: false })).toBe('synced');
+  });
+
   it('surfaces a delayed offline commit rejection to its caller', async () => {
     setOnline(false);
     let rejectCommit: (error: Error) => void = () => {
