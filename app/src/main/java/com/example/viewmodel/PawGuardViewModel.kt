@@ -278,17 +278,24 @@ class PawGuardViewModel(
     private var lastKnownAnimals: List<AnimalRecord> = emptyList()
     private val knownAnimalIds = mutableSetOf<String>()
     private var initialSnapshotLoaded = false
+    private val _initialSnapshotLoaded = MutableStateFlow(false)
 
     val syncBadgeState: StateFlow<SyncBadgeState> = combine(
         isOnline,
-        _hasPendingWrites
-    ) { online, pending ->
+        _hasPendingWrites,
+        _isFromCache,
+        _initialSnapshotLoaded,
+        accountStatus
+    ) { online, pending, fromCache, snapshotLoaded, status ->
         when {
+            status != AccountAccessState.APPROVED -> SyncBadgeState.SYNCING_PENDING
+            !snapshotLoaded -> SyncBadgeState.SYNCING_PENDING
             !online -> SyncBadgeState.OFFLINE_QUEUED
             pending -> SyncBadgeState.SYNCING_PENDING
+            fromCache -> SyncBadgeState.SYNCING_PENDING
             else -> SyncBadgeState.ONLINE_SYNCED
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), SyncBadgeState.ONLINE_SYNCED)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), SyncBadgeState.SYNCING_PENDING)
 
     // Blind-drop & lockout enforcement: only subscribe to /animals when accountStatus == APPROVED.
     // SharingStarted.Lazily prevents detaching & re-reading the entire registry on every brief app switch.
@@ -298,10 +305,16 @@ class PawGuardViewModel(
     ) { _, status -> status }
         .flatMapLatest { status ->
             when (status) {
-                AccountAccessState.LOADING -> flowOf(UiState.Loading)
+                AccountAccessState.LOADING -> {
+                    _hasPendingWrites.value = false
+                    _isFromCache.value = false
+                    _initialSnapshotLoaded.value = false
+                    flowOf(UiState.Loading)
+                }
                 AccountAccessState.PENDING, AccountAccessState.BLOCKED -> {
                     _hasPendingWrites.value = false
                     _isFromCache.value = false
+                    _initialSnapshotLoaded.value = false
                     _quotaExceeded.value = false
                     flowOf(UiState.Success(emptyList()))
                 }
@@ -309,6 +322,7 @@ class PawGuardViewModel(
                     .map<com.example.data.AnimalsSnapshotResult, UiState<List<AnimalRecord>>> { snap ->
                         _hasPendingWrites.value = snap.hasPendingWrites
                         _isFromCache.value = snap.isFromCache
+                        _initialSnapshotLoaded.value = true
                         _quotaExceeded.value = snap.quotaExceeded
                         val resolvedAnimals = if (snap.quotaExceeded && snap.animals.isEmpty() && lastKnownAnimals.isNotEmpty()) {
                             lastKnownAnimals
@@ -474,6 +488,7 @@ class PawGuardViewModel(
         lastKnownAnimals = emptyList()
         knownAnimalIds.clear()
         initialSnapshotLoaded = false
+        _initialSnapshotLoaded.value = false
     }
 
     fun selectTab(tab: PawGuardTab) {

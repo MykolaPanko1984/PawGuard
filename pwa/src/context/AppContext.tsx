@@ -350,6 +350,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setAnimalsLoading(false);
       setAnimalsError(null);
       setQuotaExceeded(false);
+      setIsFromCache(false);
+      setHasPendingWrites(false);
       if (accountStatus === 'blocked' || accountStatus === 'pending') {
         setSelectedAnimalIdState(null);
       }

@@ -546,7 +546,7 @@ export const UK_STRINGS: PwaStrings = {
   tabAdmin: 'Адмін',
   tabAlerts: 'Сповіщення',
   syncSynced: 'Синхронізовано',
-  syncSyncing: 'Синхронізація',
+  syncSyncing: 'Синхронізація...',
   syncOffline: 'Офлайн',
   pendingWritesWarningTitle: 'Є несинхронізовані зміни',
   pendingWritesWarningBody:

@@ -134,6 +134,7 @@ test.describe('Volunteer Search, Sorting & Sterilization Filter Sync (List <-> M
     await pages.petDetail.goBack();
 
     // 3. Search & select Zoe via composite Name (email) volunteer picker
+    await pages.dashboard.expandListFilters();
     await page.getByTestId('volunteer_filter_button').click();
     await expect(page.getByTestId('volunteer_picker_popover')).toBeVisible();
     await page.getByTestId('volunteer_search_input').fill(zoeEmail);
@@ -163,6 +164,7 @@ test.describe('Volunteer Search, Sorting & Sterilization Filter Sync (List <-> M
 
     // 5. Switch back to List, test My Pets + Sterilized (matches legacy tag record!)
     await pages.dashboard.openAnimalsTab();
+    await pages.dashboard.expandListFilters();
     await page.getByTestId('my_pets_filter_chip').click();
     await page.getByTestId('sterilization_filter_sterilized').click();
     await expect(page.getByTestId(`animal_card_${petAliceLegacyId}`)).toBeVisible();
@@ -183,7 +185,9 @@ test.describe('Volunteer Search, Sorting & Sterilization Filter Sync (List <-> M
     await page.reload();
     await pages.dashboard.waitUntilAuthenticated();
     await pages.dashboard.openAnimalsTab();
+    await pages.dashboard.expandListFilters();
     await expect(page.getByTestId('sort_select')).toHaveValue('volunteer_desc');
+    await expect(page.getByTestId(`animal_card_${petZoeNotSterilId}`)).toBeVisible({ timeout: 15_000 });
 
     const descOrderIds = await page
       .locator('[data-testid^="animal_card_sync_"]')

@@ -175,6 +175,8 @@ class FakePawGuardRepository(
         preferredLanguage = "en"
     ),
     initialAnimals: List<AnimalRecord>? = emptyList(),
+    isFromCache: Boolean = false,
+    hasPendingWrites: Boolean = false,
     initialUsers: List<UserProfile> = listOfNotNull(initialProfile)
 ) : PawGuardRepositoryContract {
 
@@ -186,7 +188,11 @@ class FakePawGuardRepository(
     )
     private val _animalsSnapshot = MutableStateFlow<AnimalsSnapshotResult?>(
         initialAnimals?.let {
-            AnimalsSnapshotResult(animals = it, isFromCache = false, hasPendingWrites = false)
+            AnimalsSnapshotResult(
+                animals = it,
+                isFromCache = isFromCache,
+                hasPendingWrites = hasPendingWrites
+            )
         }
     )
     private val _mediaByAnimal = MutableStateFlow<Map<String, List<AnimalMedia>>>(emptyMap())

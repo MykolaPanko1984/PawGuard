@@ -152,6 +152,7 @@ test.describe('QA Spec Part 2: Volunteer Homonyms, Sorting, Sterilization & Map 
     await expect(page.getByTestId(`animal_card_volunteer_${petLegacyNoAuthorId}`)).toBeVisible();
 
     // VOL-02: Homonym Disambiguation — select first Ivan Petrenko by uid, exclude second Ivan Petrenko
+    await pages.dashboard.expandListFilters();
     await page.getByTestId('volunteer_filter_button').click();
     await expect(page.getByTestId('volunteer_picker_popover')).toBeVisible();
     await page.getByTestId('volunteer_search_input').fill('ivan petrenko');
@@ -186,6 +187,7 @@ test.describe('QA Spec Part 2: Volunteer Homonyms, Sorting, Sterilization & Map 
 
     // Clear My Pets while keeping suffix search so we test SRT-01 & SRT-02 across all 5 seeded records
     await pages.dashboard.openAnimalsTab();
+    await pages.dashboard.expandListFilters();
     await page.getByTestId('my_pets_filter_chip').click();
     await expect(page.getByTestId(`animal_card_${petAnnaId}`)).toBeVisible();
 
@@ -341,6 +343,7 @@ test.describe('QA Spec Part 2: Volunteer Homonyms, Sorting, Sterilization & Map 
     await expect(page.getByTestId(`animal_card_${petFarSterilId}`)).toBeVisible();
 
     // Sterilized excludes unknown & not_sterilized
+    await pages.dashboard.expandListFilters();
     await page.getByTestId('sterilization_filter_sterilized').click();
     await expect(page.getByTestId(`animal_card_${petSteril1Id}`)).toBeVisible();
     await expect(page.getByTestId(`animal_card_${petFarSterilId}`)).toBeVisible();
@@ -370,6 +373,7 @@ test.describe('QA Spec Part 2: Volunteer Homonyms, Sorting, Sterilization & Map 
 
     // Switch back to List (SYN-02) -> exact same 2 sterilized pets persist
     await pages.dashboard.openAnimalsTab();
+    await pages.dashboard.expandListFilters();
     await expect(page.getByTestId(`animal_card_${petSteril1Id}`)).toBeVisible();
     await expect(page.getByTestId(`animal_card_${petFarSterilId}`)).toBeVisible();
     await expect(page.getByTestId(`animal_card_${petNotSterilId}`)).toHaveCount(0);
@@ -389,6 +393,7 @@ test.describe('QA Spec Part 2: Volunteer Homonyms, Sorting, Sterilization & Map 
     // Immediately gone from Not Sterilized list!
     await expect(page.getByTestId(`animal_card_${petNotSterilId}`)).toHaveCount(0);
     // Switch to Sterilized -> now appears!
+    await pages.dashboard.expandListFilters();
     await page.getByTestId('sterilization_filter_sterilized').click();
     await expect(page.getByTestId(`animal_card_${petNotSterilId}`)).toBeVisible();
 
@@ -397,6 +402,7 @@ test.describe('QA Spec Part 2: Volunteer Homonyms, Sorting, Sterilization & Map 
     await page.reload();
     await pages.dashboard.waitUntilAuthenticated();
     await expect(pages.dashboard.animalsSearchInput).toHaveValue(suffix);
+    await pages.dashboard.expandListFilters();
     await expect(page.getByTestId('sort_select')).toHaveValue('volunteer_desc');
     await expect(page.getByTestId(`animal_card_${petNotSterilId}`)).toBeVisible();
     await expect(page.getByTestId(`animal_card_${petUnknownId}`)).toHaveCount(0);

@@ -47,6 +47,7 @@ test.describe('RBAC, Moderation & Email/Password Auth', () => {
 
     // 3. Pure blind-drop isolation on Animals List & Map
     await pages.dashboard.openAnimalsTabAsPending();
+    await expect(pages.dashboard.syncStatusPill).toHaveCount(0);
     await expect(pages.dashboard.pendingApprovalBanner).toBeVisible();
     await expect(pages.dashboard.pendingSubmitPetCta).toBeVisible();
     await expect(pages.dashboard.animalsSearchInput).toHaveCount(0);
@@ -75,6 +76,8 @@ test.describe('RBAC, Moderation & Email/Password Auth', () => {
 
     // 5. Top-right Logout button clears session and persists across reload
     await pages.dashboard.logoutFromTopBar();
+    await pages.auth.expectVisible();
+    await page.goto('/');
     await pages.auth.expectVisible();
     await page.reload();
     await pages.auth.expectVisible();
@@ -124,6 +127,7 @@ test.describe('RBAC, Moderation & Email/Password Auth', () => {
     await pages.auth.signInWithEmail(volunteerEmail, volunteerPassword);
     await pages.dashboard.waitUntilAuthenticated();
     await pages.dashboard.openAnimalsTabAsPending();
+    await expect(pages.dashboard.syncStatusPill).toHaveCount(0);
 
     await pages.dashboard.pendingSubmitPetCta.click();
     await pages.petEditor.expectVisible();
@@ -137,6 +141,8 @@ test.describe('RBAC, Moderation & Email/Password Auth', () => {
     await expect(pages.petEditor.root).toBeHidden({ timeout: 15_000 });
     await expect(pages.dashboard.pendingAnimalsEmptyState).toBeVisible();
     await pages.dashboard.logoutFromTopBar();
+    await pages.auth.expectVisible();
+    await page.goto('/');
     await pages.auth.expectVisible();
 
     // 2. Approved admin signs in and inspects User Directory guards
@@ -166,6 +172,7 @@ test.describe('RBAC, Moderation & Email/Password Auth', () => {
 
     // 4. Verify unverified pet badge & filter on Animals List
     await pages.dashboard.openAnimalsTab();
+    await pages.dashboard.expandListFilters();
     await pages.dashboard.unverifiedFilterChip.click();
     await pages.dashboard.searchAnimals(unverifiedPetName);
     const unverifiedCard = pages.dashboard.animalCardByName(unverifiedPetName).first();
@@ -196,12 +203,17 @@ test.describe('RBAC, Moderation & Email/Password Auth', () => {
     // Admin signs out via top-right Logout button
     await pages.dashboard.logoutFromTopBar();
     await pages.auth.expectVisible();
+    await page.goto('/');
+    await pages.auth.expectVisible();
 
     // 7. Blocked volunteer signs in -> forced onto Blocked Account screen with reason & no catalog
     await pages.auth.signInWithEmail(volunteerEmail, volunteerPassword);
     await pages.blocked.expectVisible(blockReason);
+    await expect(pages.dashboard.syncStatusPill).toHaveCount(0);
     await expect(pages.dashboard.animalsTab).toHaveCount(0);
     await pages.blocked.logout();
+    await pages.auth.expectVisible();
+    await page.goto('/');
     await pages.auth.expectVisible();
 
     // 8. Admin signs back in and unblocks volunteer
@@ -214,10 +226,13 @@ test.describe('RBAC, Moderation & Email/Password Auth', () => {
     await pages.admin.unblockUser(seededVolunteer.uid);
     await pages.dashboard.logoutFromTopBar();
     await pages.auth.expectVisible();
+    await page.goto('/');
+    await pages.auth.expectVisible();
 
     // 9. Unblocked volunteer signs in and now has full approved catalog access
     await pages.auth.signInWithEmail(volunteerEmail, volunteerPassword);
     await pages.dashboard.waitUntilAuthenticated();
+    await expect(pages.dashboard.syncStatusPill).toHaveCount(1);
     await pages.dashboard.openAnimalsTab();
     await expect(pages.dashboard.animalsSearchInput).toBeVisible();
     await expect(pages.dashboard.pendingAnimalsEmptyState).toHaveCount(0);
@@ -392,6 +407,7 @@ test.describe('RBAC, Moderation & Email/Password Auth', () => {
     });
     await expect(pages.dashboard.pendingAnimalsEmptyState).toHaveCount(0, { timeout: 15_000 });
     await expect(pages.dashboard.animalsSearchInput).toBeVisible({ timeout: 15_000 });
+    await expect(pages.dashboard.syncStatusPill).toHaveCount(1);
     await pages.dashboard.searchAnimals(secretPetName);
     await expect(pages.dashboard.animalCardById(`secret_pet_${suffix}`)).toBeVisible({
       timeout: 15_000
@@ -400,6 +416,8 @@ test.describe('RBAC, Moderation & Email/Password Auth', () => {
     await expect(page.getByTestId(`map_pin_secret_pet_${suffix}`)).toBeVisible({ timeout: 15_000 });
 
     await pages.dashboard.logoutFromTopBar();
+    await pages.auth.expectVisible();
+    await page.goto('/');
     await pages.auth.expectVisible();
 
     // ADM-04: Admin blocks a pending volunteer directly without passing through approved
@@ -486,6 +504,7 @@ test.describe('RBAC, Moderation & Email/Password Auth', () => {
     });
     await pages.blocked.expectVisible(liveReason);
     await expect(pages.dashboard.animalsTab).toHaveCount(0);
+    await expect(pages.dashboard.syncStatusPill).toHaveCount(0);
 
     // BLK-03: Direct URL / deep-link bypass attempts stay locked on Blocked Account screen
     await page.goto(`/?animal=blk_pet_${suffix}`);
@@ -499,6 +518,8 @@ test.describe('RBAC, Moderation & Email/Password Auth', () => {
 
     await pages.blocked.logout();
     await pages.auth.expectVisible();
+    await page.goto('/');
+    await pages.auth.expectVisible();
 
     // OUT-02: Admin signs in, opens directory & catalog, logs out -> immediately sign in as pending user -> zero residual admin data
     await pages.auth.signInWithEmail(adminEmail, password);
@@ -509,6 +530,8 @@ test.describe('RBAC, Moderation & Email/Password Auth', () => {
     await expect(pages.dashboard.animalsSearchInput).toBeVisible();
 
     await pages.dashboard.logoutFromTopBar();
+    await pages.auth.expectVisible();
+    await page.goto('/');
     await pages.auth.expectVisible();
 
     // OUT-03: Browser Back navigation after logout cannot re-enter protected catalog
@@ -524,6 +547,7 @@ test.describe('RBAC, Moderation & Email/Password Auth', () => {
     await pages.dashboard.waitUntilAuthenticated();
     await expect(pages.dashboard.adminTab).toHaveCount(0);
     await pages.dashboard.openAnimalsTabAsPending();
+    await expect(pages.dashboard.syncStatusPill).toHaveCount(0);
     await expect(pages.dashboard.animalsSearchInput).toHaveCount(0);
     await expect(page.locator('[data-testid^="animal_card_"]')).toHaveCount(0);
   });

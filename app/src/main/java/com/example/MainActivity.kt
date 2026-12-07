@@ -103,7 +103,7 @@ import com.example.model.AnimalRecord
 import com.example.model.UiState
 import com.example.ui.components.AboutAppDialog
 import com.example.ui.components.LanguageTogglePill
-import com.example.ui.components.SyncStatusChip
+import com.example.ui.components.ApprovedAccountSyncStatusChip
 import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.AlertsProfileScreen
 import com.example.ui.screens.AnimalDetailScreen
@@ -571,7 +571,11 @@ internal fun PawGuardAuthenticatedShell(
                             }
                         },
                         actions = {
-                            SyncStatusChip(syncState = syncState, compact = true)
+                            ApprovedAccountSyncStatusChip(
+                                accountStatus = accountStatus,
+                                syncState = syncState,
+                                compact = true
+                            )
                             Spacer(Modifier.width(4.dp))
                             LanguageTogglePill(
                                 currentLanguage = language,
@@ -592,7 +596,7 @@ internal fun PawGuardAuthenticatedShell(
                             containerColor = MaterialTheme.colorScheme.background
                         )
                     )
-                    if (!isOnline) {
+                    if (accountStatus == AccountAccessState.APPROVED && !isOnline) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),

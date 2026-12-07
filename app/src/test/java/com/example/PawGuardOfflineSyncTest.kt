@@ -1,4 +1,5 @@
 package com.example
+import org.junit.Assert.assertNotEquals
 
 import android.content.Context
 import androidx.lifecycle.ViewModel
@@ -13,6 +14,7 @@ import com.example.fakes.FakePawGuardRepository
 import com.example.fakes.FakeReportExportContract
 import com.example.localization.AppLanguage
 import com.example.localization.EnStrings
+import com.example.model.AccountAccessState
 import com.example.model.AnimalRecord
 import com.example.model.AnimalSex
 import com.example.model.AnimalSpecies
@@ -21,6 +23,7 @@ import com.example.model.SyncBadgeState
 import com.example.model.UiState
 import com.example.model.UserProfile
 import com.example.model.UserRole
+import com.example.model.UserStatus
 import com.example.viewmodel.PawGuardViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -171,11 +174,108 @@ class PawGuardOfflineSyncTest {
 
             // Verify exact ordered progression occurred
             val offlineIdx = syncHistory.indexOf(SyncBadgeState.OFFLINE_QUEUED)
-            val syncingIdx = syncHistory.indexOf(SyncBadgeState.SYNCING_PENDING)
+            val syncingIdx = syncHistory.withIndex().firstOrNull { it.index > offlineIdx && it.value == SyncBadgeState.SYNCING_PENDING }?.index ?: -1
             val syncedAfterPendingIdx = syncHistory.indexOfLast { it == SyncBadgeState.ONLINE_SYNCED }
             assertTrue("Expected OFFLINE_QUEUED state, history=$syncHistory", offlineIdx >= 0)
             assertTrue("Expected SYNCING_PENDING after reconnect, history=$syncHistory", syncingIdx > offlineIdx)
             assertTrue("Expected ONLINE_SYNCED after flush, history=$syncHistory", syncedAfterPendingIdx > syncingIdx)
+        }
+
+    @Test
+    fun `online cache backed snapshot remains syncing until server acknowledges it`() =
+        runTest(testDispatcher) {
+            val connectivity = FakeConnectivitySource(initialOnline = true)
+            val repo = FakePawGuardRepository(
+                actorUid = "vol_offline",
+                initialProfile = UserProfile(
+                    id = "vol_offline",
+                    uid = "vol_offline",
+                    displayName = "Field Volunteer",
+                    email = "field@example.com",
+                    role = UserRole.VOLUNTEER.wireValue
+                ),
+                initialAnimals = listOf(
+                    AnimalRecord(
+                        id = "anm_cache",
+                        name = "Cached Animal",
+                        species = AnimalSpecies.DOG.name,
+                        status = AnimalStatus.ON_STREET.name
+                    )
+                )
+            )
+            val vm = createViewModel(repo, connectivity)
+
+            val unconfined = UnconfinedTestDispatcher(testScheduler)
+            backgroundScope.launch(unconfined) { vm.animalsState.collect {} }
+            backgroundScope.launch(unconfined) { vm.accountStatus.collect {} }
+            backgroundScope.launch(unconfined) { vm.syncBadgeState.collect {} }
+            advanceUntilIdle()
+
+            repo.emitAnimals(
+                animals = listOf(
+                    AnimalRecord(
+                        id = "anm_cache",
+                        name = "Cached Animal",
+                        species = AnimalSpecies.DOG.name,
+                        status = AnimalStatus.ON_STREET.name
+                    )
+                ),
+                isFromCache = true,
+                hasPendingWrites = false
+            )
+            advanceUntilIdle()
+
+            assertTrue(connectivity.isOnline.value)
+            assertEquals(SyncBadgeState.SYNCING_PENDING, vm.syncBadgeState.value)
+
+            repo.flushPendingOfflineWrites()
+            advanceUntilIdle()
+
+            assertEquals(SyncBadgeState.ONLINE_SYNCED, vm.syncBadgeState.value)
+        }
+
+    @Test
+    fun `initial loading and unapproved accounts never report synced`() =
+        runTest(testDispatcher) {
+            val connectivity = FakeConnectivitySource(initialOnline = true)
+
+            val loadingRepo = FakePawGuardRepository(
+                initialProfile = null,
+                initialAnimals = null
+            )
+            val loadingVm = createViewModel(loadingRepo, connectivity)
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                loadingVm.syncBadgeState.collect {}
+            }
+            advanceUntilIdle()
+
+            assertEquals(AccountAccessState.LOADING, loadingVm.accountStatus.value)
+            assertEquals(SyncBadgeState.SYNCING_PENDING, loadingVm.syncBadgeState.value)
+
+            listOf(UserStatus.PENDING, UserStatus.BLOCKED).forEach { status ->
+                val profile = UserProfile(
+                    id = "user_${status.wireValue}",
+                    uid = "user_${status.wireValue}",
+                    displayName = "Restricted User",
+                    email = "restricted@example.com",
+                    role = UserRole.VOLUNTEER.wireValue,
+                    status = status.wireValue
+                )
+                val repo = FakePawGuardRepository(
+                    actorUid = profile.uid,
+                    initialProfile = profile,
+                    initialAnimals = emptyList(),
+                    initialUsers = listOf(profile)
+                )
+                val vm = createViewModel(repo, connectivity)
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    vm.animalsState.collect {}
+                    vm.syncBadgeState.collect {}
+                }
+                advanceUntilIdle()
+
+                assertNotEquals(SyncBadgeState.ONLINE_SYNCED, vm.syncBadgeState.value)
+            }
         }
 
     @Test
