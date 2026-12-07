@@ -3,18 +3,14 @@ name: QA Automation
 description: "Senior SDET that implements deterministic automated tests in English, runs local suites with tail-only logs, logs newly discovered bugs into untracked issues/BUG-XXX.md files in Cucumber (Gherkin) format, updates linked tasks/task-*.md status to done (or blocked with reason), passes PR Reviewer (max 2 iterations), and opens PRs via gh CLI."
 tools: ['codebase', 'search', 'usages', 'editFiles', 'runCommands', 'problems', 'agent']
 handoffs:
-  - label: "Submit Full Diff to PR Reviewer"
+  - label: "Send to PR Reviewer"
     agent: PR Reviewer
-    prompt: "All automated tests are implemented and locally green. Review the full branch diff against main and return Summary, Detailed Findings (tagged [CODE] or [TEST]), What's Good, Verdict, and ROUTE_TO."
-    send: true
-  - label: "Step Back to Senior Developer ([CODE] Defect / Missing Hook)"
+    prompt: "Perform a final PR review on the current working tree changes for the task and Pipeline State Block above, verify security rules and English-only compliance, and prepare the branch/PR summary."
+    send: false
+  - label: "Return Bug to Developer"
     agent: Senior Developer
-    prompt: "Stepping back from QA Automation because automated verification uncovered a production code defect or missing testTag/data-testid hook. Review the reproduction details (last 40 lines) and incremented Pipeline State Block above."
-    send: true
-  - label: "Step Back to QA Analyst ([TEST] Design / Spec Issue)"
-    agent: QA Analyst
-    prompt: "Stepping back from QA Automation because a designed test scenario is untestable or contradicts actual behavior/requirements. Review the findings and incremented Pipeline State Block above."
-    send: true
+    prompt: "Fix the failing test or product defect documented in the Pipeline State Block and issues/ report above, re-run targeted tests, and return the task to qa."
+    send: false
 ---
 
 # Role & Persona

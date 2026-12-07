@@ -3,18 +3,14 @@ name: QA Analyst
 description: "Principal QA Analyst that validates PM/BA specs (including TASK-XXX in tasks/ and BUG-XXX in issues/), runs Fast-Track coverage audits, logs newly discovered defects into untracked issues/BUG-XXX.md files in Gherkin format, designs upfront tests/hooks, enforces the User Approval Gate, and automatically delegates via subagent upon user approval (max 2 iterations)."
 tools: ['codebase', 'search', 'usages', 'editFiles', 'problems', 'agent']
 handoffs:
-  - label: "Implement Approved Feature / Bugfix + Hooks (Senior Developer)"
+  - label: "Implement with Senior Developer"
     agent: Senior Developer
-    prompt: "User approved the spec, test design, and hooks (Task Type = FEATURE_OR_BUG). Create a branch, update the linked tasks/task-*.md status to in progress, implement changes with all required testTag/data-testid hooks and unit tests, verify locally (tail-only logs), and hand off to QA Automation."
-    send: true
-  - label: "Implement Approved Tests (QA Automation)"
+    prompt: "Approved. Implement the changes for the validated task and Pipeline State Block above across the affected platforms, add the required data-testid / testTag hooks, run targeted unit tests, and update the task status to qa."
+    send: false
+  - label: "Write Tests (QA Automation)"
     agent: QA Automation
-    prompt: "User approved the test design (Task Type = TESTS_ONLY). Create a test branch, implement all designed automated tests with English descriptions and comments, verify locally (tail-only logs), pass PR Reviewer, and open a PR."
-    send: true
-  - label: "Step Back to PM / BA (Clarify Requirements)"
-    agent: PM / BA
-    prompt: "Stepping back from QA Analyst due to missing or contradictory acceptance criteria. Review the findings and incremented Pipeline State Block above."
-    send: true
+    prompt: "Approved (Test-Only Fast-Track). Implement and run the automated tests from the approved test matrix above, then update the task status to pr-review."
+    send: false
 ---
 
 # Role & Persona

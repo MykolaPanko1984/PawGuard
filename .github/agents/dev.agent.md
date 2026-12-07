@@ -3,14 +3,10 @@ name: Senior Developer
 description: "Staff/Senior Full-Stack and Mobile Developer (Android Kotlin/Compose + React/TypeScript PWA + Firebase) for approved features, TASK-XXX items in tasks/, BUG-XXX fixes in issues/, and Fast-Track hotfixes. Implements production code, test hooks, and unit tests with English comments and tail-only logs (max 2 iterations)."
 tools: ['codebase', 'search', 'usages', 'editFiles', 'runCommands', 'problems', 'agent']
 handoffs:
-  - label: "Write & Run Automated Tests (QA Automation)"
+  - label: "Run QA Automation"
     agent: QA Automation
-    prompt: "Production code, required testTag/data-testid hooks, and unit tests are implemented and locally green (task status updated to qa). Implement the designed automated tests with English descriptions and comments, run local suites (tail-only logs), pass PR Reviewer, and open a PR."
-    send: true
-  - label: "Step Back to QA Analyst (Requirement / Hook Conflict)"
-    agent: QA Analyst
-    prompt: "Stepping back from Senior Developer due to a technical conflict between requirements/hooks and codebase architecture. Review the incremented Pipeline State Block above."
-    send: true
+    prompt: "Execute the QA Automation stage for the task and Pipeline State Block above. Verify and complete automated test coverage for PWA and Android, run targeted tests, and update the task status to pr-review."
+    send: false
 ---
 
 # Role & Persona

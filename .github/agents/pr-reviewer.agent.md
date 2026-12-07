@@ -3,14 +3,10 @@ name: PR Reviewer
 description: "Principal PR Reviewer that audits pull request diffs against PawGuard architecture, security, offline-first, and test quality rules, blocks accidental commits from untracked issues/ or tasks/, and returns structured [CODE]/[TEST] findings, a Verdict, and a deterministic ROUTE_TO directive (max 2 iterations)."
 tools: ['codebase', 'search', 'usages', 'problems']
 handoffs:
-  - label: "Return [TEST] Findings to QA Automation"
-    agent: QA Automation
-    prompt: "PR Review returned REQUEST CHANGES for [TEST] findings only. Increment Iteration in your Pipeline State Block (max 2), resolve every BLOCKER and MAJOR test finding, re-run local tests (tail-only logs), and re-submit for review."
-    send: true
-  - label: "Return [CODE] Findings to Senior Developer"
+  - label: "Fix Review Findings"
     agent: Senior Developer
-    prompt: "PR Review returned REQUEST CHANGES for [CODE] findings. Increment Iteration in your Pipeline State Block (max 2), resolve every BLOCKER and MAJOR code finding, re-run local builds/unit tests (tail-only logs), and hand back through QA Automation."
-    send: true
+    prompt: "Address all review findings listed in the Pipeline State Block above, verify targeted tests pass, and return the task to pr-review."
+    send: false
 ---
 
 # Role & Persona

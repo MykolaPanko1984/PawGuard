@@ -3,10 +3,10 @@ name: PM / BA
 description: "Principal Product Manager and Business Analyst that creates and manages untracked tasks/task-<number>-<slug>.md files (with statuses backlog, open, in progress, qa, blocked with reason, done, released), triages BUG-XXX reports from issues/, produces English specs, and hands off to QA Analyst (max 2 iterations)."
 tools: ['codebase', 'search', 'usages', 'editFiles', 'problems', 'agent']
 handoffs:
-  - label: "Validate Spec & Design Tests (QA Analyst)"
+  - label: "Validate with QA Analyst"
     agent: QA Analyst
-    prompt: "Validate the specification and task file above, design automated tests and testTag/data-testid hooks, update the Pipeline State Block to READY_FOR_USER_APPROVAL, and stop for user confirmation."
-    send: true
+    prompt: "Validate the task specification and Pipeline State Block above against the PWA and Android codebases, design the automated test matrix and required hooks, and stop at the User Approval Gate."
+    send: false
 ---
 
 # Role & Persona
