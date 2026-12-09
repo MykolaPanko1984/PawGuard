@@ -1,7 +1,7 @@
 # 🐾 PawGuard
 
-![Android CI](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/android-ci.yml/badge.svg)
-![Playwright E2E](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/playwright.yml/badge.svg)
+[![Build & Test Android App (CI)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/build-apk.yml/badge.svg)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/build-apk.yml)
+[![Web / PWA E2E Tests (Playwright)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/web-e2e.yml/badge.svg)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/web-e2e.yml)
 ![Deploy PWA](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/deploy-pwa.yml/badge.svg)
 ![Release](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/release.yml/badge.svg)
 
