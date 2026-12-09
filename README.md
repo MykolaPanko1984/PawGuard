@@ -1,5 +1,12 @@
 # 🐾 PawGuard
 
+# 🐾 PawGuard
+
+[![Build & Test Android App (CI)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/.../badge.svg)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/...)
+[![Web / PWA E2E Tests (Playwright)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/.../badge.svg)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/...)
+[![Deploy PawGuard iPhone PWA](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/.../badge.svg)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/...)
+[![Release PawGuard](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/.../badge.svg)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/...)
+
 > **Language / Мова:** [English](#-english) · [Українська](#-українська)
 
 ---
