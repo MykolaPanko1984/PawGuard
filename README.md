@@ -82,7 +82,7 @@ gradle assembleDebug
 
 | Rescue Map & Filters | Animal list | Animal Profile & Statuses | Playwright E2E & CI/CD |
 | :---: | :---: | :---: | :---: |
-| ![Map](docs/screenshots/map.png) |![List](docs/screenshots/list.png)| ![Card](docs/screenshots/card.png) | ![Tests](docs/screenshots/playwright-report.png) |
+| ![Map](docs/Screenshots/map.png) |![List](docs/Screenshots/list.png)| ![Card](docs/Screenshots/card.png) | ![Tests](docs/Screenshots/playwright-report.png) |
 
 ### 📊 Capacity, Scalability & Performance Reports
 
