@@ -1,11 +1,9 @@
 # 🐾 PawGuard
 
-# 🐾 PawGuard
-
-[![Build & Test Android App (CI)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/.../badge.svg)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/...)
-[![Web / PWA E2E Tests (Playwright)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/.../badge.svg)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/...)
-[![Deploy PawGuard iPhone PWA](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/.../badge.svg)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/...)
-[![Release PawGuard](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/.../badge.svg)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/...)
+![Android CI](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/android-ci.yml/badge.svg)
+![Playwright E2E](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/playwright.yml/badge.svg)
+![Deploy PWA](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/deploy-pwa.yml/badge.svg)
+![Release](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/release.yml/badge.svg)
 
 > **Language / Мова:** [English](#-english) · [Українська](#-українська)
 
