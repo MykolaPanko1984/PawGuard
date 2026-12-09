@@ -34,6 +34,10 @@
 2. Expand **Assets** under the latest version (`PawGuard vX.Y.Z`).
 3. Download **`pawguard-vX.Y.Z-debug.apk`** onto your Android phone (Android 7.0 / API 24+) and tap it to install.
 
+   ### 🌐 Web PWA Access
+- **Live Web App:** [Open PawGuard PWA]([https://your-pwa-url.web.app](https://gen-lang-client-0542576536.web.app/)) *(optimized for mobile & desktop browsers; supports iOS "Add to Home Screen")*
+- **Run Locally:** `cd pwa && npm install && npm run dev`
+
 ### 🛠️ Tech Stack
 
 - **UI & Architecture**: Kotlin, Jetpack Compose, Material Design 3, MVVM (`ViewModel`, `StateFlow`, Coroutines & Flow)
@@ -49,6 +53,15 @@
 - **Releases (`Release PawGuard`)**:
   - Run manually from **Actions → Release PawGuard → Run workflow** (`patch` / `minor` / `major` or a custom version) or push a tag `vX.Y.Z`.
   - Runs independent Android unit/Robolectric tests, release-notes script tests, and Firestore Security Rules tests before bumping `version.properties`, tagging the commit, building the APK (plus signed Release APK & Play Store AAB when optional release keystore secrets are configured), generating `SHA256SUMS.txt`, and publishing a GitHub Release with an auto-generated changelog.
+
+### 🧪 QA Strategy & Test Coverage
+
+| Layer | Tools | Scope & Key Scenarios | CI Trigger |
+| :--- | :--- | :--- | :--- |
+| **Web / PWA E2E** | Playwright, TypeScript (POM) | RBAC (`Admin / Volunteer / Viewer`), moderation lifecycle, unverified filters, auth flows across mobile viewports (Chromium & WebKit) | Push to `main` |
+| **Backend & Security** | Firebase Emulator, Node.js | Firestore Security Rules (unauthorized read/write protection, role escalation prevention) | PR & Push to `main` |
+| **Android UI & Logic** | JUnit, Robolectric | ViewModels, Compose CRUD flows, offline cache sync, AI medical card parser | PR & Push to `main` |
+| **Performance & Capacity** | Architecture Modeling & Load Tests | Storage/RAM limits per pet, concurrent user SLAs, Spark vs. Blaze cost projections | Documented in PDF reports |
 
 ### 🧪 Running Tests Locally
 
@@ -66,6 +79,10 @@ python3 -m unittest discover -s .github/scripts -p "test_*.py" -v
 # Build debug APK
 gradle assembleDebug
 ```
+
+| Rescue Map & Filters | Animal list | Animal Profile & Statuses | Playwright E2E & CI/CD |
+| :---: | :---: | :---: | :---: |
+| ![Map](docs/screenshots/map.png) |![List](docs/screenshots/list.png)| ![Card](docs/screenshots/card.png) | ![Tests](docs/screenshots/playwright-report.png) |
 
 ### 📊 Capacity, Scalability & Performance Reports
 
