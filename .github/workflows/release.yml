@@ -316,15 +316,10 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Build Debug APK (ready to sideload)
-        env:
-          FIREBASE_APPCHECK_DEBUG_TOKEN: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
+      - name: Build Fallback Sideload APK (only when release keystore secrets are not set; no debug token)
+        if: steps.release_key.outputs.has_release_key != 'true'
         run: |
-          if [ -n "$FIREBASE_APPCHECK_DEBUG_TOKEN" ]; then
-            echo "FIREBASE_APPCHECK_DEBUG_TOKEN secret: configured"
-          else
-            echo "FIREBASE_APPCHECK_DEBUG_TOKEN secret: not set (falling back to reCAPTCHA App Check)"
-          fi
+          echo "Release keystore not configured — building fallback APK without FIREBASE_APPCHECK_DEBUG_TOKEN (uses reCAPTCHA Enterprise App Check)."
           gradle assembleDebug \
             -PversionName=${{ steps.ver.outputs.version_name }} \
             -PversionCode=${{ steps.ver.outputs.version_code }}
@@ -344,11 +339,12 @@ jobs:
         run: |
           mkdir -p release-assets
           V="${{ steps.ver.outputs.version_name }}"
-          cp app/build/outputs/apk/debug/app-debug.apk "release-assets/pawguard-v${V}-debug.apk"
 
           if [ "${{ steps.release_key.outputs.has_release_key }}" = "true" ]; then
             cp app/build/outputs/apk/release/app-release.apk "release-assets/pawguard-v${V}-release.apk"
             cp app/build/outputs/bundle/release/app-release.aab "release-assets/pawguard-v${V}-release.aab"
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk "release-assets/pawguard-v${V}-debug.apk"
           fi
 
           (cd release-assets && sha256sum * > SHA256SUMS.txt)

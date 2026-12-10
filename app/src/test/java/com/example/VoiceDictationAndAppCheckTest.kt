@@ -403,7 +403,7 @@ class VoiceDictationAndAppCheckTest {
         val recaptchaFallbackFormatted = formatAppCheckAiError(
             rawMessage = raw,
             isDebugBuild = true,
-            localDebugToken = "58979556-7e71-4817-b6f9-d10a9d553935",
+            localDebugToken = "00000000-0000-4000-8000-000000000001",
             activeMode = AppCheckProviderMode.DEBUG_RECAPTCHA_FALLBACK,
             initError = null,
             tokenError = "FirebaseException: Error returned from API. code: 403 body: App attestation failed.",
@@ -414,7 +414,7 @@ class VoiceDictationAndAppCheckTest {
         assertTrue(recaptchaFallbackFormatted.contains("DEBUG_RECAPTCHA_FALLBACK"))
         assertTrue(recaptchaFallbackFormatted.contains("App attestation failed"))
         assertTrue(recaptchaFallbackFormatted.contains("FIREBASE_APPCHECK_DEBUG_TOKEN"))
-        assertFalse(recaptchaFallbackFormatted.contains("58979556-7e71-4817-b6f9-d10a9d553935"))
+        assertFalse(recaptchaFallbackFormatted.contains("00000000-0000-4000-8000-000000000001"))
 
         val chained = formatAppCheckException(
             RuntimeException("Outer failure", IllegalStateException("Recaptcha key mismatch"))
@@ -426,7 +426,7 @@ class VoiceDictationAndAppCheckTest {
         val initErrFormatted = formatAppCheckAiError(
             rawMessage = raw,
             isDebugBuild = true,
-            localDebugToken = "58979556-7e71-4817-b6f9-d10a9d553935",
+            localDebugToken = "00000000-0000-4000-8000-000000000001",
             activeMode = null,
             initError = "IllegalStateException: provider init failed",
             tokenError = null,
@@ -435,7 +435,7 @@ class VoiceDictationAndAppCheckTest {
         )
         assertTrue(initErrFormatted.contains("AppCheck init failed"))
         assertTrue(initErrFormatted.contains("provider init failed"))
-        assertFalse(initErrFormatted.contains("58979556-7e71-4817-b6f9-d10a9d553935"))
+        assertFalse(initErrFormatted.contains("00000000-0000-4000-8000-000000000001"))
 
         // Release build never exposes debug token hints
         val releaseFormatted = formatAppCheckAiError(

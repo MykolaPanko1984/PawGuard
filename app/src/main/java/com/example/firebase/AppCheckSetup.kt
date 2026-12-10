@@ -6,7 +6,6 @@ import android.util.Log
 import com.example.BuildConfig
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
-import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -327,20 +326,14 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 val persistenceKey = FirebaseApp.getInstance().persistenceKey
                 persistAppCheckDebugSecretSync(appContext, persistenceKey, resolution.tokenOrSiteKey!!)
                 Log.d(TAG, "App Check debug secret configured from launch Intent.")
-                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                    DebugAppCheckProviderFactory.getInstance()
-                )
-                Log.d(TAG, "DebugAppCheckProviderFactory installed (intent token).")
+                DebugAppCheckProviderBridge.installDebugProvider(TAG, "intent token")
             }
 
             AppCheckProviderMode.DEBUG_BUILD_TOKEN -> {
                 val persistenceKey = FirebaseApp.getInstance().persistenceKey
                 persistAppCheckDebugSecretSync(appContext, persistenceKey, resolution.tokenOrSiteKey!!)
                 Log.d(TAG, "App Check debug secret configured from build environment.")
-                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                    DebugAppCheckProviderFactory.getInstance()
-                )
-                Log.d(TAG, "DebugAppCheckProviderFactory installed (build token).")
+                DebugAppCheckProviderBridge.installDebugProvider(TAG, "build token")
             }
 
             AppCheckProviderMode.DEBUG_RECAPTCHA_FALLBACK -> {
@@ -352,10 +345,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
 
             AppCheckProviderMode.DEBUG_GENERATED_TOKEN -> {
                 Log.w(TAG, "No debug token or recaptcha_site_key found; using local DebugAppCheckProviderFactory secret.")
-                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                    DebugAppCheckProviderFactory.getInstance()
-                )
-                Log.d(TAG, "DebugAppCheckProviderFactory installed (device-generated token).")
+                DebugAppCheckProviderBridge.installDebugProvider(TAG, "device-generated token")
             }
 
             AppCheckProviderMode.RELEASE_RECAPTCHA -> {
