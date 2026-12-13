@@ -28,7 +28,7 @@ You are working in the **PawGuard** monorepo (`pwa/` Web & iPhone PWA + `app/` N
 ## Core Architecture & Security Invariants
 1. **Fail-Closed Emulator Isolation:** Production and release builds must NEVER connect to local Firebase emulators (`10.0.2.2` / `localhost`). Debug and test emulator initialization must fail closed if misconfigured.
 2. **Offline-First Data Integrity:** Firestore write commit errors must surface cleanly to the UI instead of failing silently.
-3. **Supported Stack Only:** Never introduce unsupported frameworks (no Python, Mocha, Cypress, or Appium). Use only Vitest, Playwright, Kotlin JUnit4 + Robolectric, Maestro YAML, and `firestore.test.js`.
+3. **Supported Stack Only:** Never introduce unsupported frameworks (no Python, Mocha for PWA, or Cypress). Use Vitest, Playwright, Kotlin JUnit4 + Robolectric, Maestro YAML, opt-in Appium 2 + WebdriverIO (`appium/`), and `firestore.test.js`.
 4. **Test Integrity:** Never weaken production logic or write vacuous assertions (`assertTrue(true)`) to pass tests.
 5. **Repository Hygiene:** Never stage or commit `tasks/`, `issues/`, temporary reports (`*.html`), `__pycache__`, `.aistudio/`, or untracked local artifacts.
 

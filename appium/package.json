@@ -1,0 +1,28 @@
+{
+  "name": "pawguard-android-appium-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Appium 2 (UiAutomator2) + WebdriverIO TypeScript E2E test suite for PawGuard Android",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "wdio run ./wdio.conf.ts",
+    "test:login": "wdio run ./wdio.conf.ts --spec ./src/specs/01-login-and-navigation.spec.ts",
+    "test:create": "wdio run ./wdio.conf.ts --spec ./src/specs/02-create-pet-validation.spec.ts",
+    "test:filters": "wdio run ./wdio.conf.ts --spec ./src/specs/03-list-filters-search-sex-species.spec.ts"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.10.0",
+    "@wdio/appium-service": "^9.12.0",
+    "@wdio/cli": "^9.12.0",
+    "@wdio/globals": "^9.12.0",
+    "@wdio/junit-reporter": "^9.12.0",
+    "@wdio/local-runner": "^9.12.0",
+    "@wdio/mocha-framework": "^9.12.0",
+    "@wdio/spec-reporter": "^9.12.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3",
+    "webdriverio": "^9.12.0"
+  }
+}

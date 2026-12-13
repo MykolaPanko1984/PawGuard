@@ -31,6 +31,8 @@ debug.keystore
 /pwa/test-results/
 /maestro-results/
 /.maestro/
+/appium/node_modules/
+/appium-results/
 node_modules
 
 # Local caches & generated HTML QA reports

@@ -1,0 +1,169 @@
+/**
+ * Shared Appium UiAutomator2 selector and gesture helpers for PawGuard's Jetpack Compose UI.
+ *
+ * PawGuard enables `Modifier.semantics { testTagsAsResourceId = true }` at the root Surface,
+ * exposing every `Modifier.testTag("<tag>")` directly as Android `resource-id="<tag>"`
+ * without a `<package>:id/` prefix. Using `UiSelector().resourceId(...)` avoids UiAutomator2's
+ * automatic package-prefixing behavior on standard `id=` selectors.
+ */
+
+export const TEST_ACCOUNT = {
+  email: (process.env.E2E_ANDROID_EMAIL || 'e2e-android@pawguard.test').trim(),
+  password: process.env.E2E_ANDROID_PASSWORD || 'PawGuardTest123!'
+};
+
+export const SEEDED_ANIMALS = {
+  maleDog: {
+    id: 'appium-seed-dog-male',
+    name: 'Rex Appium',
+    species: 'DOG',
+    sex: 'MALE'
+  },
+  femaleCat: {
+    id: 'appium-seed-cat-female',
+    name: 'Luna Appium',
+    species: 'CAT',
+    sex: 'FEMALE'
+  }
+};
+
+function escapeUiSelectorString(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+export function byTestTag(tag: string): string {
+  return `android=new UiSelector().resourceId("${escapeUiSelectorString(tag)}")`;
+}
+
+export function byTextContains(text: string): string {
+  return `android=new UiSelector().textContains("${escapeUiSelectorString(text)}")`;
+}
+
+export async function waitForTestTag(
+  tag: string,
+  timeoutMs = 20000
+): Promise<ChainablePromiseElement> {
+  const el = $(byTestTag(tag));
+  await el.waitForDisplayed({
+    timeout: timeoutMs,
+    timeoutMsg: `Expected Compose element with testTag="${tag}" to be displayed within ${timeoutMs}ms`
+  });
+  return el;
+}
+
+export async function isTestTagDisplayed(tag: string): Promise<boolean> {
+  try {
+    const el = $(byTestTag(tag));
+    return await el.isDisplayed();
+  } catch {
+    return false;
+  }
+}
+
+export async function hideKeyboardSafe(): Promise<void> {
+  try {
+    if (await driver.isKeyboardShown()) {
+      await driver.hideKeyboard();
+    }
+  } catch {
+    // Ignore when keyboard is already hidden or not dismissible via IME
+  }
+}
+
+async function performSwipe(
+  startX: number,
+  startY: number,
+  endX: number,
+  endY: number,
+  durationMs = 350
+): Promise<void> {
+  await driver.performActions([
+    {
+      type: 'pointer',
+      id: 'finger1',
+      parameters: { pointerType: 'touch' },
+      actions: [
+        { type: 'pointerMove', duration: 0, x: Math.round(startX), y: Math.round(startY) },
+        { type: 'pointerDown', button: 0 },
+        { type: 'pause', duration: 60 },
+        { type: 'pointerMove', duration: durationMs, x: Math.round(endX), y: Math.round(endY) },
+        { type: 'pointerUp', button: 0 }
+      ]
+    }
+  ]);
+  await driver.releaseActions();
+}
+
+/**
+ * Vertically scrolls the current viewport until the element with `tag` becomes visible.
+ */
+export async function scrollVerticallyToTestTag(
+  tag: string,
+  direction: 'down' | 'up' = 'down',
+  maxSwipes = 8
+): Promise<ChainablePromiseElement> {
+  const el = $(byTestTag(tag));
+  for (let attempt = 0; attempt <= maxSwipes; attempt++) {
+    if (await isTestTagDisplayed(tag)) {
+      return el;
+    }
+    if (attempt === maxSwipes) break;
+    const { width, height } = await driver.getWindowRect();
+    const x = width * 0.5;
+    const fromY = direction === 'down' ? height * 0.78 : height * 0.28;
+    const toY = direction === 'down' ? height * 0.25 : height * 0.78;
+    await performSwipe(x, fromY, x, toY);
+  }
+  await el.waitForDisplayed({
+    timeout: 5000,
+    timeoutMsg: `Element with testTag="${tag}" was not visible after ${maxSwipes} vertical swipes (${direction})`
+  });
+  return el;
+}
+
+/**
+ * Horizontally scrolls a Compose chip strip (anchored by `anchorTag` on the same row)
+ * until `targetTag` becomes visible.
+ */
+export async function scrollHorizontallyToTestTag(
+  anchorTag: string,
+  targetTag: string,
+  maxSwipes = 6
+): Promise<ChainablePromiseElement> {
+  const target = $(byTestTag(targetTag));
+  if (await isTestTagDisplayed(targetTag)) {
+    return target;
+  }
+
+  const anchor = await waitForTestTag(anchorTag, 10000);
+  const loc = await anchor.getLocation();
+  const size = await anchor.getSize();
+  const { width } = await driver.getWindowRect();
+  const rowCenterY = loc.y + size.height / 2;
+
+  for (let attempt = 0; attempt < maxSwipes; attempt++) {
+    await performSwipe(width * 0.85, rowCenterY, width * 0.18, rowCenterY, 300);
+    if (await isTestTagDisplayed(targetTag)) {
+      return target;
+    }
+  }
+
+  await target.waitForDisplayed({
+    timeout: 5000,
+    timeoutMsg: `Chip with testTag="${targetTag}" not visible after ${maxSwipes} horizontal swipes on row of "${anchorTag}"`
+  });
+  return target;
+}
+
+/**
+ * Enters text reliably into a Compose OutlinedTextField on Android Emulator.
+ */
+export async function typeIntoTestTag(tag: string, value: string): Promise<void> {
+  const field = await waitForTestTag(tag);
+  await field.click();
+  await field.clearValue();
+  if (value.length > 0) {
+    await field.setValue(value);
+  }
+  await hideKeyboardSafe();
+}
