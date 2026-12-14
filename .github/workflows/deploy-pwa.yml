@@ -82,8 +82,8 @@ jobs:
           VITE_FIRESTORE_DATABASE_ID: ${{ vars.VITE_FIRESTORE_DATABASE_ID || 'ai-studio-android-pawguard-3e0ccb54-f0ca-49d5-a00d-a019f3acfb8e' }}
           VITE_MAP_TILE_URL: ${{ vars.VITE_MAP_TILE_URL }}
           VITE_FIREBASE_APP_CHECK_SITE_KEY: ${{ secrets.VITE_FIREBASE_APP_CHECK_SITE_KEY || vars.VITE_FIREBASE_APP_CHECK_SITE_KEY }}
-          VITE_GEMINI_MODEL: ${{ vars.VITE_GEMINI_MODEL || 'gemini-2.5-flash' }}
-          VITE_GEMINI_FALLBACK_MODEL: ${{ vars.VITE_GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash-lite' }}
+          VITE_GEMINI_MODEL: ${{ vars.VITE_GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+          VITE_GEMINI_FALLBACK_MODEL: ${{ vars.VITE_GEMINI_FALLBACK_MODEL || 'gemini-3.8-flash' }}
           VITE_APP_VERSION: ${{ inputs.app_version || '' }}
         run: npm run build
 

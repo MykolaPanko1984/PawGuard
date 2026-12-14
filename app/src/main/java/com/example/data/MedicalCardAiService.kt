@@ -26,10 +26,13 @@ import com.example.model.MAX_MEDICAL_CARD_PAGES
 import com.example.model.ParsedMedicalCard
 import com.example.model.ParsedVoiceIntake
 import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -37,11 +40,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 private const val TAG = "MedicalCardAiService"
 private const val AI_TIMEOUT_MS = 60_000L
 private const val TRANSIENT_RETRY_DELAY_MS = 1_200L
-private const val PRIMARY_MODEL_NAME = "gemini-3.8-flash"
+private const val PRIMARY_MODEL_NAME = "gemini-4-hydrogen"
 private const val FALLBACK_MODEL_NAME = "gemini-3.5-flash-lite"
 private const val MAX_IMAGE_DIM = 1400
 
@@ -131,48 +135,40 @@ class MedicalCardAiService : MedicalCardAiContract {
         )
     )
 
-    private val medicalCardGenerationConfig by lazy {
-        generationConfig {
-            responseMimeType = "application/json"
-            responseSchema = medicalCardSchema
+    private val medicalCardModelSwitcher = AiModelSwitcher()
+    private val voiceModelSwitcher = AiModelSwitcher()
+    private val medicalCardModels = ConcurrentHashMap<String, GenerativeModel>()
+    private val voiceModels = ConcurrentHashMap<String, GenerativeModel>()
+
+    private fun buildGenerationConfig(schema: Schema, modelName: String) = generationConfig {
+        responseMimeType = "application/json"
+        responseSchema = schema
+        maxOutputTokens = 4096
+        val level = recommendedThinkingLevelFor(modelName)
+        if (level != null) {
+            thinkingConfig = thinkingConfig {
+                thinkingLevel = level
+            }
         }
     }
 
-    private val voiceIntakeGenerationConfig by lazy {
-        generationConfig {
-            responseMimeType = "application/json"
-            responseSchema = voiceIntakeSchema
+    // Lazily creates and caches GenerativeModel instances per modelName so Firebase.ai is only
+    // evaluated upon inference (after App Check is configured) and dynamically discovered models work on the fly.
+    private fun getMedicalCardModel(modelName: String): GenerativeModel =
+        medicalCardModels.computeIfAbsent(modelName) { name ->
+            Firebase.ai.generativeModel(
+                modelName = name,
+                generationConfig = buildGenerationConfig(medicalCardSchema, name)
+            )
         }
-    }
 
-    // Lazy initialization so Firebase.ai is only evaluated upon inference after App Check is configured
-    private val model by lazy {
-        Firebase.ai.generativeModel(
-            modelName = PRIMARY_MODEL_NAME,
-            generationConfig = medicalCardGenerationConfig
-        )
-    }
-
-    private val fallbackModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = FALLBACK_MODEL_NAME,
-            generationConfig = medicalCardGenerationConfig
-        )
-    }
-
-    private val voiceModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = PRIMARY_MODEL_NAME,
-            generationConfig = voiceIntakeGenerationConfig
-        )
-    }
-
-    private val fallbackVoiceModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = FALLBACK_MODEL_NAME,
-            generationConfig = voiceIntakeGenerationConfig
-        )
-    }
+    private fun getVoiceModel(modelName: String): GenerativeModel =
+        voiceModels.computeIfAbsent(modelName) { name ->
+            Firebase.ai.generativeModel(
+                modelName = name,
+                generationConfig = buildGenerationConfig(voiceIntakeSchema, name)
+            )
+        }
 
     override suspend fun parseMedicalCard(
         context: Context,
@@ -210,10 +206,9 @@ class MedicalCardAiService : MedicalCardAiContract {
             val response = try {
                 executeWithAppCheckRecovery {
                     withTimeout(AI_TIMEOUT_MS) {
-                        executeWithTransientFallback(
-                            primaryCall = { model.generateContent(requestContent) },
-                            fallbackCall = { fallbackModel.generateContent(requestContent) }
-                        )
+                        medicalCardModelSwitcher.execute(AiModelSwitcher.MEDICAL_CARD_MODEL_CANDIDATES) { modelName ->
+                            getMedicalCardModel(modelName).generateContent(requestContent)
+                        }
                     }
                 }
             } finally {
@@ -283,10 +278,9 @@ class MedicalCardAiService : MedicalCardAiContract {
 
             val response = executeWithAppCheckRecovery {
                 withTimeout(AI_TIMEOUT_MS) {
-                    executeWithTransientFallback(
-                        primaryCall = { voiceModel.generateContent(promptText) },
-                        fallbackCall = { fallbackVoiceModel.generateContent(promptText) }
-                    )
+                    voiceModelSwitcher.execute(AiModelSwitcher.VOICE_MODEL_CANDIDATES) { modelName ->
+                        getVoiceModel(modelName).generateContent(promptText)
+                    }
                 }
             }
 
@@ -419,6 +413,16 @@ class MedicalCardAiService : MedicalCardAiContract {
     }
 
     companion object {
+        internal fun recommendedThinkingLevelFor(modelName: String): ThinkingLevel? {
+            return when (modelName.trim().lowercase()) {
+                "gemini-3.5-flash-lite" -> ThinkingLevel.MINIMAL
+                "gemini-4-hydrogen", "gemini-3.8-flash" -> ThinkingLevel.LOW
+                // Omit thinkingConfig for dynamically discovered future replacement models
+                // so we never pass an unsupported ThinkingLevel (HTTP 400).
+                else -> null
+            }
+        }
+
         internal fun isTransientAiOverloadMessage(message: String?): Boolean {
             if (message.isNullOrBlank()) return false
             if (isAppCheckFailureMessage(message)) return false
