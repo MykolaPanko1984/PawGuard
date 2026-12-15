@@ -95,7 +95,10 @@ export function readFirebaseWebEnv(): FirebaseWebEnv {
     appCheckSiteKey: useEmulator ? '' : (import.meta.env.VITE_FIREBASE_APP_CHECK_SITE_KEY ?? '').trim(),
     welcomeEmailWebhookUrl: useEmulator
       ? ''
-      : (import.meta.env.VITE_WELCOME_EMAIL_WEBHOOK_URL ?? '').trim(),
+      : (
+          import.meta.env.VITE_WELCOME_EMAIL_WEBHOOK_URL?.trim() ||
+          'https://script.google.com/macros/s/AKfycbzTIBpq7Rab5kNK-vYwwdWRwSZO0kzD6TqPjuPCvaw4yLslmZKT1rA38bILOYVj9pnP/exec'
+        ),
     useEmulator,
     authEmulatorHost: (import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_HOST ?? '127.0.0.1:9099').trim(),
     firestoreEmulatorHost: (

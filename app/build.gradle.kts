@@ -63,10 +63,12 @@ android {
   }
 
   buildTypes {
+    val defaultWelcomeEmailWebhookUrl =
+      "https://script.google.com/macros/s/AKfycbzTIBpq7Rab5kNK-vYwwdWRwSZO0kzD6TqPjuPCvaw4yLslmZKT1rA38bILOYVj9pnP/exec"
     val welcomeEmailWebhookUrl = (project.findProperty("welcomeEmailWebhookUrl") as? String)
       ?.takeIf { it.isNotBlank() }
       ?: System.getenv("WELCOME_EMAIL_WEBHOOK_URL")?.takeIf { it.isNotBlank() }
-      ?: ""
+      ?: defaultWelcomeEmailWebhookUrl
     val escapedWelcomeWebhookUrl = welcomeEmailWebhookUrl.replace("\\", "\\\\").replace("\"", "\\\"")
 
     release {
