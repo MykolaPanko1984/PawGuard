@@ -42,6 +42,9 @@ test.describe('RBAC, Moderation & Email/Password Auth', () => {
     await pages.auth.signUpWithEmail('Pending Volunteer', volunteerEmail, password, password);
     await pages.dashboard.waitUntilAuthenticated();
 
+    // First-time signup displays the localized verification email modal -> assert & dismiss
+    await pages.dashboard.dismissWelcomeVerificationModal(volunteerEmail);
+
     // Pending volunteers must NOT see the Admin tab
     await expect(pages.dashboard.adminTab).toHaveCount(0);
 

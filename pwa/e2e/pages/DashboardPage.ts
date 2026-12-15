@@ -27,6 +27,10 @@ export class DashboardPage extends BasePage {
   readonly pendingAnimalsEmptyState: Locator;
   readonly pendingApprovalBanner: Locator;
   readonly pendingSubmitPetCta: Locator;
+  readonly welcomeVerificationModal: Locator;
+  readonly welcomeVerificationEmail: Locator;
+  readonly welcomeVerificationStatusPill: Locator;
+  readonly welcomeVerificationDismissButton: Locator;
   readonly emptyState: Locator;
 
   constructor(page: Page) {
@@ -56,12 +60,25 @@ export class DashboardPage extends BasePage {
     this.pendingAnimalsEmptyState = this.byTestId('pending_animals_empty_state');
     this.pendingApprovalBanner = this.byTestId('pending_approval_banner');
     this.pendingSubmitPetCta = this.byTestId('pending_submit_pet_cta');
+    this.welcomeVerificationModal = this.byTestId('welcome_verification_modal');
+    this.welcomeVerificationEmail = this.byTestId('welcome_verification_email');
+    this.welcomeVerificationStatusPill = this.byTestId('welcome_verification_status_pill');
+    this.welcomeVerificationDismissButton = this.byTestId('welcome_verification_dismiss_button');
     this.emptyState = this.byTestId('animals_empty_state');
   }
 
   async waitUntilAuthenticated(): Promise<void> {
     await expect(this.appTitle).toBeVisible({ timeout: 20_000 });
     await expect(this.animalsTab).toBeVisible();
+  }
+
+  async dismissWelcomeVerificationModal(expectedEmail?: string): Promise<void> {
+    await expect(this.welcomeVerificationModal).toBeVisible({ timeout: 15_000 });
+    if (expectedEmail) {
+      await expect(this.welcomeVerificationEmail).toHaveText(expectedEmail);
+    }
+    await this.welcomeVerificationDismissButton.click();
+    await expect(this.welcomeVerificationModal).toBeHidden({ timeout: 10_000 });
   }
 
   async openMapTab(): Promise<void> {
