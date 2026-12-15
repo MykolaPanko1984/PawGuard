@@ -193,6 +193,7 @@ jobs:
       - name: Build Debug APK
         env:
           FIREBASE_APPCHECK_DEBUG_TOKEN: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
+          WELCOME_EMAIL_WEBHOOK_URL: ${{ vars.WELCOME_EMAIL_WEBHOOK_URL || secrets.WELCOME_EMAIL_WEBHOOK_URL || '' }}
         run: |
           if [ -n "$FIREBASE_APPCHECK_DEBUG_TOKEN" ]; then
             echo "FIREBASE_APPCHECK_DEBUG_TOKEN secret: configured"

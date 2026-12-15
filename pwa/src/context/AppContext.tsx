@@ -37,7 +37,7 @@ import {
 import {
   approveUser as approveUserRepo,
   blockUser as blockUserRepo,
-  ensureUserProfile,
+  ensureUserProfileWithMeta,
   getCachedAnimals,
   isQuotaExceededError,
   observeActivityLogs,
@@ -48,6 +48,13 @@ import {
   unblockUser as unblockUserRepo,
   updateUserLanguage
 } from '../firebase/repository';
+import {
+  INITIAL_WELCOME_VERIFICATION_MODAL_STATE,
+  WelcomeVerificationModalState,
+  hasCompletedVerificationEmailRequest,
+  markVerificationEmailRequestCompleted,
+  sendVerificationWelcomeEmail
+} from '../firebase/welcomeEmail';
 import { PwaStrings, getStrings } from '../i18n/strings';
 
 export type AppTab = 'map' | 'animals' | 'admin' | 'alerts';
@@ -104,6 +111,8 @@ interface AppContextValue {
   allUsers: UserProfile[];
   toastMessage: string | null;
   showToast: (msg: string) => void;
+  welcomeVerificationModal: WelcomeVerificationModalState;
+  dismissWelcomeVerificationModal: () => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -165,6 +174,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
   const [approvedDirectoryUsers, setApprovedDirectoryUsers] = useState<UserProfile[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [welcomeVerificationModal, setWelcomeVerificationModal] =
+    useState<WelcomeVerificationModalState>(INITIAL_WELCOME_VERIFICATION_MODAL_STATE);
+
+  const dismissWelcomeVerificationModal = useCallback(() => {
+    setWelcomeVerificationModal((prev) => ({ ...prev, visible: false }));
+  }, []);
 
   const retrySync = useCallback(() => {
     setQuotaExceeded(false);
@@ -291,6 +306,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setAnimalsLoading(false);
         setQuotaExceeded(false);
         setActivityLogsEnabled(false);
+        setWelcomeVerificationModal(INITIAL_WELCOME_VERIFICATION_MODAL_STATE);
       }
       authSeen = true;
       maybeFinishAuthBoot();
@@ -308,8 +324,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     let active = true;
     let unsubProfile: (() => void) | null = null;
 
-    ensureUserProfile(firebase.db, user, language)
-      .then((initialProfile) => {
+    ensureUserProfileWithMeta(firebase.db, user, language)
+      .then(({ profile: initialProfile, isNewUser }) => {
         if (!active) return;
         setProfile(initialProfile);
         if (initialProfile.preferredLanguage !== language) {
@@ -320,6 +336,85 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             // Ignore
           }
         }
+
+        const effectiveLang = initialProfile.preferredLanguage;
+        const recipientEmail = initialProfile.email || user.email || '';
+        const webhookUrl = firebase.env.welcomeEmailWebhookUrl;
+        const canCallWebhook = !firebase.env.useEmulator && Boolean(webhookUrl);
+
+        if (isNewUser && initialProfile.status === 'pending') {
+          if (user.emailVerified) {
+            setWelcomeVerificationModal({
+              visible: true,
+              recipientEmail,
+              requiresEmailConfirmation: false,
+              dispatchStatus: canCallWebhook ? 'sending' : 'fallback'
+            });
+            if (canCallWebhook) {
+              void user
+                .getIdToken()
+                .then((idToken) =>
+                  sendVerificationWelcomeEmail({
+                    webhookUrl,
+                    idToken,
+                    language: effectiveLang,
+                    isEmulator: firebase.env.useEmulator
+                  })
+                )
+                .then((status) => {
+                  if (!active) return;
+                  if (status === 'sent') {
+                    markVerificationEmailRequestCompleted(user.uid);
+                  }
+                  setWelcomeVerificationModal((prev) => ({
+                    ...prev,
+                    dispatchStatus: status,
+                    requiresEmailConfirmation: status === 'awaiting_email_confirmation'
+                  }));
+                })
+                .catch(() => {
+                  if (!active) return;
+                  setWelcomeVerificationModal((prev) => ({
+                    ...prev,
+                    dispatchStatus: 'fallback'
+                  }));
+                });
+            }
+          } else {
+            setWelcomeVerificationModal({
+              visible: true,
+              recipientEmail,
+              requiresEmailConfirmation: true,
+              dispatchStatus: 'awaiting_email_confirmation'
+            });
+          }
+        } else if (
+          !isNewUser &&
+          initialProfile.status === 'pending' &&
+          user.emailVerified &&
+          canCallWebhook &&
+          !hasCompletedVerificationEmailRequest(user.uid)
+        ) {
+          void user
+            .getIdToken()
+            .then((idToken) =>
+              sendVerificationWelcomeEmail({
+                webhookUrl,
+                idToken,
+                language: effectiveLang,
+                isEmulator: firebase.env.useEmulator
+              })
+            )
+            .then((status) => {
+              if (status === 'sent') {
+                markVerificationEmailRequestCompleted(user.uid);
+              }
+            })
+            .catch(() => {
+              // Silent background retry next verified session
+            });
+        }
+
         unsubProfile = observeUserProfile(
           firebase.db,
           user.uid,
@@ -748,7 +843,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     activityLogs,
     allUsers,
     toastMessage,
-    showToast
+    showToast,
+    welcomeVerificationModal,
+    dismissWelcomeVerificationModal
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

@@ -103,6 +103,7 @@ import com.example.model.AnimalRecord
 import com.example.model.UiState
 import com.example.ui.components.AboutAppDialog
 import com.example.ui.components.LanguageTogglePill
+import com.example.ui.components.WelcomeVerificationModal
 import com.example.ui.components.ApprovedAccountSyncStatusChip
 import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.AlertsProfileScreen
@@ -300,6 +301,7 @@ internal fun PawGuardAuthenticatedShell(
     val voiceParseState by viewModel.voiceParseState.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
     val isExporting by viewModel.isExporting.collectAsStateWithLifecycle()
+    val welcomeModalState by viewModel.welcomeModalState.collectAsStateWithLifecycle()
 
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val subScreen by viewModel.subScreen.collectAsStateWithLifecycle()
@@ -911,6 +913,13 @@ internal fun PawGuardAuthenticatedShell(
 
     if (showAboutDialog) {
         AboutAppDialog(onDismiss = { showAboutDialog = false })
+    }
+
+    if (welcomeModalState.visible) {
+        WelcomeVerificationModal(
+            state = welcomeModalState,
+            onDismiss = { viewModel.dismissWelcomeVerificationModal() }
+        )
     }
 }
 

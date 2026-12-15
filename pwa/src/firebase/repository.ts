@@ -277,19 +277,25 @@ export function isQuotaExceededError(error: unknown): boolean {
   return false;
 }
 
+export interface UserProfileBootstrapResult {
+  profile: UserProfile;
+  isNewUser: boolean;
+}
+
 /**
- * Ensures /users/{uid} exists matching firestore.rules:
+ * Ensures /users/{uid} exists matching firestore.rules and reports whether a brand-new
+ * profile document was just created (`isNewUser: true`):
  * - Checks local IndexedDB cache first to save daily read quota and keep boot working if quota is hit.
  * - Bootstrapped admin emails (punkfranuk@gmail.com, testtraveler23@gmail.com) with verified email
  *   get role='admin' + status='approved' (and self-heal if stale).
  * - All other new users start as role='volunteer' + status='pending'.
  * - Legacy docs missing `status` are grandfathered as 'approved' in parseUserDoc.
  */
-export async function ensureUserProfile(
+export async function ensureUserProfileWithMeta(
   db: Firestore,
   user: User,
   preferredLanguage: AppLanguage
-): Promise<UserProfile> {
+): Promise<UserProfileBootstrapResult> {
   const ref = doc(db, 'users', user.uid);
   const isBootstrapped = isBootstrappedAdminEmail(user.email, user.emailVerified);
 
@@ -301,7 +307,7 @@ export async function ensureUserProfile(
       const parsed = parseUserDoc(cached);
       const needsHeal = isBootstrapped && (raw.role !== 'admin' || raw.status !== 'approved');
       if (!needsHeal) {
-        return parsed;
+        return { profile: parsed, isNewUser: false };
       }
     }
   } catch {
@@ -315,18 +321,21 @@ export async function ensureUserProfile(
     if (isQuotaExceededError(err)) {
       const lang: AppLanguage = preferredLanguage === 'uk' ? 'uk' : 'en';
       return {
-        id: user.uid,
-        uid: user.uid,
-        displayName: resolveDisplayName(user),
-        email: (user.email ?? '').slice(0, 150),
-        role: isBootstrapped ? 'admin' : 'viewer',
-        status: isBootstrapped ? 'approved' : 'pending',
-        statusUpdatedBy: null,
-        statusUpdatedAt: null,
-        blockReason: null,
-        preferredLanguage: lang,
-        createdAt: null,
-        updatedAt: null
+        profile: {
+          id: user.uid,
+          uid: user.uid,
+          displayName: resolveDisplayName(user),
+          email: (user.email ?? '').slice(0, 150),
+          role: isBootstrapped ? 'admin' : 'viewer',
+          status: isBootstrapped ? 'approved' : 'pending',
+          statusUpdatedBy: null,
+          statusUpdatedAt: null,
+          blockReason: null,
+          preferredLanguage: lang,
+          createdAt: null,
+          updatedAt: null
+        },
+        isNewUser: false
       };
     }
     throw err;
@@ -346,13 +355,16 @@ export async function ensureUserProfile(
         // Non-fatal if offline; parseUserDoc already resolves protected admin role/status
       }
       return {
-        ...parsed,
-        role: 'admin',
-        status: 'approved',
-        blockReason: null
+        profile: {
+          ...parsed,
+          role: 'admin',
+          status: 'approved',
+          blockReason: null
+        },
+        isNewUser: false
       };
     }
-    return parsed;
+    return { profile: parsed, isNewUser: false };
   }
 
   const initialRole = resolveInitialSignupRole(user.email, user.emailVerified);
@@ -373,19 +385,31 @@ export async function ensureUserProfile(
   });
 
   return {
-    id: user.uid,
-    uid: user.uid,
-    displayName,
-    email,
-    role: initialRole,
-    status: initialStatus,
-    statusUpdatedBy: null,
-    statusUpdatedAt: null,
-    blockReason: null,
-    preferredLanguage: lang,
-    createdAt: Timestamp.now(),
-    updatedAt: Timestamp.now()
+    profile: {
+      id: user.uid,
+      uid: user.uid,
+      displayName,
+      email,
+      role: initialRole,
+      status: initialStatus,
+      statusUpdatedBy: null,
+      statusUpdatedAt: null,
+      blockReason: null,
+      preferredLanguage: lang,
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now()
+    },
+    isNewUser: true
   };
+}
+
+export async function ensureUserProfile(
+  db: Firestore,
+  user: User,
+  preferredLanguage: AppLanguage
+): Promise<UserProfile> {
+  const result = await ensureUserProfileWithMeta(db, user, preferredLanguage);
+  return result.profile;
 }
 
 export function observeUserProfile(

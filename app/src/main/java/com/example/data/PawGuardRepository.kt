@@ -103,7 +103,12 @@ class PawGuardRepository(
         return user.isEmailVerified && isBootstrappedAdminEmail(user.email)
     }
 
-    override suspend fun ensureUserProfile(preferredLanguage: String): Result<UserProfile> {
+    override suspend fun ensureUserProfile(preferredLanguage: String): Result<UserProfile> =
+        ensureUserProfileWithMeta(preferredLanguage).map { it.profile }
+
+    override suspend fun ensureUserProfileWithMeta(
+        preferredLanguage: String
+    ): Result<UserProfileBootstrapResult> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Unauthenticated"))
         val path = "users/$uid"
@@ -133,7 +138,9 @@ class PawGuardRepository(
                     (normalizedExisting.role != UserRole.ADMIN.wireValue ||
                         normalizedExisting.status != UserStatus.APPROVED.wireValue)
                 if (!needsAdminHeal) {
-                    return Result.success(normalizedExisting)
+                    return Result.success(
+                        UserProfileBootstrapResult(profile = normalizedExisting, isNewUser = false)
+                    )
                 }
             }
 
@@ -166,13 +173,18 @@ class PawGuardRepository(
                         Log.w(TAG, "Non-fatal bootstrapped admin self-heal failed: ${healErr.message}")
                     }
                     Result.success(
-                        normalizedExisting.copy(
-                            role = UserRole.ADMIN.wireValue,
-                            status = UserStatus.APPROVED.wireValue
+                        UserProfileBootstrapResult(
+                            profile = normalizedExisting.copy(
+                                role = UserRole.ADMIN.wireValue,
+                                status = UserStatus.APPROVED.wireValue
+                            ),
+                            isNewUser = false
                         )
                     )
                 } else {
-                    Result.success(normalizedExisting)
+                    Result.success(
+                        UserProfileBootstrapResult(profile = normalizedExisting, isNewUser = false)
+                    )
                 }
             } else {
                 val initialRole = if (bootstrappedAdmin) {
@@ -200,14 +212,17 @@ class PawGuardRepository(
                 )
                 docRef.set(payload).await()
                 Result.success(
-                    UserProfile(
-                        id = uid,
-                        uid = uid,
-                        displayName = displayName,
-                        email = email,
-                        role = initialRole,
-                        status = initialStatus,
-                        preferredLanguage = lang
+                    UserProfileBootstrapResult(
+                        profile = UserProfile(
+                            id = uid,
+                            uid = uid,
+                            displayName = displayName,
+                            email = email,
+                            role = initialRole,
+                            status = initialStatus,
+                            preferredLanguage = lang
+                        ),
+                        isNewUser = true
                     )
                 )
             }

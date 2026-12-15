@@ -14,8 +14,12 @@ import com.example.data.LanguagePreferencesContract
 import com.example.data.MediaProcessor
 import com.example.data.MedicalCardAiContract
 import com.example.data.NotificationHelper
+import com.example.data.HttpWelcomeEmailGateway
 import com.example.data.PawGuardRepositoryContract
 import com.example.data.ReportExportContract
+import com.example.data.WelcomeEmailDispatchStatus
+import com.example.data.WelcomeEmailGateway
+import com.example.data.WelcomeVerificationModalState
 import com.example.firebase.isQuotaExceededError
 import com.example.localization.AppLanguage
 import com.example.localization.AppStrings
@@ -146,7 +150,8 @@ class PawGuardViewModel(
     private val currentUserId: String,
     private val appContext: Context,
     private val authIdentityProvider: AuthIdentityProvider = FirebaseAuthIdentityProvider(),
-    private val reportExporter: ReportExportContract = DefaultReportExportContract
+    private val reportExporter: ReportExportContract = DefaultReportExportContract,
+    private val welcomeEmailGateway: WelcomeEmailGateway = HttpWelcomeEmailGateway(appContext)
 ) : ViewModel() {
 
     // Navigation & editor draft state survive configuration changes / screen rotation
@@ -181,6 +186,9 @@ class PawGuardViewModel(
 
     private val _voiceParseState = MutableStateFlow<VoiceParseState>(VoiceParseState.Idle)
     val voiceParseState: StateFlow<VoiceParseState> = _voiceParseState.asStateFlow()
+
+    private val _welcomeModalState = MutableStateFlow(WelcomeVerificationModalState())
+    val welcomeModalState: StateFlow<WelcomeVerificationModalState> = _welcomeModalState.asStateFlow()
 
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
@@ -466,7 +474,13 @@ class PawGuardViewModel(
     init {
         NotificationHelper.ensureChannel(appContext)
         viewModelScope.launch {
-            repository.ensureUserProfile(language.value.code)
+            val bootstrap = repository.ensureUserProfileWithMeta(language.value.code).getOrNull()
+            if (bootstrap != null) {
+                handlePostProfileBootstrap(
+                    profile = bootstrap.profile,
+                    isNewUser = bootstrap.isNewUser
+                )
+            }
         }
         viewModelScope.launch {
             accountStatus.collect { status ->
@@ -477,10 +491,77 @@ class PawGuardViewModel(
         }
     }
 
+    private suspend fun handlePostProfileBootstrap(
+        profile: UserProfile,
+        isNewUser: Boolean
+    ) {
+        if (!profile.status.equals(UserStatus.PENDING.wireValue, ignoreCase = true)) return
+        val identity = authIdentityProvider.currentUser()
+        val recipientEmail = profile.email.ifBlank { identity?.email.orEmpty() }
+        val isEmailVerified = identity?.isEmailVerified == true
+        val effectiveLanguage = profile.preferredLanguage.ifBlank { language.value.code }
+        val canCallWebhook = welcomeEmailGateway.isConfigured()
+
+        if (isNewUser) {
+            if (isEmailVerified) {
+                _welcomeModalState.value = WelcomeVerificationModalState(
+                    visible = true,
+                    recipientEmail = recipientEmail,
+                    requiresEmailConfirmation = false,
+                    dispatchStatus = if (canCallWebhook) {
+                        WelcomeEmailDispatchStatus.SENDING
+                    } else {
+                        WelcomeEmailDispatchStatus.FALLBACK
+                    }
+                )
+                if (canCallWebhook) {
+                    val idToken = authIdentityProvider.fetchIdToken()
+                    val status = if (!idToken.isNullOrBlank()) {
+                        welcomeEmailGateway.sendVerificationEmail(idToken, effectiveLanguage)
+                    } else {
+                        WelcomeEmailDispatchStatus.FALLBACK
+                    }
+                    if (status == WelcomeEmailDispatchStatus.SENT) {
+                        welcomeEmailGateway.markRequestCompleted(currentUserId)
+                    }
+                    _welcomeModalState.value = _welcomeModalState.value.copy(
+                        dispatchStatus = status,
+                        requiresEmailConfirmation =
+                            status == WelcomeEmailDispatchStatus.AWAITING_EMAIL_CONFIRMATION
+                    )
+                }
+            } else {
+                _welcomeModalState.value = WelcomeVerificationModalState(
+                    visible = true,
+                    recipientEmail = recipientEmail,
+                    requiresEmailConfirmation = true,
+                    dispatchStatus = WelcomeEmailDispatchStatus.AWAITING_EMAIL_CONFIRMATION
+                )
+            }
+        } else if (
+            isEmailVerified &&
+            canCallWebhook &&
+            !welcomeEmailGateway.hasCompletedRequest(currentUserId)
+        ) {
+            val idToken = authIdentityProvider.fetchIdToken()
+            if (!idToken.isNullOrBlank()) {
+                val status = welcomeEmailGateway.sendVerificationEmail(idToken, effectiveLanguage)
+                if (status == WelcomeEmailDispatchStatus.SENT) {
+                    welcomeEmailGateway.markRequestCompleted(currentUserId)
+                }
+            }
+        }
+    }
+
+    fun dismissWelcomeVerificationModal() {
+        _welcomeModalState.value = _welcomeModalState.value.copy(visible = false)
+    }
+
     fun clearSessionState() {
         clearEditorDrafts(deleteUnusedLocalFiles = true)
         resetAiParseState()
         resetVoiceParseState()
+        _welcomeModalState.value = WelcomeVerificationModalState()
         _selectedAnimalId.value = null
         _subScreen.value = PawGuardSubScreen.None
         _filters.value = AnimalFilters()

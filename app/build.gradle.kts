@@ -63,6 +63,12 @@ android {
   }
 
   buildTypes {
+    val welcomeEmailWebhookUrl = (project.findProperty("welcomeEmailWebhookUrl") as? String)
+      ?.takeIf { it.isNotBlank() }
+      ?: System.getenv("WELCOME_EMAIL_WEBHOOK_URL")?.takeIf { it.isNotBlank() }
+      ?: ""
+    val escapedWelcomeWebhookUrl = welcomeEmailWebhookUrl.replace("\\", "\\\\").replace("\"", "\\\"")
+
     release {
       isCrunchPngs = false
       isMinifyEnabled = false
@@ -70,6 +76,7 @@ android {
       buildConfigField("String", "APPCHECK_DEBUG_TOKEN", "\"\"")
       buildConfigField("boolean", "USE_FIREBASE_EMULATOR", "false")
       buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"10.0.2.2\"")
+      buildConfigField("String", "WELCOME_EMAIL_WEBHOOK_URL", "\"$escapedWelcomeWebhookUrl\"")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("release")
@@ -90,6 +97,7 @@ android {
         ?: "10.0.2.2").replace("\\", "\\\\").replace("\"", "\\\"")
       buildConfigField("boolean", "USE_FIREBASE_EMULATOR", useFirebaseEmulator.toString())
       buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"$emulatorHost\"")
+      buildConfigField("String", "WELCOME_EMAIL_WEBHOOK_URL", "\"$escapedWelcomeWebhookUrl\"")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
@@ -127,6 +135,7 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  ignoreList.add("WELCOME_EMAIL_WEBHOOK_URL")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }

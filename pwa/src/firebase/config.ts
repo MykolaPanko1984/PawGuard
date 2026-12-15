@@ -39,6 +39,7 @@ export interface FirebaseWebEnv {
   appId: string;
   firestoreDatabaseId: string;
   appCheckSiteKey: string;
+  welcomeEmailWebhookUrl: string;
   useEmulator: boolean;
   authEmulatorHost: string;
   firestoreEmulatorHost: string;
@@ -92,6 +93,9 @@ export function readFirebaseWebEnv(): FirebaseWebEnv {
       import.meta.env.VITE_FIRESTORE_DATABASE_ID ?? DEFAULT_FIRESTORE_DATABASE_ID
     ).trim(),
     appCheckSiteKey: useEmulator ? '' : (import.meta.env.VITE_FIREBASE_APP_CHECK_SITE_KEY ?? '').trim(),
+    welcomeEmailWebhookUrl: useEmulator
+      ? ''
+      : (import.meta.env.VITE_WELCOME_EMAIL_WEBHOOK_URL ?? '').trim(),
     useEmulator,
     authEmulatorHost: (import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_HOST ?? '127.0.0.1:9099').trim(),
     firestoreEmulatorHost: (
@@ -239,6 +243,7 @@ export async function resolveFirebaseBundleAsync(): Promise<FirebaseBundle | nul
       appId: (raw.appId ?? baseEnv.appId ?? '').trim(),
       firestoreDatabaseId: baseEnv.firestoreDatabaseId || DEFAULT_FIRESTORE_DATABASE_ID,
       appCheckSiteKey: baseEnv.appCheckSiteKey,
+      welcomeEmailWebhookUrl: baseEnv.welcomeEmailWebhookUrl,
       useEmulator: baseEnv.useEmulator,
       authEmulatorHost: baseEnv.authEmulatorHost,
       firestoreEmulatorHost: baseEnv.firestoreEmulatorHost

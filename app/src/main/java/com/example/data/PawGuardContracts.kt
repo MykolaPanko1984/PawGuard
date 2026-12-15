@@ -19,7 +19,13 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.tasks.await
 import java.io.File
+
+data class UserProfileBootstrapResult(
+    val profile: UserProfile,
+    val isNewUser: Boolean
+)
 
 /**
  * Minimal injectable boundary over Firestore persistence so production uses [PawGuardRepository]
@@ -27,6 +33,8 @@ import java.io.File
  */
 interface PawGuardRepositoryContract {
     suspend fun ensureUserProfile(preferredLanguage: String): Result<UserProfile>
+    suspend fun ensureUserProfileWithMeta(preferredLanguage: String): Result<UserProfileBootstrapResult> =
+        ensureUserProfile(preferredLanguage).map { UserProfileBootstrapResult(profile = it, isNewUser = false) }
     fun observeUserProfile(uid: String): Flow<UserProfile?>
     fun observeAllUsersForAdmin(): Flow<List<UserProfile>>
     fun observeApprovedDirectoryUsers(): Flow<List<UserProfile>>
@@ -174,6 +182,7 @@ data class AuthUserIdentity(
 
 interface AuthIdentityProvider {
     fun currentUser(): AuthUserIdentity?
+    suspend fun fetchIdToken(): String? = null
 }
 
 class FirebaseAuthIdentityProvider : AuthIdentityProvider {
@@ -189,6 +198,14 @@ class FirebaseAuthIdentityProvider : AuthIdentityProvider {
             email = user.email,
             isEmailVerified = user.isEmailVerified
         )
+    }
+
+    override suspend fun fetchIdToken(): String? {
+        return try {
+            Firebase.auth.currentUser?.getIdToken(false)?.await()?.token
+        } catch (_: Exception) {
+            null
+        }
     }
 }
 

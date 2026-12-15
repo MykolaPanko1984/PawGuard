@@ -27,6 +27,7 @@ import { AnimalEditorModal } from './components/AnimalEditorModal';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { AlertsProfileView } from './components/AlertsProfileView';
 import { AboutAppModal } from './components/AboutAppModal';
+import { WelcomeVerificationModal } from './components/WelcomeVerificationModal';
 import { resolveCatalogSyncState } from './utils/syncStatus';
 
 interface EditorSession {
@@ -60,7 +61,9 @@ const PawGuardShell: React.FC = () => {
     setLanguage,
     strings,
     toastMessage,
-    showToast
+    showToast,
+    welcomeVerificationModal,
+    dismissWelcomeVerificationModal
   } = useApp();
 
   const {
@@ -421,6 +424,13 @@ const PawGuardShell: React.FC = () => {
       <AboutAppModal
         open={showAboutModal}
         onClose={() => setShowAboutModal(false)}
+        strings={strings}
+      />
+
+      {/* First-Signup Verification Email Modal */}
+      <WelcomeVerificationModal
+        state={welcomeVerificationModal}
+        onDismiss={dismissWelcomeVerificationModal}
         strings={strings}
       />
 

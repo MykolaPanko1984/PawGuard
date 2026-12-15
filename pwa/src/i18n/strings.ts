@@ -240,6 +240,16 @@ export interface PwaStrings {
   savePermissionDeniedError: string;
   backKeepPreviousData: string;
   ageYearShort: string;
+  // First-signup verification modal & email status
+  welcomeVerificationTitle: string;
+  welcomeVerificationBodyVerified: string;
+  welcomeVerificationBodyUnverified: string;
+  welcomeVerificationHelperHint: string;
+  welcomeVerificationDismissCta: string;
+  welcomeVerificationStatusSending: string;
+  welcomeVerificationStatusSent: string;
+  welcomeVerificationStatusConfirmFirst: string;
+  welcomeVerificationStatusFallback: string;
 }
 
 export const EN_STRINGS: PwaStrings = {
@@ -531,7 +541,20 @@ export const EN_STRINGS: PwaStrings = {
   savePermissionDeniedError:
     'Permission denied: you do not have access to save these changes. Previous data was kept.',
   backKeepPreviousData: 'Back (keep previous data)',
-  ageYearShort: 'y'
+  ageYearShort: 'y',
+  welcomeVerificationTitle: 'Check your email to activate access',
+  welcomeVerificationBodyVerified:
+    'Thank you for signing up for PawGuard! A verification email with a few short questions is being sent to {email} so we can approve your account. Because the platform contains exact locations of stray animals, we grant map access only after verifying each participant to keep animals safe.',
+  welcomeVerificationBodyUnverified:
+    'Thank you for signing up for PawGuard! First, please confirm {email} using the link we sent — once verified, we will automatically send a few quick questions to approve your account. Map access is granted only after verifying each participant to keep animals safe.',
+  welcomeVerificationHelperHint:
+    'Please also check your Spam or Promotions folder, and reply directly to the administrator to complete verification:',
+  welcomeVerificationDismissCta: 'Got it',
+  welcomeVerificationStatusSending: 'Sending verification email…',
+  welcomeVerificationStatusSent: 'Verification email sent',
+  welcomeVerificationStatusConfirmFirst: 'Confirm your email link first',
+  welcomeVerificationStatusFallback:
+    'If the email does not arrive, write directly to the administrator below'
 };
 
 export const UK_STRINGS: PwaStrings = {
@@ -823,7 +846,20 @@ export const UK_STRINGS: PwaStrings = {
   savePermissionDeniedError:
     'Немає дозволу на збереження цих змін. Попередні дані збережено без змін.',
   backKeepPreviousData: 'Назад (залишити попередні дані)',
-  ageYearShort: 'р'
+  ageYearShort: 'р',
+  welcomeVerificationTitle: 'Перевірте пошту для активації доступу',
+  welcomeVerificationBodyVerified:
+    'Дякуємо за реєстрацію в PawGuard! На адресу {email} буде надіслано лист із кількома запитаннями для підтвердження вашого облікового запису. Оскільки платформа містить точні геолокації безпритульних тварин, ми надаємо доступ до мапи лише після попередньої перевірки кожного учасника задля безпеки тварин.',
+  welcomeVerificationBodyUnverified:
+    'Дякуємо за реєстрацію в PawGuard! Спочатку підтвердіть вашу пошту {email} за посиланням у листі, після чого ми автоматично надішлемо вам кілька запитань для схвалення акаунту. Доступ до мапи відкривається лише після попередньої перевірки кожного учасника задля безпеки тварин.',
+  welcomeVerificationHelperHint:
+    'Перевірте також папку «Спам» або «Промоакції». Відповісти на лист можна напряму адміністратору:',
+  welcomeVerificationDismissCta: 'Зрозуміло',
+  welcomeVerificationStatusSending: 'Надсилаємо лист для підтвердження…',
+  welcomeVerificationStatusSent: 'Лист надіслано',
+  welcomeVerificationStatusConfirmFirst: 'Спочатку підтвердіть пошту за посиланням',
+  welcomeVerificationStatusFallback:
+    'Якщо лист не надійде, напишіть напряму адміністратору нижче'
 };
 
 export function getStrings(lang: AppLanguage): PwaStrings {

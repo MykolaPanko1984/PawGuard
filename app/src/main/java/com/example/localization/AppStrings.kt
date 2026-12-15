@@ -351,6 +351,16 @@ interface AppStrings {
     val aboutCloseAction: String
     val aboutIconTooltip: String
     val ageYearShort: String
+    // First-signup verification modal & email status
+    val welcomeVerificationTitle: String
+    val welcomeVerificationBodyVerified: String
+    val welcomeVerificationBodyUnverified: String
+    val welcomeVerificationHelperHint: String
+    val welcomeVerificationDismissCta: String
+    val welcomeVerificationStatusSending: String
+    val welcomeVerificationStatusSent: String
+    val welcomeVerificationStatusConfirmFirst: String
+    val welcomeVerificationStatusFallback: String
 
     fun actionLabel(rawAction: String): String = when (rawAction.uppercase()) {
         "ANIMAL_CREATED" -> actionAnimalCreated
@@ -700,6 +710,19 @@ object EnStrings : AppStrings {
     override val aboutCloseAction = "Close"
     override val aboutIconTooltip = "About PawGuard"
     override val ageYearShort = "y"
+    override val welcomeVerificationTitle = "Check your email to activate access"
+    override val welcomeVerificationBodyVerified =
+        "Thank you for signing up for PawGuard! A verification email with a few short questions is being sent to {email} so we can approve your account. Because the platform contains exact locations of stray animals, we grant map access only after verifying each participant to keep animals safe."
+    override val welcomeVerificationBodyUnverified =
+        "Thank you for signing up for PawGuard! First, please confirm {email} using the link we sent — once verified, we will automatically send a few quick questions to approve your account. Map access is granted only after verifying each participant to keep animals safe."
+    override val welcomeVerificationHelperHint =
+        "Please also check your Spam or Promotions folder, and reply directly to the administrator to complete verification:"
+    override val welcomeVerificationDismissCta = "Got it"
+    override val welcomeVerificationStatusSending = "Sending verification email..."
+    override val welcomeVerificationStatusSent = "Verification email sent"
+    override val welcomeVerificationStatusConfirmFirst = "Confirm your email link first"
+    override val welcomeVerificationStatusFallback =
+        "If the email does not arrive, write directly to the administrator below"
 }
 
 @Immutable
@@ -1034,6 +1057,19 @@ object UkStrings : AppStrings {
     override val aboutCloseAction = "Закрити"
     override val aboutIconTooltip = "Про PawGuard"
     override val ageYearShort = "р"
+    override val welcomeVerificationTitle = "Перевірте пошту для активації доступу"
+    override val welcomeVerificationBodyVerified =
+        "Дякуємо за реєстрацію в PawGuard! На адресу {email} буде надіслано лист із кількома запитаннями для підтвердження вашого облікового запису. Оскільки платформа містить точні геолокації безпритульних тварин, ми надаємо доступ до мапи лише після попередньої перевірки кожного учасника задля безпеки тварин."
+    override val welcomeVerificationBodyUnverified =
+        "Дякуємо за реєстрацію в PawGuard! Спочатку підтвердіть вашу пошту {email} за посиланням у листі, після чого ми автоматично надішлемо вам кілька запитань для схвалення акаунту. Доступ до мапи відкривається лише після попередньої перевірки кожного учасника задля безпеки тварин."
+    override val welcomeVerificationHelperHint =
+        "Перевірте також папку «Спам» або «Промоакції». Відповісти на лист можна напряму адміністратору:"
+    override val welcomeVerificationDismissCta = "Зрозуміло"
+    override val welcomeVerificationStatusSending = "Надсилаємо лист для підтвердження..."
+    override val welcomeVerificationStatusSent = "Лист надіслано"
+    override val welcomeVerificationStatusConfirmFirst = "Спочатку підтвердіть пошту за посиланням"
+    override val welcomeVerificationStatusFallback =
+        "Якщо лист не надійде, напишіть напряму адміністратору нижче"
 }
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

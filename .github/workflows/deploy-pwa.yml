@@ -84,6 +84,7 @@ jobs:
           VITE_FIREBASE_APP_CHECK_SITE_KEY: ${{ secrets.VITE_FIREBASE_APP_CHECK_SITE_KEY || vars.VITE_FIREBASE_APP_CHECK_SITE_KEY }}
           VITE_GEMINI_MODEL: ${{ vars.VITE_GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
           VITE_GEMINI_FALLBACK_MODEL: ${{ vars.VITE_GEMINI_FALLBACK_MODEL || 'gemini-3.8-flash' }}
+          VITE_WELCOME_EMAIL_WEBHOOK_URL: ${{ vars.WELCOME_EMAIL_WEBHOOK_URL || secrets.WELCOME_EMAIL_WEBHOOK_URL || '' }}
           VITE_APP_VERSION: ${{ inputs.app_version || '' }}
         run: npm run build
 
