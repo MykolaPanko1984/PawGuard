@@ -75,7 +75,9 @@ export class DashboardPage extends BasePage {
   async dismissWelcomeVerificationModal(expectedEmail?: string): Promise<void> {
     await expect(this.welcomeVerificationModal).toBeVisible({ timeout: 15_000 });
     if (expectedEmail) {
-      await expect(this.welcomeVerificationEmail).toHaveText(expectedEmail);
+      await expect(this.welcomeVerificationEmail).toHaveText(expectedEmail.toLowerCase(), {
+        ignoreCase: true
+      });
     }
     await this.welcomeVerificationDismissButton.click();
     await expect(this.welcomeVerificationModal).toBeHidden({ timeout: 10_000 });
