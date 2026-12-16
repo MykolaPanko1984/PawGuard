@@ -3,6 +3,7 @@
 [![Build & Test Android App (CI)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/build-apk.yml/badge.svg)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/build-apk.yml)
 [![Web / PWA E2E Tests (Playwright)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/web-e2e.yml/badge.svg)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/web-e2e.yml)
 ![Deploy PWA](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/deploy-pwa.yml/badge.svg)
+[![Android E2E Tests (Maestro)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/android-e2e.yml/badge.svg)](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/android-e2e.yml)
 ![Release](https://github.com/MykolaPanko1984/PawGuard/actions/workflows/release.yml/badge.svg)
 
 > **Language / Мова:** [English](#-english) · [Українська](#-українська)
