@@ -85,8 +85,8 @@ adb wait-for-device
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 
 # Verify Android emulator TCP reachability to host Firebase Emulators via 10.0.2.2
-adb shell "toybox nc -z -w 3 ${FIREBASE_EMULATOR_HOST} 9099 && echo 'Emulator -> Auth (${FIREBASE_EMULATOR_HOST}:9099) reachable' || echo 'WARNING: Emulator cannot reach Auth (${FIREBASE_EMULATOR_HOST}:9099)'" || true
-adb shell "toybox nc -z -w 3 ${FIREBASE_EMULATOR_HOST} 8085 && echo 'Emulator -> Firestore (${FIREBASE_EMULATOR_HOST}:8085) reachable' || echo 'WARNING: Emulator cannot reach Firestore (${FIREBASE_EMULATOR_HOST}:8085)'" || true
+adb shell "toybox nc -w 2 ${FIREBASE_EMULATOR_HOST} 9099 </dev/null >/dev/null 2>&1 && echo 'Emulator -> Auth (${FIREBASE_EMULATOR_HOST}:9099) reachable' || echo 'WARNING: Emulator cannot reach Auth (${FIREBASE_EMULATOR_HOST}:9099)'" || true
+adb shell "toybox nc -w 2 ${FIREBASE_EMULATOR_HOST} 8085 </dev/null >/dev/null 2>&1 && echo 'Emulator -> Firestore (${FIREBASE_EMULATOR_HOST}:8085) reachable' || echo 'WARNING: Emulator cannot reach Firestore (${FIREBASE_EMULATOR_HOST}:8085)'" || true
 
 if [ ! -d ".maestro/flows/smoke" ]; then
   echo "ERROR: Maestro smoke flows directory '.maestro/flows/smoke' does not exist." >&2

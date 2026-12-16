@@ -1545,6 +1545,7 @@ fun AnimalEditorScreen(
                         longitude = lon
                     },
                     onRequestMyLocation = { requestCurrentGps() },
+                    enablePanGestures = false,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(220.dp)

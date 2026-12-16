@@ -405,36 +405,40 @@ fun InteractiveRescueMap(
 
         val latestMapLat by rememberUpdatedState(mapLat)
         val latestMapLon by rememberUpdatedState(mapLon)
-        val gestureModifier = if (enablePanGestures) {
-            Modifier
-                .pointerInput(zoom, widthPx, heightPx) {
-                    detectTransformGestures { _, pan, zoomChange, _ ->
-                        val (curX, curY) = latLonToWorld(latestMapLat, latestMapLon, zoom)
-                        val newWorldX = curX - (pan.x / tileSizePx)
-                        val newWorldY = curY - (pan.y / tileSizePx)
-                        val (newLat, newLon) = worldToLatLon(newWorldX, newWorldY, zoom)
-                        mapLat = newLat
-                        mapLon = newLon
-                        currentOnMapCenterChange(newLat, newLon)
-                        if (zoomChange > 1.25f && zoom < 17) {
-                            zoom++
-                        } else if (zoomChange < 0.78f && zoom > 4) {
-                            zoom--
-                        }
+        val panModifier = if (enablePanGestures) {
+            Modifier.pointerInput(zoom, widthPx, heightPx) {
+                detectTransformGestures { _, pan, zoomChange, _ ->
+                    val (curX, curY) = latLonToWorld(latestMapLat, latestMapLon, zoom)
+                    val newWorldX = curX - (pan.x / tileSizePx)
+                    val newWorldY = curY - (pan.y / tileSizePx)
+                    val (newLat, newLon) = worldToLatLon(newWorldX, newWorldY, zoom)
+                    mapLat = newLat
+                    mapLon = newLon
+                    currentOnMapCenterChange(newLat, newLon)
+                    if (zoomChange > 1.25f && zoom < 17) {
+                        zoom++
+                    } else if (zoomChange < 0.78f && zoom > 4) {
+                        zoom--
                     }
                 }
-                .pointerInput(zoom, widthPx, heightPx) {
-                    detectTapGestures { tapOffset ->
-                        val (curX, curY) = latLonToWorld(latestMapLat, latestMapLon, zoom)
-                        val tappedWorldX = curX + (tapOffset.x - widthPx / 2f) / tileSizePx
-                        val tappedWorldY = curY + (tapOffset.y - heightPx / 2f) / tileSizePx
-                        val (lat, lon) = worldToLatLon(tappedWorldX, tappedWorldY, zoom)
-                        currentOnMapTap(lat, lon)
-                    }
-                }
+            }
         } else {
             Modifier
         }
+        val tapModifier = if (enablePanGestures || pickerMode) {
+            Modifier.pointerInput(zoom, widthPx, heightPx) {
+                detectTapGestures { tapOffset ->
+                    val (curX, curY) = latLonToWorld(latestMapLat, latestMapLon, zoom)
+                    val tappedWorldX = curX + (tapOffset.x - widthPx / 2f) / tileSizePx
+                    val tappedWorldY = curY + (tapOffset.y - heightPx / 2f) / tileSizePx
+                    val (lat, lon) = worldToLatLon(tappedWorldX, tappedWorldY, zoom)
+                    currentOnMapTap(lat, lon)
+                }
+            }
+        } else {
+            Modifier
+        }
+        val gestureModifier = panModifier.then(tapModifier)
 
         Box(
             modifier = Modifier
