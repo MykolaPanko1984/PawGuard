@@ -1,0 +1,37 @@
+appId: com.aistudio.pawguard.kxtrzm
+---
+- launchApp:
+    appId: "com.aistudio.pawguard.kxtrzm"
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "auth_screen"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "emulator_login_email_input"
+    direction: DOWN
+    timeout: 15000
+    speed: 50
+- tapOn:
+    id: "emulator_login_email_input"
+- inputText: "${LOGIN_EMAIL}"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "emulator_login_password_input"
+    direction: DOWN
+    timeout: 15000
+    speed: 50
+- tapOn:
+    id: "emulator_login_password_input"
+- inputText: "${LOGIN_PASSWORD}"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "emulator_login_submit_button"
+    direction: DOWN
+    timeout: 15000
+    speed: 50
+- tapOn:
+    id: "emulator_login_submit_button"

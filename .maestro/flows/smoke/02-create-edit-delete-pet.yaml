@@ -1,0 +1,129 @@
+appId: com.aistudio.pawguard.kxtrzm
+name: "02 - Create, Validate, Edit & Delete Pet Record"
+---
+- runFlow:
+    file: ../shared/login-emulator.yaml
+    env:
+      LOGIN_EMAIL: ${E2E_ANDROID_EMAIL}
+      LOGIN_PASSWORD: ${E2E_ANDROID_PASSWORD}
+
+- extendedWaitUntil:
+    visible:
+      id: "nav_tab_animals"
+    timeout: 30000
+- tapOn:
+    id: "nav_tab_animals"
+- extendedWaitUntil:
+    visible:
+      id: "list_add_animal_fab"
+    timeout: 20000
+- tapOn:
+    id: "list_add_animal_fab"
+
+- extendedWaitUntil:
+    visible:
+      id: "animal_editor_view"
+    timeout: 20000
+
+# Submitting with an empty name must stay in the editor and display inline validation
+- scrollUntilVisible:
+    element:
+      id: "editor_save_button"
+    direction: DOWN
+    timeout: 25000
+    speed: 60
+- tapOn:
+    id: "editor_save_button"
+
+- scrollUntilVisible:
+    element:
+      id: "editor_name_error"
+    direction: UP
+    timeout: 25000
+    speed: 60
+- assertVisible:
+    id: "editor_name_error"
+- assertVisible:
+    id: "animal_editor_view"
+
+# Fill required fields and save new pet record
+- scrollUntilVisible:
+    element:
+      id: "editor_name_input"
+    direction: UP
+    timeout: 15000
+    speed: 50
+- tapOn:
+    id: "editor_name_input"
+- inputText: "Maestro Smoke Pup"
+- hideKeyboard
+
+- scrollUntilVisible:
+    element:
+      id: "editor_species_dog"
+    direction: DOWN
+    timeout: 15000
+    speed: 50
+- tapOn:
+    id: "editor_species_dog"
+
+- scrollUntilVisible:
+    element:
+      id: "editor_sex_male"
+    direction: DOWN
+    timeout: 15000
+    speed: 50
+- tapOn:
+    id: "editor_sex_male"
+
+- scrollUntilVisible:
+    element:
+      id: "editor_save_button"
+    direction: DOWN
+    timeout: 25000
+    speed: 60
+- tapOn:
+    id: "editor_save_button"
+
+# Approved users navigate directly to AnimalDetailScreen after saving
+- extendedWaitUntil:
+    visible:
+      id: "animal_detail_view"
+    timeout: 30000
+- assertVisible:
+    id: "detail_animal_name"
+- assertVisible: "Maestro Smoke Pup"
+
+# Open editor from detail view and re-save
+- tapOn:
+    id: "detail_edit_button"
+- extendedWaitUntil:
+    visible:
+      id: "animal_editor_view"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "editor_save_button"
+    direction: DOWN
+    timeout: 25000
+    speed: 60
+- tapOn:
+    id: "editor_save_button"
+- extendedWaitUntil:
+    visible:
+      id: "animal_detail_view"
+    timeout: 30000
+
+# Delete created test record so emulator state stays clean
+- tapOn:
+    id: "detail_delete_button"
+- extendedWaitUntil:
+    visible:
+      id: "detail_delete_confirm_button"
+    timeout: 10000
+- tapOn:
+    id: "detail_delete_confirm_button"
+- extendedWaitUntil:
+    visible:
+      id: "animals_search_input"
+    timeout: 25000

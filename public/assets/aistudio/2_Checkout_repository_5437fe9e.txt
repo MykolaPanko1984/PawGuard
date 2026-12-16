@@ -1,0 +1,73 @@
+﻿2026-12-16T19:13:09.0338857Z ##[group***Run actions/checkout@v4
+2026-12-16T19:13:09.0339863Z with:
+2026-12-16T19:13:09.0340565Z   repository: MykolaPanko1984/PawGuard
+2026-12-16T19:13:09.0343450Z   token: ***
+2026-12-16T19:13:09.0344100Z   ssh-strict: true
+2026-12-16T19:13:09.0344747Z   ssh-user: git
+2026-12-16T19:13:09.0345573Z   persist-credentials: true
+2026-12-16T19:13:09.0346261Z   clean: true
+2026-12-16T19:13:09.0346927Z   sparse-checkout-cone-mode: true
+2026-12-16T19:13:09.0347633Z   fetch-depth: 1
+2026-12-16T19:13:09.0348285Z   fetch-tags: false
+2026-12-16T19:13:09.0348966Z   show-progress: true
+2026-12-16T19:13:09.0349601Z   lfs: false
+2026-12-16T19:13:09.0350235Z   submodules: false
+2026-12-16T19:13:09.0350900Z   set-safe-directory: true
+2026-12-16T19:13:09.0351585Z   allow-unsafe-pr-checkout: false
+2026-12-16T19:13:09.0352468Z ##[endgroup***
+2026-12-16T19:13:09.2403184Z Syncing repository: MykolaPanko1984/PawGuard
+2026-12-16T19:13:09.2406077Z ##[group***Getting Git version info
+2026-12-16T19:13:09.2407199Z Working directory is '/home/runner/work/PawGuard/PawGuard'
+2026-12-16T19:13:09.2409003Z [command***/usr/bin/git version
+2026-12-16T19:13:09.2410008Z git version 2.56.1
+2026-12-16T19:13:09.2425720Z ##[endgroup***
+2026-12-16T19:13:09.2438749Z Temporarily overriding HOME='/home/runner/work/_temp/f70fbddb-e001-4345-acf1-f608776d9b30' before making global git config changes
+2026-12-16T19:13:09.2440926Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-16T19:13:09.2444148Z [command***/usr/bin/git config --global --add safe.directory /home/runner/work/PawGuard/PawGuard
+2026-12-16T19:13:09.2496259Z Deleting the contents of '/home/runner/work/PawGuard/PawGuard'
+2026-12-16T19:13:09.2501034Z ##[group***Initializing the repository
+2026-12-16T19:13:09.2504614Z [command***/usr/bin/git init /home/runner/work/PawGuard/PawGuard
+2026-12-16T19:13:09.2579133Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-16T19:13:09.2580747Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-16T19:13:09.2582317Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-16T19:13:09.2583617Z hint: call:
+2026-12-16T19:13:09.2584617Z hint:
+2026-12-16T19:13:09.2585934Z hint: 	git config --global init.defaultBranch <name>
+2026-12-16T19:13:09.2587139Z hint:
+2026-12-16T19:13:09.2588345Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-16T19:13:09.2589923Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-16T19:13:09.2591220Z hint:
+2026-12-16T19:13:09.2592269Z hint: 	git branch -m <name>
+2026-12-16T19:13:09.2593340Z hint:
+2026-12-16T19:13:09.2594559Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-16T19:13:09.2596251Z Initialized empty Git repository in /home/runner/work/PawGuard/PawGuard/.git/
+2026-12-16T19:13:09.2599742Z [command***/usr/bin/git remote add origin https://github.com/MykolaPanko1984/PawGuard
+2026-12-16T19:13:09.2642797Z ##[endgroup***
+2026-12-16T19:13:09.2644418Z ##[group***Disabling automatic garbage collection
+2026-12-16T19:13:09.2645911Z [command***/usr/bin/git config --local gc.auto 0
+2026-12-16T19:13:09.2679068Z ##[endgroup***
+2026-12-16T19:13:09.2680626Z ##[group***Setting up auth
+2026-12-16T19:13:09.2684634Z [command***/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-16T19:13:09.2714873Z [command***/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-16T19:13:09.3116185Z [command***/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-16T19:13:09.3161835Z [command***/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-16T19:13:09.3473661Z [command***/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-16T19:13:09.3497254Z [command***/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-16T19:13:09.3756636Z [command***/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-16T19:13:09.3796297Z ##[endgroup***
+2026-12-16T19:13:09.3798119Z ##[group***Fetching the repository
+2026-12-16T19:13:09.3804882Z [command***/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +b14f89cfaf538d262e6dba85b731607d9962269f:refs/remotes/origin/main
+2026-12-16T19:13:11.0444122Z From https://github.com/MykolaPanko1984/PawGuard
+2026-12-16T19:13:11.0446258Z  * [new ref***         b14f89cfaf538d262e6dba85b731607d9962269f -> origin/main
+2026-12-16T19:13:11.0449998Z ##[endgroup***
+2026-12-16T19:13:11.0451214Z ##[group***Determining the checkout info
+2026-12-16T19:13:11.0452928Z ##[endgroup***
+2026-12-16T19:13:11.0460118Z [command***/usr/bin/git sparse-checkout disable
+2026-12-16T19:13:11.0510234Z [command***/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-16T19:13:11.0541431Z ##[group***Checking out the ref
+2026-12-16T19:13:11.0546827Z [command***/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-16T19:13:11.1795390Z Switched to a new branch 'main'
+2026-12-16T19:13:11.1799503Z branch 'main' set up to track 'origin/main'.
+2026-12-16T19:13:11.1813855Z ##[endgroup***
+2026-12-16T19:13:11.1859011Z [command***/usr/bin/git log -1 --format=%H
+2026-12-16T19:13:11.1882075Z b14f89cfaf538d262e6dba85b731607d9962269f

@@ -30,7 +30,7 @@ debug.keystore
 /pwa/playwright-report/
 /pwa/test-results/
 /maestro-results/
-/.maestro/
+/.maestro/tests/
 /appium/node_modules/
 /appium-results/
 node_modules

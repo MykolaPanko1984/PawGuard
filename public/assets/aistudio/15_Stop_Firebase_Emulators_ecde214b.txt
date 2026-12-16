@@ -1,0 +1,18 @@
+﻿2026-12-16T19:17:30.4957884Z ##[group***Run if [ -f /tmp/firebase-emulators.pid ***; then
+2026-12-16T19:17:30.4958617Z [36;1mif [ -f /tmp/firebase-emulators.pid ***; then[0m
+2026-12-16T19:17:30.4959465Z [36;1m  kill -- -"$(cat /tmp/firebase-emulators.pid)" 2>/dev/null || kill "$(cat /tmp/firebase-emulators.pid)" 2>/dev/null || true[0m
+2026-12-16T19:17:30.4960260Z [36;1mfi[0m
+2026-12-16T19:17:30.4960801Z [36;1mpkill -f "cloud-firestore-emulator" 2>/dev/null || true[0m
+2026-12-16T19:17:30.9220416Z shell: /usr/bin/bash -e ***0***
+2026-12-16T19:17:30.9221122Z env:
+2026-12-16T19:17:30.9221828Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-16T19:17:30.9222884Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-16T19:17:30.9223821Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-16T19:17:30.9224515Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-16T19:17:30.9225354Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-16T19:17:30.9226078Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-16T19:17:30.9227056Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-16T19:17:30.9228040Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-16T19:17:30.9228794Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-16T19:17:30.9229533Z   ANDROID_AVD_HOME: /home/runner/.android/avd
+2026-12-16T19:17:30.9230211Z ##[endgroup***

@@ -116,6 +116,10 @@ jobs:
           MAESTRO_CLI_NO_ANALYTICS: '1'
           E2E_ANDROID_EMAIL: ${{ secrets.E2E_ANDROID_EMAIL || 'e2e-android@pawguard.test' }}
           E2E_ANDROID_PASSWORD: ${{ secrets.E2E_ANDROID_PASSWORD || 'PawGuardTest123!' }}
+          E2E_ANDROID_ADMIN_EMAIL: 'e2e-admin@pawguard.test'
+          E2E_ANDROID_ADMIN_PASSWORD: 'PawGuardAdmin123!'
+          E2E_ANDROID_BLOCKED_EMAIL: 'e2e-blocked@pawguard.test'
+          E2E_ANDROID_BLOCKED_PASSWORD: 'PawGuardBlocked123!'
           FIREBASE_EMULATOR_HOST: '10.0.2.2'
         with:
           api-level: 33
@@ -127,23 +131,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: |
-            set -euo pipefail
-            export PATH="$HOME/.maestro/bin:$PATH"
-            mkdir -p maestro-results
-
-            adb install -r -g app/build/outputs/apk/debug/app-debug.apk
-
-            # Verify emulator reaches host Firebase Auth (9099) & Firestore (8085) via 10.0.2.2
-            adb shell "command -v curl >/dev/null && curl -sS -o /dev/null -w 'Auth HTTP %{http_code}\n' http://10.0.2.2:9099/ || true"
-
-            maestro test \
-              --format junit \
-              --output maestro-results/junit.xml \
-              -e E2E_ANDROID_EMAIL="$E2E_ANDROID_EMAIL" \
-              -e E2E_ANDROID_PASSWORD="$E2E_ANDROID_PASSWORD" \
-              -e FIREBASE_EMULATOR_HOST="$FIREBASE_EMULATOR_HOST" \
-              .maestro/flows/smoke
+          script: bash scripts/run-android-maestro-e2e.sh
 
       - name: Stop Firebase Emulators
         if: always()

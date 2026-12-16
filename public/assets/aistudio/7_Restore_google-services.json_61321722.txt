@@ -1,0 +1,13 @@
+﻿2026-12-16T19:13:21.0780762Z ##[group***Run if [ -n "$GOOGLE_SERVICES_JSON" ***; then
+2026-12-16T19:13:21.0781335Z [36;1mif [ -n "$GOOGLE_SERVICES_JSON" ***; then[0m
+2026-12-16T19:13:21.0781877Z [36;1m  printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json[0m
+2026-12-16T19:13:21.0782431Z [36;1melif [ ! -f app/google-services.json ***; then[0m
+2026-12-16T19:13:21.0783082Z [36;1m  echo "Error: app/google-services.json is missing and GOOGLE_SERVICES_JSON secret is empty." >&2[0m
+2026-12-16T19:13:21.0783679Z [36;1m  exit 1[0m
+2026-12-16T19:13:21.0784026Z [36;1mfi[0m
+2026-12-16T19:13:21.0817677Z shell: /usr/bin/bash -e ***0***
+2026-12-16T19:13:21.0818081Z env:
+2026-12-16T19:13:21.0818538Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-16T19:13:21.0819167Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-16T19:13:21.0824796Z   GOOGLE_SERVICES_JSON: ***
+2026-12-16T19:13:21.0825427Z ##[endgroup***

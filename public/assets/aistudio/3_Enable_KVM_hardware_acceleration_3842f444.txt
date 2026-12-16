@@ -1,0 +1,7 @@
+﻿2026-12-16T19:13:11.2101626Z ##[group***Run echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+2026-12-16T19:13:11.2102702Z [36;1mecho 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules[0m
+2026-12-16T19:13:11.2103396Z [36;1msudo udevadm control --reload-rules[0m
+2026-12-16T19:13:11.2103883Z [36;1msudo udevadm trigger --name-match=kvm[0m
+2026-12-16T19:13:11.2142341Z shell: /usr/bin/bash -e ***0***
+2026-12-16T19:13:11.2142787Z ##[endgroup***
+2026-12-16T19:13:11.2292569Z KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"

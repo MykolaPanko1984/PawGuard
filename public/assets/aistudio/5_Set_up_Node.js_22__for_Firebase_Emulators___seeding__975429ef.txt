@@ -1,0 +1,23 @@
+﻿2026-12-16T19:13:11.4939187Z ##[group***Run actions/setup-node@v4
+2026-12-16T19:13:11.4939648Z with:
+2026-12-16T19:13:11.4940002Z   node-version: 22
+2026-12-16T19:13:11.4940375Z   cache: npm
+2026-12-16T19:13:11.4940758Z   cache-dependency-path: package-lock.json
+2026-12-16T19:13:11.4941178Z   always-auth: false
+2026-12-16T19:13:11.4941540Z   check-latest: false
+2026-12-16T19:13:11.4943940Z   token: ***
+2026-12-16T19:13:11.4944289Z env:
+2026-12-16T19:13:11.4944732Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-16T19:13:11.4945616Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-16T19:13:11.4946134Z ##[endgroup***
+2026-12-16T19:13:11.6246765Z Found in cache @ /opt/hostedtoolcache/node/22.23.5/x64
+2026-12-16T19:13:11.6250330Z (node:2164) [DEP0040*** DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-16T19:13:11.6251272Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-16T19:13:11.6252652Z ##[group***Environment details
+2026-12-16T19:13:11.9480017Z node: v22.23.5
+2026-12-16T19:13:11.9481074Z npm: 10.9.9
+2026-12-16T19:13:11.9481568Z yarn: 1.22.22
+2026-12-16T19:13:11.9482608Z ##[endgroup***
+2026-12-16T19:13:11.9498168Z [command***/opt/hostedtoolcache/node/22.23.5/x64/bin/npm config get cache
+2026-12-16T19:13:12.0405842Z /home/runner/.npm
+2026-12-16T19:13:12.1174986Z npm cache is not found

@@ -1,0 +1,48 @@
+appId: com.aistudio.pawguard.kxtrzm
+name: "01 - Volunteer Login, Tab Navigation & Logout"
+---
+- runFlow:
+    file: ../shared/login-emulator.yaml
+    env:
+      LOGIN_EMAIL: ${E2E_ANDROID_EMAIL}
+      LOGIN_PASSWORD: ${E2E_ANDROID_PASSWORD}
+
+- extendedWaitUntil:
+    visible:
+      id: "topbar_app_title"
+    timeout: 30000
+- assertVisible:
+    id: "nav_tab_animals"
+
+- tapOn:
+    id: "nav_tab_map"
+- extendedWaitUntil:
+    visible:
+      id: "rescue_map_canvas"
+    timeout: 20000
+
+- tapOn:
+    id: "nav_tab_animals"
+- extendedWaitUntil:
+    visible:
+      id: "animals_search_input"
+    timeout: 20000
+- assertVisible:
+    id: "list_add_animal_fab"
+
+- tapOn:
+    id: "nav_tab_alerts"
+- extendedWaitUntil:
+    visible:
+      id: "alerts_profile_view"
+    timeout: 20000
+- assertVisible:
+    id: "profile_user_email"
+- assertVisible: "${E2E_ANDROID_EMAIL}"
+
+- tapOn:
+    id: "topbar_logout_button"
+- extendedWaitUntil:
+    visible:
+      id: "auth_screen"
+    timeout: 20000

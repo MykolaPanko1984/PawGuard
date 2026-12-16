@@ -1,0 +1,64 @@
+appId: com.aistudio.pawguard.kxtrzm
+name: "03 - Blocked Account Lockout & Admin User Directory RBAC"
+---
+# 1. Blocked volunteer must see lockout screen with zero app navigation
+- runFlow:
+    file: ../shared/login-emulator.yaml
+    env:
+      LOGIN_EMAIL: ${E2E_ANDROID_BLOCKED_EMAIL}
+      LOGIN_PASSWORD: ${E2E_ANDROID_BLOCKED_PASSWORD}
+
+- extendedWaitUntil:
+    visible:
+      id: "blocked_account_screen"
+    timeout: 30000
+- assertVisible:
+    id: "blocked_reason_box"
+- assertNotVisible:
+    id: "nav_tab_animals"
+
+- scrollUntilVisible:
+    element:
+      id: "blocked_logout_button"
+    direction: DOWN
+    timeout: 15000
+    speed: 50
+- tapOn:
+    id: "blocked_logout_button"
+- extendedWaitUntil:
+    visible:
+      id: "auth_screen"
+    timeout: 20000
+
+# 2. Admin account must access Admin Dashboard and User Directory
+- runFlow:
+    file: ../shared/login-emulator.yaml
+    env:
+      LOGIN_EMAIL: ${E2E_ANDROID_ADMIN_EMAIL}
+      LOGIN_PASSWORD: ${E2E_ANDROID_ADMIN_PASSWORD}
+
+- extendedWaitUntil:
+    visible:
+      id: "nav_tab_admin"
+    timeout: 30000
+- tapOn:
+    id: "nav_tab_admin"
+- extendedWaitUntil:
+    visible:
+      id: "admin_dashboard_screen"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "admin_user_directory_section"
+    direction: DOWN
+    timeout: 20000
+    speed: 50
+- assertVisible:
+    id: "admin_user_directory_section"
+
+- tapOn:
+    id: "topbar_logout_button"
+- extendedWaitUntil:
+    visible:
+      id: "auth_screen"
+    timeout: 20000
