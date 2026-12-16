@@ -1571,6 +1571,52 @@ test("RBAC: Pending user blind drop (no reads/updates/deletes, create only with 
   });
   await assertSucceeds(batch.commit());
 
+  // All confirmed users (approved volunteer, approved viewer) and admins MUST be able to read & list
+  // the pending user's submitted pet and its media so it appears on their map immediately.
+  const approvedVolDb = testEnv.authenticatedContext(VOLUNTEER_UID, {
+    email: "vol@example.com",
+    email_verified: true,
+  }).firestore();
+  const approvedViewerDb = testEnv.authenticatedContext(VIEWER_UID, {
+    email: "viewer@example.com",
+    email_verified: true,
+  }).firestore();
+  const approvedAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: "admin@example.com",
+    email_verified: true,
+  }).firestore();
+
+  for (const [label, readerDb] of [
+    ["approved volunteer", approvedVolDb],
+    ["approved viewer", approvedViewerDb],
+    ["admin", approvedAdminDb],
+  ]) {
+    const docSnap = await assertSucceeds(readerDb.collection("animals").doc("pending_drop_1").get());
+    assert.equal(docSnap.exists, true, `${label} must see pending user's pet doc`);
+    assert.equal(docSnap.data().createdByApprovedUser, false);
+
+    const listSnap = await assertSucceeds(
+      readerDb.collection("animals").where("registryScope", "==", "public_rescue").get()
+    );
+    assert.ok(
+      listSnap.docs.some((d) => d.id === "pending_drop_1"),
+      `${label} map/catalog query must include pending user's pet`
+    );
+
+    const mediaSnap = await assertSucceeds(
+      readerDb
+        .collection("animals")
+        .doc("pending_drop_1")
+        .collection("media")
+        .where("registryScope", "==", "public_rescue")
+        .get()
+    );
+    assert.ok(
+      mediaSnap.docs.some((d) => d.id === "p1"),
+      `${label} must read pending user's pet media`
+    );
+  }
+
   // Pending user STILL cannot read, update, or delete even the animal they just submitted
   await assertFails(animalRef.get());
   await assertFails(

@@ -134,6 +134,8 @@ interface PawGuardRepositoryContract {
         actorRole: UserRole,
         isOnline: Boolean
     )
+
+    suspend fun flushPendingWrites() {}
 }
 
 /**

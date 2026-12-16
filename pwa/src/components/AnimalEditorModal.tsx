@@ -50,6 +50,7 @@ import {
   parseRescueIntakeWithGemini
 } from '../firebase/aiIntake';
 import { BlobImage } from './BlobImage';
+import { mapCenterStorageKey, readSavedMapCenter } from '../utils/mapCenter';
 
 interface EditorDraftState {
   name: string;
@@ -84,10 +85,13 @@ export const AnimalEditorModal: React.FC<{
   onClose: () => void;
   onSaved: (animalId: string) => void;
 }> = ({ existingAnimal, existingPhotos, initialLat, initialLng, onClose, onSaved }) => {
-  const { firebase, profile, isAdmin, canWrite, strings, showToast } = useApp();
+  const { firebase, user, profile, isAdmin, canWrite, strings, showToast } = useApp();
   const draftKey = existingAnimal ? `edit_${existingAnimal.id}` : 'create_new';
 
   const [form, setForm] = useState<EditorDraftState>(() => {
+    const savedMapCenter = readSavedMapCenter(mapCenterStorageKey(user?.uid));
+    const fallbackLat = initialLat ?? savedMapCenter?.lat ?? DEFAULT_LAT;
+    const fallbackLng = initialLng ?? savedMapCenter?.lng ?? DEFAULT_LNG;
     const savedDraft = loadEditorDraft<Partial<EditorDraftState>>(draftKey);
     if (savedDraft && typeof savedDraft.name === 'string') {
       const restoredTags = Array.isArray(savedDraft.tags) ? savedDraft.tags : [];
@@ -111,8 +115,8 @@ export const AnimalEditorModal: React.FC<{
         vaccinationsText: savedDraft.vaccinationsText ?? '',
         urgentAdoption: Boolean(savedDraft.urgentAdoption),
         urgentReason: savedDraft.urgentReason ?? '',
-        latitude: savedDraft.latitude ?? initialLat ?? DEFAULT_LAT,
-        longitude: savedDraft.longitude ?? initialLng ?? DEFAULT_LNG,
+        latitude: initialLat ?? savedDraft.latitude ?? fallbackLat,
+        longitude: initialLng ?? savedDraft.longitude ?? fallbackLng,
         locationLabel: savedDraft.locationLabel ?? ''
       };
     }
@@ -165,8 +169,8 @@ export const AnimalEditorModal: React.FC<{
       vaccinationsText: '',
       urgentAdoption: false,
       urgentReason: '',
-      latitude: initialLat ?? DEFAULT_LAT,
-      longitude: initialLng ?? DEFAULT_LNG,
+      latitude: fallbackLat,
+      longitude: fallbackLng,
       locationLabel: ''
     };
   });

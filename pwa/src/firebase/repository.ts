@@ -133,10 +133,11 @@ function parseUserDoc(snap: DocumentSnapshot<DocumentData>): UserProfile {
   const role: UserRole = isProtected ? 'admin' : parsedRole;
   const status: UserStatus = resolveUserStatus(d.status, email);
   const lang: AppLanguage = d.preferredLanguage === 'uk' ? 'uk' : 'en';
+  const rawDisplayName = typeof d.displayName === 'string' ? d.displayName.trim() : '';
   return {
     id: snap.id,
     uid: String(d.uid ?? snap.id),
-    displayName: String(d.displayName ?? 'Rescuer'),
+    displayName: rawDisplayName || 'Rescuer',
     email,
     role,
     status,
@@ -647,6 +648,7 @@ export async function createAnimalWithMedia(
   const cleanTags = syncSterilizationTags(sanitizeAnimalTags(payload.tags), sterilizationStatus);
   const cleanVaccinations = buildSanitizedVaccinations(payload.vaccinations);
   const actorEmail = (actor.email ?? '').trim().toLowerCase().slice(0, 150);
+  const actorName = (actor.displayName ?? '').trim().slice(0, 80) || 'Rescuer';
 
   const batch = writeBatch(db);
   const animalRef = doc(db, 'animals', animalId);
@@ -680,11 +682,11 @@ export async function createAnimalWithMedia(
     videoCount: payload.videoLink?.trim() ? 1 : 0,
     videoLink: payload.videoLink?.trim() ? payload.videoLink.trim().slice(0, 500) : null,
     createdByUid: actor.uid,
-    createdByName: actor.displayName.slice(0, 80),
+    createdByName: actorName,
     createdByEmail: actorEmail,
     createdByApprovedUser: actor.status === 'approved',
     updatedByUid: actor.uid,
-    updatedByName: actor.displayName.slice(0, 80),
+    updatedByName: actorName,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
     updateHistory: []
@@ -729,7 +731,7 @@ export async function createAnimalWithMedia(
   const logId = generateDocId('log');
   batch.set(doc(db, 'activity_logs', logId), {
     actorUid: actor.uid,
-    actorName: actor.displayName.slice(0, 80),
+    actorName,
     actorRole: actor.role,
     action: 'ANIMAL_CREATED',
     targetId: animalId,

@@ -554,4 +554,107 @@ test.describe('RBAC, Moderation & Email/Password Auth', () => {
     await expect(pages.dashboard.animalsSearchInput).toHaveCount(0);
     await expect(page.locator('[data-testid^="animal_card_"]')).toHaveCount(0);
   });
+
+  test('pending user pet submission is visible on map for all confirmed users and admins', async ({
+    pages,
+    page
+  }, testInfo) => {
+    const suffix = createUniqueTestSuffix(testInfo).toLowerCase();
+    const password = 'PawGuardMapVis!2026';
+    const pendingEmail = `pending-map-${suffix}@pawguard.test`;
+    const confirmedVolEmail = `confirmed-vol-${suffix}@pawguard.test`;
+    const confirmedViewerEmail = `confirmed-viewer-${suffix}@pawguard.test`;
+    const adminEmail = `confirmed-admin-${suffix}@pawguard.test`;
+    const pendingPetName = `PendingMapPet-${suffix}`;
+
+    await ensureEmulatorUser({
+      email: pendingEmail,
+      password,
+      displayName: 'Pending Map Submitter',
+      role: 'volunteer',
+      status: 'pending'
+    });
+    await ensureEmulatorUser({
+      email: confirmedVolEmail,
+      password,
+      displayName: 'Confirmed Field Volunteer',
+      role: 'volunteer',
+      status: 'approved'
+    });
+    await ensureEmulatorUser({
+      email: confirmedViewerEmail,
+      password,
+      displayName: 'Confirmed Viewer',
+      role: 'viewer',
+      status: 'approved'
+    });
+    await ensureEmulatorUser({
+      email: adminEmail,
+      password,
+      displayName: 'Confirmed Coordinator Admin',
+      role: 'admin',
+      status: 'approved',
+      emailVerified: true
+    });
+
+    // 1. Pending (not confirmed) user signs in and submits a pet from the Map tab
+    await page.goto('/');
+    await pages.auth.expectVisible();
+    await pages.auth.selectEnglish();
+    await pages.auth.signInWithEmail(pendingEmail, password);
+    await pages.dashboard.waitUntilAuthenticated();
+    await pages.dashboard.openCreateAnimalFromMap();
+    await pages.petEditor.expectVisible();
+    await pages.petEditor.fillForm({
+      name: pendingPetName,
+      species: 'CAT',
+      status: 'ON_STREET',
+      age: '1 year',
+      locationLabel: 'Lviv Rynok Square'
+    });
+    await pages.petEditor.save();
+    await expect(pages.petEditor.root).toBeHidden({ timeout: 15_000 });
+
+    // Pending user signs out cleanly (waits for pending writes)
+    await pages.dashboard.logoutFromTopBar();
+    await pages.auth.expectVisible();
+
+    const verifyVisibleOnMapForRole = async (email: string) => {
+      await page.goto('/');
+      await pages.auth.expectVisible();
+      await pages.auth.selectEnglish();
+      await pages.auth.signInWithEmail(email, password);
+      await pages.dashboard.waitUntilAuthenticated();
+      await pages.dashboard.openMapTab();
+
+      // Search for the pending user's pet on the map so Leaflet fits directly to its pin
+      await pages.dashboard.mapSearchInput.fill(pendingPetName);
+      const pin = page.locator('[data-testid^="map_pin_"][data-unverified="true"]').first();
+      await expect(pin).toBeVisible({ timeout: 15_000 });
+
+      // Map results sheet lists the pending pet with the Unverified badge and opens the preview card
+      await page.getByTestId('map_results_sheet_toggle').click();
+      const resultRow = page.locator('[data-testid^="map_result_item_"]', { hasText: pendingPetName }).first();
+      await expect(resultRow).toBeVisible({ timeout: 15_000 });
+      await expect(resultRow.getByTestId('unverified_submission_badge')).toBeVisible();
+
+      await resultRow.click();
+      const previewCard = page.getByTestId('map_preview_card');
+      await expect(previewCard).toBeVisible({ timeout: 10_000 });
+      await expect(previewCard).toContainText(pendingPetName);
+      await expect(previewCard.getByTestId('unverified_submission_badge')).toBeVisible();
+
+      await pages.dashboard.logoutFromTopBar();
+      await pages.auth.expectVisible();
+    };
+
+    // 2. Confirmed non-admin volunteer sees the pending user's pet on the map
+    await verifyVisibleOnMapForRole(confirmedVolEmail);
+
+    // 3. Confirmed viewer sees the pending user's pet on the map
+    await verifyVisibleOnMapForRole(confirmedViewerEmail);
+
+    // 4. Admin sees the pending user's pet on the map
+    await verifyVisibleOnMapForRole(adminEmail);
+  });
 });

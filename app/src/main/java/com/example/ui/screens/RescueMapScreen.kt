@@ -115,6 +115,7 @@ import com.example.ui.components.ShelterNameDialog
 import com.example.ui.components.StatusDropdownPill
 import com.example.ui.components.SterilizationFilterChips
 import com.example.ui.components.SterilizationStatusBadge
+import com.example.ui.components.UnverifiedSubmissionBadge
 import com.example.ui.components.VolunteerAndSortControlsRow
 import com.example.ui.components.VolunteerFilterSheet
 import com.example.ui.components.accentColor
@@ -226,7 +227,8 @@ fun RescueMapScreen(
     onSortChange: (AnimalSortOption) -> Unit = {},
     onUpdateAnimalStatusWithAdopter: ((AnimalRecord, AnimalStatus, String?, String?, String?) -> Unit)? = null,
     onUpdateAnimalStatusWithFoster: ((AnimalRecord, AnimalStatus, String?, String?, String?) -> Unit)? = null,
-    onUpdateAnimalLocation: ((AnimalRecord, Double, Double, (Boolean) -> Unit) -> Unit)? = null
+    onUpdateAnimalLocation: ((AnimalRecord, Double, Double, (Boolean) -> Unit) -> Unit)? = null,
+    onMapCenterUpdated: ((Double, Double) -> Unit)? = null
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -350,6 +352,7 @@ fun RescueMapScreen(
             fitZoom = 15
             cameraRequestNonce++
             hasInitialCenterResolved = true
+            onMapCenterUpdated?.invoke(latitude, longitude)
             if (!onlyIfMapUnchanged) hasUserMovedMap = true
         }
 
@@ -492,6 +495,7 @@ fun RescueMapScreen(
                 mapCenterLon = lon
                 hasInitialCenterResolved = true
                 hasUserMovedMap = true
+                onMapCenterUpdated?.invoke(lat, lon)
             },
             modifier = Modifier.fillMaxSize()
         )
@@ -1020,6 +1024,10 @@ fun RescueMapScreen(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                            if (!item.createdByApprovedUser) {
+                                                Spacer(Modifier.height(4.dp))
+                                                UnverifiedSubmissionBadge()
+                                            }
                                         }
                                         Spacer(Modifier.width(8.dp))
                                         Box(
@@ -1092,6 +1100,10 @@ fun RescueMapScreen(
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
+                                if (!animal.createdByApprovedUser) {
+                                    UnverifiedSubmissionBadge()
+                                    Spacer(Modifier.height(4.dp))
+                                }
                                 if (animal.urgentAdoption) {
                                     Text(
                                         text = strings.urgentBadge,

@@ -17,6 +17,7 @@ import {
   resolveUserStatus
 } from '../types/models';
 import { mapEmailAuthError, resolveSameOriginAuthDomain } from '../firebase/config';
+import { clusterAnimalsByZoom, spreadOverlappingPins } from '../utils/mapPinLayout';
 
 function makeProfile(overrides: Partial<UserProfile> = {}): UserProfile {
   return {
@@ -133,6 +134,7 @@ describe('RBAC, Admin Bootstrapping & Pending Blind-Drop Helpers', () => {
       status: 'blocked'
     });
     const pendingVolunteer = makeProfile({ role: 'volunteer', status: 'pending' });
+    const pendingViewer = makeProfile({ role: 'viewer', status: 'pending' });
     const approvedVolunteer = makeProfile({ role: 'volunteer', status: 'approved' });
     const blockedVolunteer = makeProfile({ role: 'volunteer', status: 'blocked' });
     const approvedViewer = makeProfile({ role: 'viewer', status: 'approved' });
@@ -143,23 +145,43 @@ describe('RBAC, Admin Bootstrapping & Pending Blind-Drop Helpers', () => {
     expect(isActiveAdmin(permanentAdminStale)).toBe(true);
     expect(isActiveAdmin(approvedVolunteer)).toBe(false);
 
-    // Blind drop: pending volunteers can still submit (create) pets, blocked users cannot
+    // Blind drop: pending volunteers can still submit (create) pets, pending viewers & blocked users cannot
     expect(canUserWriteAnimals(approvedAdmin)).toBe(true);
     expect(canUserWriteAnimals(approvedVolunteer)).toBe(true);
     expect(canUserWriteAnimals(pendingVolunteer)).toBe(true);
+    expect(canUserWriteAnimals(pendingViewer)).toBe(false);
     expect(canUserWriteAnimals(blockedVolunteer)).toBe(false);
     expect(canUserWriteAnimals(approvedViewer)).toBe(false);
     expect(canUserWriteAnimals(null)).toBe(false);
   });
 
-  it('filters unverified submissions when unverifiedOnly is enabled', () => {
-    const verifiedPet = makeAnimal({ id: 'pet_v', createdByApprovedUser: true });
-    const unverifiedPet = makeAnimal({ id: 'pet_u', createdByApprovedUser: false });
+  it('includes unverified pending-user pets in map clusters, spread pins, and default filters for confirmed users', () => {
+    const verifiedPet = makeAnimal({
+      id: 'pet_v',
+      latitude: 50.4501,
+      longitude: 30.5234,
+      createdByApprovedUser: true
+    });
+    const unverifiedPet = makeAnimal({
+      id: 'pet_u',
+      latitude: 49.8397,
+      longitude: 24.0297,
+      createdByApprovedUser: false
+    });
 
     expect(matchesAnimalFilter(verifiedPet, { ...INITIAL_FILTER_STATE, unverifiedOnly: true })).toBe(false);
     expect(matchesAnimalFilter(unverifiedPet, { ...INITIAL_FILTER_STATE, unverifiedOnly: true })).toBe(true);
     expect(matchesAnimalFilter(verifiedPet, { ...INITIAL_FILTER_STATE, unverifiedOnly: false })).toBe(true);
     expect(matchesAnimalFilter(unverifiedPet, { ...INITIAL_FILTER_STATE, unverifiedOnly: false })).toBe(true);
+
+    const clusters = clusterAnimalsByZoom([verifiedPet, unverifiedPet], 12);
+    const clusteredIds = clusters.flatMap((c) => c.animals.map((a) => a.id));
+    expect(clusteredIds).toContain('pet_u');
+    expect(clusteredIds).toContain('pet_v');
+
+    const placements = spreadOverlappingPins([verifiedPet, unverifiedPet], 16);
+    expect(placements.map((p) => p.animal.id)).toContain('pet_u');
+    expect(placements.map((p) => p.animal.id)).toContain('pet_v');
   });
 
   it('maps Firebase Email/Password auth error codes to clear localized user-facing messages', () => {

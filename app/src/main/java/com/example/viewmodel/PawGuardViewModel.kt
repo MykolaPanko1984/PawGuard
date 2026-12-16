@@ -167,6 +167,8 @@ class PawGuardViewModel(
     private val _lastPinLon = MutableStateFlow(30.5234)
     val lastPinLon: StateFlow<Double> = _lastPinLon.asStateFlow()
 
+    private var hasExplicitMapCenter = false
+
     private val _editorMediaDrafts = MutableStateFlow<List<PendingMediaDraft>>(emptyList())
     val editorMediaDrafts: StateFlow<List<PendingMediaDraft>> = _editorMediaDrafts.asStateFlow()
 
@@ -592,10 +594,45 @@ class PawGuardViewModel(
         _editorSaveError.value = null
     }
 
+    fun updateLastMapCenter(lat: Double, lon: Double) {
+        if (!lat.isFinite() || !lon.isFinite()) return
+        if (lat !in -85.0..85.0 || lon !in -180.0..180.0) return
+        _lastPinLat.value = lat
+        _lastPinLon.value = lon
+        hasExplicitMapCenter = true
+    }
+
+    suspend fun flushPendingWrites() {
+        repository.flushPendingWrites()
+    }
+
+    private fun readPersistedMapCenter(): Pair<Double, Double>? {
+        val prefs = appContext.getSharedPreferences("map_center_preferences", Context.MODE_PRIVATE)
+        val lat = prefs.getString("last_latitude", null)?.toDoubleOrNull() ?: return null
+        val lon = prefs.getString("last_longitude", null)?.toDoubleOrNull() ?: return null
+        return if (lat.isFinite() && lat in -85.0..85.0 && lon.isFinite() && lon in -180.0..180.0) {
+            lat to lon
+        } else {
+            null
+        }
+    }
+
     fun openEditor(animalId: String?, lat: Double? = null, lon: Double? = null) {
-        if (lat != null && lon != null) {
+        val resolvedLat: Double
+        val resolvedLon: Double
+        if (lat != null && lon != null && lat.isFinite() && lon.isFinite()) {
             _lastPinLat.value = lat
             _lastPinLon.value = lon
+            hasExplicitMapCenter = true
+            resolvedLat = lat
+            resolvedLon = lon
+        } else if (!hasExplicitMapCenter) {
+            val saved = readPersistedMapCenter()
+            resolvedLat = saved?.first ?: _lastPinLat.value
+            resolvedLon = saved?.second ?: _lastPinLon.value
+        } else {
+            resolvedLat = _lastPinLat.value
+            resolvedLon = _lastPinLon.value
         }
         _editorSaveError.value = null
         clearEditorDrafts(deleteUnusedLocalFiles = true)
@@ -604,8 +641,8 @@ class PawGuardViewModel(
         _selectedAnimalId.value = animalId
         _subScreen.value = PawGuardSubScreen.Editor(
             animalId = animalId,
-            lat = lat ?: _lastPinLat.value,
-            lon = lon ?: _lastPinLon.value
+            lat = resolvedLat,
+            lon = resolvedLon
         )
     }
 

@@ -24,7 +24,7 @@ import {
   STATUS_COLORS,
   formatVolunteerDisplay
 } from '../types/models';
-import { PendingApprovalBanner } from './Banners';
+import { PendingApprovalBanner, UnverifiedSubmissionBadge } from './Banners';
 import { SearchFilterBar } from './SearchFilterBar';
 import { BlobImage } from './BlobImage';
 import { buildExternalMapsUrl } from '../utils/ios';
@@ -88,7 +88,10 @@ export const OfflineMapFallbackOverlay: React.FC<{
             className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border border-border bg-bg px-3 py-2 text-left text-xs hover:border-primary"
           >
             <div className="min-w-0">
-              <p className="truncate font-semibold text-fg">{animal.name}</p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <p className="truncate font-semibold text-fg">{animal.name}</p>
+                {!animal.createdByApprovedUser && <UnverifiedSubmissionBadge strings={strings} />}
+              </div>
               <p className="truncate text-[11px] text-muted-fg">
                 {animal.locationLabel || `${animal.latitude.toFixed(4)}, ${animal.longitude.toFixed(4)}`}
               </p>
@@ -237,6 +240,9 @@ export const RescueMapView: React.FC<{
     const savedCenter = readSavedMapCenter(storageKey);
     hasSavedCenterRef.current = savedCenter !== null;
     hasInteractedMapRef.current = false;
+    lastFittedFilterKeyRef.current = null;
+    setPreviewAnimal(null);
+    setSheetExpanded(false);
     const nextCenter = resolveFallbackMapCenter(savedCenter, []);
     setCenter(nextCenter);
     mapRef.current?.setView([nextCenter.lat, nextCenter.lng], 12, { animate: false });
@@ -451,15 +457,23 @@ export const RescueMapView: React.FC<{
       for (const cluster of clusters) {
         if (cluster.animals.length > 1) {
           const hasUrgent = cluster.animals.some((a) => a.urgentAdoption);
+          const hasUnverified = cluster.animals.some((a) => !a.createdByApprovedUser);
+          const unverifiedBadgeHtml = hasUnverified
+            ? `<span style="position:absolute;top:-3px;right:-3px;width:16px;height:16px;border-radius:9999px;background:#F59E0B;color:#fff;border:2px solid #fff;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;line-height:1;">!</span>`
+            : '';
           const icon = L.divIcon({
             className: 'pawguard-pin-icon',
             iconSize: [48, 48],
             iconAnchor: [24, 24],
-            html: `<div data-testid="map_cluster_marker" data-cluster-count="${cluster.animals.length}" style="width:44px;height:44px;border-radius:9999px;background:${
+            html: `<div data-testid="map_cluster_marker" data-cluster-count="${cluster.animals.length}" data-has-unverified="${
+              hasUnverified ? 'true' : 'false'
+            }" style="position:relative;width:44px;height:44px;border-radius:9999px;background:${
               hasUrgent ? '#D96B43' : '#1E4D3B'
-            };color:#fff;border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;">${
+            };color:#fff;border:3px solid ${
+              hasUnverified ? '#F59E0B' : '#fff'
+            };box-shadow:0 4px 12px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;">${
               cluster.animals.length
-            }</div>`
+            }${unverifiedBadgeHtml}</div>`
           });
           const marker = L.marker([cluster.lat, cluster.lng], { icon });
           marker.on('click', (ev) => {
@@ -491,16 +505,25 @@ export const RescueMapView: React.FC<{
           const animal = cluster.animals[0];
           const color = STATUS_COLORS[animal.status];
           const isSelected = animal.id === selectedId;
+          const isUnverified = !animal.createdByApprovedUser;
           const size = isSelected ? 42 : 36;
+          const borderStyle = isSelected
+            ? '3px solid #FDE68A'
+            : isUnverified
+              ? '2.5px solid #F59E0B'
+              : '2.5px solid #fff';
+          const unverifiedDot = isUnverified
+            ? `<span data-testid="map_pin_unverified_${animal.id}" style="position:absolute;top:-4px;right:-4px;width:16px;height:16px;border-radius:9999px;background:#F59E0B;color:#fff;border:1.5px solid #fff;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;line-height:1;">!</span>`
+            : '';
           const icon = L.divIcon({
             className: 'pawguard-pin-icon',
             iconSize: [size, size],
             iconAnchor: [size / 2, size / 2],
-            html: `<div data-testid="map_pin_${animal.id}" style="width:${size}px;height:${size}px;border-radius:9999px;background:${color};color:#fff;border:${
-              isSelected ? '3px solid #FDE68A' : '2.5px solid #fff'
-            };box-shadow:0 2px 7px rgba(0,0,0,0.34);display:flex;align-items:center;justify-content:center;font-size:${
+            html: `<div data-testid="map_pin_${animal.id}" data-unverified="${
+              isUnverified ? 'true' : 'false'
+            }" style="position:relative;width:${size}px;height:${size}px;border-radius:9999px;background:${color};color:#fff;border:${borderStyle};box-shadow:0 2px 7px rgba(0,0,0,0.34);display:flex;align-items:center;justify-content:center;font-size:${
               isSelected ? 17 : 15
-            }px;cursor:pointer;">${animal.species === 'CAT' ? '🐱' : '🐶'}</div>`
+            }px;cursor:pointer;">${animal.species === 'CAT' ? '🐱' : '🐶'}${unverifiedDot}</div>`
           });
           const marker = L.marker([animal.latitude, animal.longitude], {
             icon,
@@ -523,18 +546,27 @@ export const RescueMapView: React.FC<{
       const animal = placement.animal;
       const color = STATUS_COLORS[animal.status];
       const isSelected = animal.id === selectedId;
+      const isUnverified = !animal.createdByApprovedUser;
       const size = isSelected ? 42 : 36;
+      const borderStyle = isSelected
+        ? '3px solid #FDE68A'
+        : isUnverified
+          ? '2.5px solid #F59E0B'
+          : '2.5px solid #fff';
+      const unverifiedDot = isUnverified
+        ? `<span data-testid="map_pin_unverified_${animal.id}" style="position:absolute;top:-4px;right:-4px;width:16px;height:16px;border-radius:9999px;background:#F59E0B;color:#fff;border:1.5px solid #fff;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;line-height:1;">!</span>`
+        : '';
       const icon = L.divIcon({
         className: 'pawguard-pin-icon',
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2],
         html: `<div data-testid="map_pin_${animal.id}" data-spread="${
           placement.isSpread ? 'true' : 'false'
-        }" style="width:${size}px;height:${size}px;border-radius:9999px;background:${color};color:#fff;border:${
-          isSelected ? '3px solid #FDE68A' : '2.5px solid #fff'
-        };box-shadow:0 2px 7px rgba(0,0,0,0.34);display:flex;align-items:center;justify-content:center;font-size:${
+        }" data-unverified="${
+          isUnverified ? 'true' : 'false'
+        }" style="position:relative;width:${size}px;height:${size}px;border-radius:9999px;background:${color};color:#fff;border:${borderStyle};box-shadow:0 2px 7px rgba(0,0,0,0.34);display:flex;align-items:center;justify-content:center;font-size:${
           isSelected ? 17 : 15
-        }px;cursor:pointer;">${animal.species === 'CAT' ? '🐱' : '🐶'}</div>`
+        }px;cursor:pointer;">${animal.species === 'CAT' ? '🐱' : '🐶'}${unverifiedDot}</div>`
       });
       const marker = L.marker([placement.displayLat, placement.displayLng], {
         icon,
@@ -774,7 +806,7 @@ export const RescueMapView: React.FC<{
                       {animal.species === 'CAT' ? '🐱' : '🐶'}
                     </span>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="truncate text-xs font-bold text-fg">
                           {animal.name}
                         </span>
@@ -786,6 +818,9 @@ export const RescueMapView: React.FC<{
                         >
                           {strings.sterilizationLabels[animal.sterilizationStatus]}
                         </span>
+                        {!animal.createdByApprovedUser && (
+                          <UnverifiedSubmissionBadge strings={strings} />
+                        )}
                       </div>
                       <p className="truncate text-[11px] text-muted-fg">
                         {formatVolunteerDisplay(animal.createdByName, animal.createdByEmail)}
@@ -899,6 +934,11 @@ export const RescueMapView: React.FC<{
                     `${previewAnimal.latitude.toFixed(4)}, ${previewAnimal.longitude.toFixed(4)}`}
                 </span>
               </div>
+              {!previewAnimal.createdByApprovedUser && (
+                <div className="mt-1.5">
+                  <UnverifiedSubmissionBadge strings={strings} />
+                </div>
+              )}
               {(previewAnimal.createdByName || previewAnimal.createdByEmail) && (
                 <p className="mt-1 truncate text-[11px] text-muted-fg">
                   {strings.reportedByLabel}:{' '}

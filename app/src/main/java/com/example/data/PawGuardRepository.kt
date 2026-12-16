@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 data class AnimalsSnapshotResult(
@@ -93,8 +94,8 @@ class PawGuardRepository(
 
     private fun currentDisplayName(): String {
         val user = auth.currentUser
-        return user?.displayName?.takeIf { it.isNotBlank() }
-            ?: user?.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
+        return user?.displayName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: user?.email?.substringBefore("@")?.trim()?.takeIf { it.isNotEmpty() }
             ?: "Rescuer"
     }
 
@@ -1349,6 +1350,18 @@ class PawGuardRepository(
             WriteOutcome.SYNCED_CLOUD
         } catch (_: TimeoutCancellationException) {
             WriteOutcome.QUEUED_OFFLINE
+        }
+    }
+
+    override suspend fun flushPendingWrites() {
+        try {
+            withTimeoutOrNull(3_000L) {
+                db.waitForPendingWrites().await()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Non-fatal waitForPendingWrites failure before sign-out: ${e.message}")
         }
     }
 }

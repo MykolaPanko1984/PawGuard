@@ -300,7 +300,7 @@ export function canUserWriteAnimals(profile: UserProfile | null | undefined): bo
   if (!profile) return false;
   if (isProtectedAdminEmail(profile.email)) return true;
   if (profile.status === 'blocked') return false;
-  if (profile.status === 'pending') return true; // Blind-drop create allowed
+  if (profile.status === 'pending') return canRoleWrite(profile.role); // Blind-drop create allowed for pending volunteers
   return canRoleWrite(profile.role);
 }
 

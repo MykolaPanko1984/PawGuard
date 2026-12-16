@@ -527,6 +527,7 @@ fun InteractiveRescueMap(
                         if (animal.urgentAdoption) {
                             UrgentPinPulse(pinSize = pinSize)
                         }
+                        val isUnverified = !animal.createdByApprovedUser
                         Surface(
                             shape = CircleShape,
                             color = pinColor,
@@ -535,7 +536,11 @@ fun InteractiveRescueMap(
                                 .size(if (isSelected) 40.dp else 32.dp)
                                 .border(
                                     width = if (isSelected) 3.dp else 2.5.dp,
-                                    color = if (isSelected) Color(0xFFFDE68A) else Color.White,
+                                    color = when {
+                                        isSelected -> Color(0xFFFDE68A)
+                                        isUnverified -> Color(0xFFF59E0B)
+                                        else -> Color.White
+                                    },
                                     shape = CircleShape
                                 )
                         ) {
@@ -545,6 +550,26 @@ fun InteractiveRescueMap(
                                     contentDescription = animal.name,
                                     tint = Color.White,
                                     modifier = Modifier.size(if (isSelected) 20.dp else 16.dp)
+                                )
+                            }
+                        }
+                        // Unverified pending-user submission marker badge
+                        if (isUnverified) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFF59E0B))
+                                    .border(1.dp, Color.White, CircleShape)
+                                    .testTag("map_pin_unverified_${animal.id}")
+                            ) {
+                                Text(
+                                    text = "!",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF1C1917)
                                 )
                             }
                         }

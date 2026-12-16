@@ -406,4 +406,93 @@ class RbacAccessControlTest {
         advanceUntilIdle()
         assertEquals(listOf("anm_unverified_2"), vm.filteredAnimals.value.map { it.id })
     }
+
+    @Test
+    fun `pending user submitted pet is visible in animalsState and filteredAnimals for approved volunteers, viewers, and admins`() = runTest(testDispatcher) {
+        val rolesToVerify = listOf(
+            Triple("vol_confirmed", UserRole.VOLUNTEER, "confirmed.vol@example.com"),
+            Triple("viewer_confirmed", UserRole.VIEWER, "confirmed.viewer@example.com"),
+            Triple("admin_confirmed", UserRole.ADMIN, "punkfranuk@gmail.com")
+        )
+
+        for ((uid, role, email) in rolesToVerify) {
+            val profile = UserProfile(
+                uid = uid,
+                displayName = "Confirmed ${role.name}",
+                email = email,
+                role = role.wireValue,
+                status = UserStatus.APPROVED.wireValue
+            )
+            val repo = FakePawGuardRepository(
+                actorUid = uid,
+                actorName = profile.displayName,
+                initialProfile = profile,
+                initialAnimals = listOf(verifiedAnimal, unverifiedAnimal),
+                initialUsers = listOf(profile)
+            )
+            val vm = createViewModel(
+                repo = repo,
+                uid = uid,
+                authIdentity = AuthUserIdentity(uid, profile.displayName, email, isEmailVerified = true)
+            )
+            activateStreams(vm, mutableListOf())
+
+            assertEquals(AccountAccessState.APPROVED, vm.accountStatus.value)
+            val loadedIds = (vm.animalsState.value as UiState.Success).data.map { it.id }
+            assertTrue("${role.name} must load unverified pending-user pet", unverifiedAnimal.id in loadedIds)
+            assertTrue("${role.name} default filtered map/list must include pending-user pet", unverifiedAnimal.id in vm.filteredAnimals.value.map { it.id })
+
+            vm.toggleUnverifiedOnly()
+            advanceUntilIdle()
+            assertEquals(
+                listOf(unverifiedAnimal.id),
+                vm.filteredAnimals.value.map { it.id }
+            )
+        }
+    }
+
+    @Test
+    fun `openEditor without explicit coordinates uses persisted map center instead of default Kyiv`() = runTest(testDispatcher) {
+        val prefs = context.getSharedPreferences("map_center_preferences", Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString("last_latitude", "49.8397")
+            .putString("last_longitude", "24.0297")
+            .commit()
+
+        try {
+            val pendingProfile = UserProfile(
+                uid = "vol_pending_lviv",
+                displayName = "Pending Lviv Rescuer",
+                email = "lviv.pending@example.com",
+                role = UserRole.VOLUNTEER.wireValue,
+                status = UserStatus.PENDING.wireValue
+            )
+            val repo = FakePawGuardRepository(
+                actorUid = "vol_pending_lviv",
+                actorName = "Pending Lviv Rescuer",
+                initialProfile = pendingProfile,
+                initialAnimals = emptyList()
+            )
+            val vm = createViewModel(
+                repo = repo,
+                uid = "vol_pending_lviv",
+                authIdentity = AuthUserIdentity("vol_pending_lviv", "Pending Lviv Rescuer", "lviv.pending@example.com", isEmailVerified = true)
+            )
+            activateStreams(vm, mutableListOf())
+
+            vm.openEditor(animalId = null)
+            val editorScreen = vm.subScreen.value as PawGuardSubScreen.Editor
+            assertEquals(49.8397, editorScreen.lat, 0.0001)
+            assertEquals(24.0297, editorScreen.lon, 0.0001)
+
+            // Explicit map update takes precedence over persisted prefs
+            vm.updateLastMapCenter(46.4825, 30.7233)
+            vm.openEditor(animalId = null)
+            val updatedEditor = vm.subScreen.value as PawGuardSubScreen.Editor
+            assertEquals(46.4825, updatedEditor.lat, 0.0001)
+            assertEquals(30.7233, updatedEditor.lon, 0.0001)
+        } finally {
+            prefs.edit().clear().commit()
+        }
+    }
 }

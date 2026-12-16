@@ -540,4 +540,70 @@ class RbacUiRobolectricTest {
         composeTestRule.waitForIdle()
         assertEquals(2, signOutTriggered)
     }
+
+    @Test
+    fun rescueMapScreen_showsPendingUserPetPinAndUnverifiedBadgeForConfirmedVolunteerViewerAndAdmin() {
+        val pendingPet = AnimalRecord(
+            id = "anm_pending_map",
+            name = "Bim",
+            species = AnimalSpecies.DOG.name,
+            status = AnimalStatus.ON_STREET.name,
+            age = "1 year",
+            sex = AnimalSex.MALE.name,
+            latitude = 50.4501,
+            longitude = 30.5234,
+            locationLabel = "Kyiv Podil",
+            createdByUid = "pending_uid",
+            createdByName = "Pending User",
+            createdByApprovedUser = false
+        )
+        var currentRole by mutableStateOf(UserRole.VOLUNTEER)
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides EnStrings) {
+                PawGuardTheme {
+                    RescueMapScreen(
+                        animals = listOf(pendingPet),
+                        filters = AnimalFilters(),
+                        userRole = currentRole,
+                        onStatusFilterChange = {},
+                        onToggleUrgentOnly = {},
+                        onUpdateAnimalStatus = { _, _ -> },
+                        onOpenAnimalDetail = {},
+                        onAddAnimalAtLocation = { _, _ -> },
+                        onShowMessage = {},
+                        isPendingUser = false
+                    )
+                }
+            }
+        }
+
+        for (role in listOf(UserRole.VOLUNTEER, UserRole.VIEWER, UserRole.ADMIN)) {
+            currentRole = role
+            composeTestRule.waitForIdle()
+
+            // Pending user's pet pin and unverified indicator badge are displayed on the map
+            composeTestRule.onNodeWithTag("map_pin_anm_pending_map").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("map_pin_unverified_anm_pending_map", useUnmergedTree = true)
+                .assertIsDisplayed()
+
+            // Map results sheet lists the pending pet with the Unverified submission badge
+            composeTestRule.onNodeWithTag("map_results_sheet_toggle").performClick()
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("map_result_item_anm_pending_map").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("unverified_submission_badge", useUnmergedTree = true)
+                .assertIsDisplayed()
+
+            // Clicking the result item opens the map preview card with the Unverified submission badge
+            composeTestRule.onNodeWithTag("map_result_item_anm_pending_map").performClick()
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("map_preview_card").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("unverified_submission_badge", useUnmergedTree = true)
+                .assertIsDisplayed()
+
+            // Close preview card before verifying the next confirmed role
+            composeTestRule.onNodeWithTag("map_preview_close").performClick()
+            composeTestRule.waitForIdle()
+        }
+    }
 }

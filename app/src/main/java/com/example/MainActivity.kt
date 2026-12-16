@@ -312,11 +312,14 @@ internal fun PawGuardAuthenticatedShell(
         if (onSignOutOverride != null) {
             onSignOutOverride()
         } else {
-            signOutGoogle(
-                credentialManager = credentialManager,
-                scope = scope,
-                onBeforeSignOut = { viewModel.clearSessionState() }
-            )
+            scope.launch {
+                viewModel.flushPendingWrites()
+                signOutGoogle(
+                    credentialManager = credentialManager,
+                    scope = scope,
+                    onBeforeSignOut = { viewModel.clearSessionState() }
+                )
+            }
         }
     }
 
@@ -815,6 +818,9 @@ internal fun PawGuardAuthenticatedShell(
                                     },
                                     onUpdateAnimalLocation = { animal, lat, lon, onComplete ->
                                         viewModel.updateAnimalLocation(animal, lat, lon, onComplete)
+                                    },
+                                    onMapCenterUpdated = { lat, lon ->
+                                        viewModel.updateLastMapCenter(lat, lon)
                                     }
                                 )
                                 PawGuardTab.ANIMALS -> AnimalsListScreen(
