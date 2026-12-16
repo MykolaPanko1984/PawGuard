@@ -7,20 +7,20 @@ appId: com.aistudio.pawguard.kxtrzm
     visible:
       id: "auth_screen"
     timeout: 30000
-- scrollUntilVisible:
-    element:
+- extendedWaitUntil:
+    visible:
       id: "emulator_login_email_input"
-    direction: DOWN
     timeout: 15000
-    speed: 50
 - tapOn:
     id: "emulator_login_email_input"
 - inputText: "${LOGIN_EMAIL}"
+- assertVisible: "${LOGIN_EMAIL}"
 - hideKeyboard
 - scrollUntilVisible:
     element:
       id: "emulator_login_password_input"
     direction: DOWN
+    centerElement: true
     timeout: 15000
     speed: 50
 - tapOn:
@@ -31,6 +31,7 @@ appId: com.aistudio.pawguard.kxtrzm
     element:
       id: "emulator_login_submit_button"
     direction: DOWN
+    centerElement: true
     timeout: 15000
     speed: 50
 - tapOn:

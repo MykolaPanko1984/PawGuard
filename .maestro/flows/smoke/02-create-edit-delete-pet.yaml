@@ -4,8 +4,8 @@ name: "02 - Create, Validate, Edit & Delete Pet Record"
 - runFlow:
     file: ../shared/login-emulator.yaml
     env:
-      LOGIN_EMAIL: ${E2E_ANDROID_EMAIL}
-      LOGIN_PASSWORD: ${E2E_ANDROID_PASSWORD}
+      LOGIN_EMAIL: "${E2E_ANDROID_EMAIL}"
+      LOGIN_PASSWORD: "${E2E_ANDROID_PASSWORD}"
 
 - extendedWaitUntil:
     visible:
@@ -30,6 +30,7 @@ name: "02 - Create, Validate, Edit & Delete Pet Record"
     element:
       id: "editor_save_button"
     direction: DOWN
+    centerElement: true
     timeout: 25000
     speed: 60
 - tapOn:
@@ -39,6 +40,7 @@ name: "02 - Create, Validate, Edit & Delete Pet Record"
     element:
       id: "editor_name_error"
     direction: UP
+    centerElement: true
     timeout: 25000
     speed: 60
 - assertVisible:
@@ -51,6 +53,7 @@ name: "02 - Create, Validate, Edit & Delete Pet Record"
     element:
       id: "editor_name_input"
     direction: UP
+    centerElement: true
     timeout: 15000
     speed: 50
 - tapOn:
@@ -62,6 +65,7 @@ name: "02 - Create, Validate, Edit & Delete Pet Record"
     element:
       id: "editor_species_dog"
     direction: DOWN
+    centerElement: true
     timeout: 15000
     speed: 50
 - tapOn:
@@ -71,6 +75,7 @@ name: "02 - Create, Validate, Edit & Delete Pet Record"
     element:
       id: "editor_sex_male"
     direction: DOWN
+    centerElement: true
     timeout: 15000
     speed: 50
 - tapOn:
@@ -80,6 +85,7 @@ name: "02 - Create, Validate, Edit & Delete Pet Record"
     element:
       id: "editor_save_button"
     direction: DOWN
+    centerElement: true
     timeout: 25000
     speed: 60
 - tapOn:
@@ -105,6 +111,7 @@ name: "02 - Create, Validate, Edit & Delete Pet Record"
     element:
       id: "editor_save_button"
     direction: DOWN
+    centerElement: true
     timeout: 25000
     speed: 60
 - tapOn:

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -153,7 +154,8 @@ fun AuthScreen(
                 )
             )
             .statusBarsPadding()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .imePadding(),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -211,111 +213,25 @@ fun AuthScreen(
 
             Spacer(Modifier.height(20.dp))
 
-            // Hero illustration banner
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                shadowElevation = 6.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(220.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    val heroImageRequest = remember(context) {
-                        ImageRequest.Builder(context)
-                            .data(R.drawable.img_rescue_hero_1796036961435)
-                            .crossfade(true)
-                            .build()
-                    }
-                    AsyncImage(
-                        model = heroImageRequest,
-                        contentDescription = strings.authHeadline,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Box(
+            if (showEmulatorAuth) {
+                if (errorMessage != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(80.dp)
-                            .align(Alignment.BottomCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))
-                                )
-                            )
-                    )
+                            .padding(bottom = 12.dp)
+                            .semantics(mergeDescendants = true) {}
+                            .testTag("auth_error_banner")
+                    ) {
+                        Text(
+                            text = errorMessage ?: "",
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
                 }
-            }
-
-            Spacer(Modifier.height(24.dp))
-
-            // Editorial copy
-            Text(
-                text = strings.authHeadline,
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = strings.authSubtitle,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(Modifier.height(20.dp))
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FeatureBadge(Icons.Default.Map, strings.featureMapBadge)
-                FeatureBadge(Icons.Default.AutoAwesome, strings.featureAiBadge)
-                FeatureBadge(Icons.Default.CloudSync, strings.featureOfflineBadge)
-            }
-
-            Spacer(Modifier.height(28.dp))
-
-            if (errorMessage != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp)
-                        .semantics(mergeDescendants = true) {}
-                        .testTag("auth_error_banner")
-                ) {
-                    Text(
-                        text = errorMessage ?: "",
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
-
-            if (infoMessage != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp)
-                        .semantics(mergeDescendants = true) {}
-                        .testTag("auth_info_banner")
-                ) {
-                    Text(
-                        text = infoMessage ?: "",
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
-
-            if (showEmulatorAuth) {
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(18.dp),
@@ -323,7 +239,7 @@ fun AuthScreen(
                     tonalElevation = 2.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 14.dp)
+                        .padding(bottom = 16.dp)
                 ) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -393,6 +309,110 @@ fun AuthScreen(
                             )
                         }
                     }
+                }
+            }
+
+            // Hero illustration banner
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                shadowElevation = 6.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    val heroImageRequest = remember(context) {
+                        ImageRequest.Builder(context)
+                            .data(R.drawable.img_rescue_hero_1796036961435)
+                            .crossfade(true)
+                            .build()
+                    }
+                    AsyncImage(
+                        model = heroImageRequest,
+                        contentDescription = strings.authHeadline,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(80.dp)
+                            .align(Alignment.BottomCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))
+                                )
+                            )
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+
+            // Editorial copy
+            Text(
+                text = strings.authHeadline,
+                style = MaterialTheme.typography.displaySmall,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = strings.authSubtitle,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(Modifier.height(20.dp))
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FeatureBadge(Icons.Default.Map, strings.featureMapBadge)
+                FeatureBadge(Icons.Default.AutoAwesome, strings.featureAiBadge)
+                FeatureBadge(Icons.Default.CloudSync, strings.featureOfflineBadge)
+            }
+
+            Spacer(Modifier.height(28.dp))
+
+            if (!showEmulatorAuth && errorMessage != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp)
+                        .semantics(mergeDescendants = true) {}
+                        .testTag("auth_error_banner")
+                ) {
+                    Text(
+                        text = errorMessage ?: "",
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            if (infoMessage != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp)
+                        .semantics(mergeDescendants = true) {}
+                        .testTag("auth_info_banner")
+                ) {
+                    Text(
+                        text = infoMessage ?: "",
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(12.dp)
+                    )
                 }
             }
 

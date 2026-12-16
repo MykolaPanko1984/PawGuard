@@ -5,8 +5,8 @@ name: "03 - Blocked Account Lockout & Admin User Directory RBAC"
 - runFlow:
     file: ../shared/login-emulator.yaml
     env:
-      LOGIN_EMAIL: ${E2E_ANDROID_BLOCKED_EMAIL}
-      LOGIN_PASSWORD: ${E2E_ANDROID_BLOCKED_PASSWORD}
+      LOGIN_EMAIL: "${E2E_ANDROID_BLOCKED_EMAIL}"
+      LOGIN_PASSWORD: "${E2E_ANDROID_BLOCKED_PASSWORD}"
 
 - extendedWaitUntil:
     visible:
@@ -21,6 +21,7 @@ name: "03 - Blocked Account Lockout & Admin User Directory RBAC"
     element:
       id: "blocked_logout_button"
     direction: DOWN
+    centerElement: true
     timeout: 15000
     speed: 50
 - tapOn:
@@ -34,8 +35,8 @@ name: "03 - Blocked Account Lockout & Admin User Directory RBAC"
 - runFlow:
     file: ../shared/login-emulator.yaml
     env:
-      LOGIN_EMAIL: ${E2E_ANDROID_ADMIN_EMAIL}
-      LOGIN_PASSWORD: ${E2E_ANDROID_ADMIN_PASSWORD}
+      LOGIN_EMAIL: "${E2E_ANDROID_ADMIN_EMAIL}"
+      LOGIN_PASSWORD: "${E2E_ANDROID_ADMIN_PASSWORD}"
 
 - extendedWaitUntil:
     visible:
@@ -51,6 +52,7 @@ name: "03 - Blocked Account Lockout & Admin User Directory RBAC"
     element:
       id: "admin_user_directory_section"
     direction: DOWN
+    centerElement: true
     timeout: 20000
     speed: 50
 - assertVisible:
