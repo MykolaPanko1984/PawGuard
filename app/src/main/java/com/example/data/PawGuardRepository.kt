@@ -182,7 +182,7 @@ class PawGuardRepository(
     companion object {
         private const val TAG = "PawGuardRepo"
         private const val ONLINE_WRITE_TIMEOUT_MS = 6_000L
-        private const val MAX_ANIMALS_QUERY_LIMIT = 500L
+        private const val MAX_ANIMALS_QUERY_LIMIT = 50L
         private const val MAX_ACTIVITY_LOGS_QUERY_LIMIT = 60L
 
         fun createConfiguredFirestore(context: Context): FirebaseFirestore {
@@ -490,9 +490,9 @@ class PawGuardRepository(
         val uid = requireUserId()
         val path = "animals"
         val query = db.collection("animals")
-            .whereEqualTo("registryScope", REGISTRY_SCOPE_PUBLIC)
             .whereEqualTo("isArchived", false)
             .whereEqualTo("isPrivate", false)
+            .orderBy("updatedAt", Query.Direction.DESCENDING)
             .limit(MAX_ANIMALS_QUERY_LIMIT)
         emitAll(
             query.snapshots(MetadataChanges.INCLUDE)

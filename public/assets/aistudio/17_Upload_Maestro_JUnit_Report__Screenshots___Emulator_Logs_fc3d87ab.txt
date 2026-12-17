@@ -1,0 +1,40 @@
+2026-12-16T19:17:31.2799384Z ##[group***Run actions/upload-artifact@v4
+2026-12-16T19:17:31.2799902Z with:
+2026-12-16T19:17:31.2800327Z   name: android-maestro-e2e-artifacts
+2026-12-16T19:17:31.2800918Z   path: maestro-results/
+~/.maestro/tests/
+/tmp/firebase-emulators.log
+
+2026-12-16T19:17:31.2801534Z   if-no-files-found: ignore
+2026-12-16T19:17:31.2801981Z   retention-days: 14
+2026-12-16T19:17:31.2802398Z   compression-level: 6
+2026-12-16T19:17:31.2802815Z   overwrite: false
+2026-12-16T19:17:31.2803237Z   include-hidden-files: false
+2026-12-16T19:17:31.2803677Z env:
+2026-12-16T19:17:31.2804177Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-16T19:17:31.2804878Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-16T19:17:31.2805738Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-16T19:17:31.2806257Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-16T19:17:31.2806757Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-16T19:17:31.2807275Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-16T19:17:31.2807986Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-16T19:17:31.2808737Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-16T19:17:31.2809332Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-16T19:17:31.2809918Z   ANDROID_AVD_HOME: /home/runner/.android/avd
+2026-12-16T19:17:31.2810475Z ##[endgroup***
+2026-12-16T19:17:31.5970814Z (node:3629) [DEP0040*** DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-16T19:17:31.5972517Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-16T19:17:31.6053405Z Multiple search paths detected. Calculating the least common ancestor of all paths
+2026-12-16T19:17:31.6056556Z The least common ancestor is /. This will be the root directory of the artifact
+2026-12-16T19:17:31.6057770Z With the provided path, there will be 2 files uploaded
+2026-12-16T19:17:31.6063382Z Artifact name is valid!
+2026-12-16T19:17:31.6064515Z Root directory input is valid!
+2026-12-16T19:17:31.8451778Z Beginning upload of artifact content to blob storage
+2026-12-16T19:17:31.8633215Z (node:3629) [DEP0169*** DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-16T19:17:31.9060410Z Uploaded bytes 1546
+2026-12-16T19:17:31.9237223Z Finished uploading artifact content to blob storage!
+2026-12-16T19:17:31.9238765Z SHA256 digest of uploaded artifact zip is 91ce2325796f7c863cb987c74b10839f05b83e88fb55cbbbdcca353931cd2587
+2026-12-16T19:17:31.9240039Z Finalizing artifact upload
+2026-12-16T19:17:32.2639353Z Artifact android-maestro-e2e-artifacts.zip successfully finalized. Artifact ID 17037754448
+2026-12-16T19:17:32.2640455Z Artifact android-maestro-e2e-artifacts has been successfully uploaded! Final size is 1546 bytes. Artifact ID is 17037754448
+2026-12-16T19:17:32.2646599Z Artifact download URL: https://github.com/MykolaPanko1984/PawGuard/actions/runs/49881545012/artifacts/17037754448

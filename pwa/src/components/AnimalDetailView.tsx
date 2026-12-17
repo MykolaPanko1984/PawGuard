@@ -100,8 +100,8 @@ export const AnimalDetailView: React.FC<{
 
   const isLockedPlaced = animal.status === 'PLACED' && !isAdmin;
   const canEditThis = canWrite && !isLockedPlaced && !animal.isArchived;
-  const canDeleteThis =
-    isAdmin || (canWrite && Boolean(profile) && animal.createdByUid === profile?.uid);
+  // Physical delete is strictly admin-only in v1 (volunteers use soft-archive / Mark as duplicate)
+  const canDeleteThis = isAdmin;
   const canClaimTeam =
     !animal.isArchived && animal.teamId === null && canWrite && userActiveTeams.length >= 1;
   const canReleaseTeam =

@@ -272,7 +272,7 @@ function parseActivityDoc(snap: QueryDocumentSnapshot<DocumentData>): ActivityLo
   };
 }
 
-const MAX_ANIMALS_QUERY_LIMIT = 500;
+export const MAX_ANIMALS_QUERY_LIMIT = 50;
 const MAX_ACTIVITY_LOGS_QUERY_LIMIT = 60;
 const MAX_USERS_QUERY_LIMIT = 200;
 
@@ -453,9 +453,9 @@ export async function getCachedAnimals(db: Firestore): Promise<AnimalRecord[]> {
   try {
     const q = query(
       collection(db, 'animals'),
-      where('registryScope', '==', REGISTRY_SCOPE_PUBLIC),
       where('isArchived', '==', false),
       where('isPrivate', '==', false),
+      orderBy('updatedAt', 'desc'),
       limit(MAX_ANIMALS_QUERY_LIMIT)
     );
     const snap = await getDocsFromCache(q);
@@ -478,9 +478,9 @@ export function observeAnimals(
 ): Unsubscribe {
   const q = query(
     collection(db, 'animals'),
-    where('registryScope', '==', REGISTRY_SCOPE_PUBLIC),
     where('isArchived', '==', false),
     where('isPrivate', '==', false),
+    orderBy('updatedAt', 'desc'),
     limit(MAX_ANIMALS_QUERY_LIMIT)
   );
   return onSnapshot(

@@ -29,6 +29,7 @@ const mockDoc = vi.fn((_db: unknown, ...segments: string[]) => ({ path: segments
 const mockCollection = vi.fn((_db: unknown, ...segments: string[]) => ({ path: segments.join('/') }));
 const mockGetDocs = vi.fn();
 const mockGetDocFromServer = vi.fn();
+const mockGetDocFromCache = vi.fn();
 
 vi.mock('firebase/firestore', async () => {
   const actual = await vi.importActual<typeof import('firebase/firestore')>('firebase/firestore');
@@ -43,6 +44,7 @@ vi.mock('firebase/firestore', async () => {
     endAt: (...args: unknown[]) => ({ __endAt: args }),
     limit: (...args: unknown[]) => ({ __limit: args }),
     getDocs: (...args: unknown[]) => mockGetDocs(...args),
+    getDocFromCache: (...args: unknown[]) => mockGetDocFromCache(...args),
     getDocFromServer: (...args: unknown[]) => mockGetDocFromServer(...args),
     writeBatch: () => ({
       update: mockUpdate,
@@ -64,7 +66,7 @@ import {
   releaseAnimalFromTeam,
   restoreAnimal
 } from '../firebase/v1DataLayer';
-import { createAnimalWithMedia } from '../firebase/repository';
+import { MAX_ANIMALS_QUERY_LIMIT, createAnimalWithMedia } from '../firebase/repository';
 
 function makeAnimal(overrides: Partial<AnimalRecord> & { id: string }): AnimalRecord {
   const lat = overrides.latitude ?? 48.92;
@@ -117,11 +119,17 @@ function makeAnimal(overrides: Partial<AnimalRecord> & { id: string }): AnimalRe
   };
 }
 
-function makeFakeDocSnap(id: string, data: Record<string, unknown>, exists = true) {
+function makeFakeDocSnap(
+  id: string,
+  data: Record<string, unknown>,
+  exists = true,
+  hasPendingWrites = false
+) {
   return {
     id,
     exists: () => exists,
-    data: () => (exists ? data : undefined)
+    data: () => (exists ? data : undefined),
+    metadata: { hasPendingWrites, fromCache: hasPendingWrites }
   };
 }
 
@@ -508,8 +516,33 @@ describe('5. Caches, session wipe, cooldown, direct URL lookup, and atomic mutat
     expect(notFound.status).toBe('not-found');
 
     mockGetDocFromServer.mockRejectedValueOnce({ code: 'unavailable', message: 'Offline' });
+    mockGetDocFromCache.mockRejectedValueOnce({ code: 'unavailable', message: 'Not cached' });
     const unavailable = await getAnimalById(fakeDb, 'pet_offline');
     expect(unavailable.status).toBe('unavailable');
+
+    // Remote cached doc (hasPendingWrites === false) MUST still return unavailable when offline
+    mockGetDocFromServer.mockRejectedValueOnce({ code: 'unavailable', message: 'Offline' });
+    mockGetDocFromCache.mockResolvedValueOnce(
+      makeFakeDocSnap('pet_remote_cached', { name: 'Remote Cached' }, true, false)
+    );
+    const offlineRemote = await getAnimalById(fakeDb, 'pet_remote_cached');
+    expect(offlineRemote.status).toBe('unavailable');
+
+    // Locally queued offline create/edit (hasPendingWrites === true) resolves cleanly from cache
+    mockGetDocFromServer.mockRejectedValueOnce({ code: 'unavailable', message: 'Offline' });
+    mockGetDocFromCache.mockResolvedValueOnce(
+      makeFakeDocSnap(
+        'pet_pending_offline',
+        { name: 'Queued Offline Cat', latitude: 48.92, longitude: 24.71 },
+        true,
+        true
+      )
+    );
+    const offlinePending = await getAnimalById(fakeDb, 'pet_pending_offline');
+    expect(offlinePending.status).toBe('ok');
+    if (offlinePending.status === 'ok') {
+      expect(offlinePending.animal.name).toBe('Queued Offline Cat');
+    }
 
     mockGetDocFromServer.mockResolvedValueOnce(
       makeFakeDocSnap('pet_ok', { name: 'Fresh Pet', latitude: 48.92, longitude: 24.71 })
@@ -519,6 +552,11 @@ describe('5. Caches, session wipe, cooldown, direct URL lookup, and atomic mutat
     if (ok.status === 'ok') {
       expect(ok.animal.name).toBe('Fresh Pet');
     }
+  });
+
+  it('keeps MAX_ANIMALS_QUERY_LIMIT within Firestore rules allow list ceiling (<= 50)', () => {
+    expect(MAX_ANIMALS_QUERY_LIMIT).toBeGreaterThan(0);
+    expect(MAX_ANIMALS_QUERY_LIMIT).toBeLessThanOrEqual(50);
   });
 
   it('mutations invalidate list cache and enforce field invariants (claim, release, archive, restore, blind-drop)', async () => {

@@ -588,14 +588,20 @@ service cloud.firestore {
     // --- COLLECTION: ANIMALS ---
     match /animals/{animalId} {
       // Zero-guest & blind-drop enforcement: only approved users can read/list animals.
+      // Guard `resource == null` so missing direct-link lookups return `not-found` instead of a rules error.
       // Short-circuit checks isPrivate == false before isMemberOf / isAdmin.
       allow get: if isApprovedUser() &&
         isValidId(animalId) &&
-        existing().registryScope == 'public_rescue' &&
         (
-          existing().get('isPrivate', false) == false ||
-          isMemberOf(existing().get('teamId', null)) ||
-          isAdmin()
+          resource == null ||
+          (
+            existing().registryScope == 'public_rescue' &&
+            (
+              existing().get('isPrivate', false) == false ||
+              isMemberOf(existing().get('teamId', null)) ||
+              isAdmin()
+            )
+          )
         );
 
       // Direct field access (not .get default) ensures Firestore's static query analyzer enforces

@@ -3691,6 +3691,41 @@ test("v1 Media subcollection: parent privacy and team ownership isolation", asyn
   await assertSucceeds(teamADb.collection("animals").doc("priv_media_pet").collection("media").doc("m_a2").delete());
 });
 
+test("v1 Direct animal get(): missing document returns exists=false for approved users while still blocking guests/pending", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 3000);
+  const PENDING_UID = "v1_missing_pending_user";
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(PENDING_UID).set({
+      uid: PENDING_UID,
+      displayName: "Pending User",
+      email: "pending.missing@example.com",
+      role: "volunteer",
+      status: "pending",
+      teamIds: [],
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const pendingDb = testEnv.authenticatedContext(PENDING_UID).firestore();
+  const viewerDb = testEnv.authenticatedContext(VIEWER_UID).firestore();
+  const volDb = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
+
+  // Guest and pending users still cannot probe non-existent animal IDs
+  await assertFails(unauthDb.collection("animals").doc("nonexistent_animal_xyz").get());
+  await assertFails(pendingDb.collection("animals").doc("nonexistent_animal_xyz").get());
+
+  // Approved viewer and volunteer get an empty snapshot (exists === false) so client renders card_not_found
+  const viewerSnap = await assertSucceeds(viewerDb.collection("animals").doc("nonexistent_animal_xyz").get());
+  assert.equal(viewerSnap.exists, false);
+  const volSnap = await assertSucceeds(volDb.collection("animals").doc("nonexistent_animal_xyz").get());
+  assert.equal(volSnap.exists, false);
+});
+
 
 
 

@@ -8,7 +8,7 @@ test.describe('PawGuard Golden Smoke — Create Pet Profile @smoke', () => {
   }, testInfo) => {
     const uniqueSuffix = createUniqueTestSuffix(testInfo);
     const petName = `Patron-${uniqueSuffix}`;
-    const microchipId = `UA-CHIP-${uniqueSuffix}`;
+    const microchipId = `UA-CHIP-${uniqueSuffix.replace(/[^a-z0-9]/gi, '').slice(-10).toUpperCase()}`;
     const customTag = `smoke${uniqueSuffix.replace(/[^a-z0-9]/gi, '').slice(-5).toLowerCase()}`;
     const shelterName = 'Kyiv Safe Paws Shelter';
     const locationLabel = 'Khreshchatyk St 22, Kyiv';
@@ -58,10 +58,11 @@ test.describe('PawGuard Golden Smoke — Create Pet Profile @smoke', () => {
     await pages.dashboard.searchAnimals(petName);
     await expect(pages.dashboard.animalCardByName(petName)).toBeVisible({ timeout: 15_000 });
 
-    // Clean up test record via native window.confirm() dialog handling
+    // Clean up test record via v1 volunteer soft-archive (physical delete is admin-only)
     await pages.dashboard.animalCardByName(petName).click();
     await pages.petDetail.expectVisible(petName);
-    await pages.petDetail.deleteAndConfirm();
+    await expect(pages.petDetail.deleteButton).toHaveCount(0);
+    await pages.petDetail.archiveAsDuplicate();
     await pages.dashboard.searchAnimals(petName);
     await expect(pages.dashboard.emptyState).toBeVisible({ timeout: 15_000 });
   });

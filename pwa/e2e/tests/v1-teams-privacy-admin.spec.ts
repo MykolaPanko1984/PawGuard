@@ -14,6 +14,15 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 const TEST_PASSWORD = 'PawGuardV1!2026';
 
+/**
+ * Formats a Firestore-rules-compliant teamId matching `^[a-z0-9_]{2,40}$`.
+ */
+function toValidTeamId(prefix: string, suffix: string): string {
+  const cleanPrefix = prefix.toLowerCase().replace(/[^a-z0-9_]/g, '_');
+  const cleanSuffix = suffix.toLowerCase().replace(/[^a-z0-9]/g, '').slice(-12);
+  return `${cleanPrefix}_${cleanSuffix}`.slice(0, 40);
+}
+
 test.describe('PawGuard v1 — Teams, Privacy, Map Search, Archive/Undo, Admin & UK/EN i18n', () => {
   test('1. Independent volunteer (0 teams): no My team tab, no Team only toggle, no Take under care CTA', async ({
     page,
@@ -75,7 +84,7 @@ test.describe('PawGuard v1 — Teams, Privacy, Map Search, Archive/Undo, Admin &
     pages
   }, testInfo) => {
     const suffix = createUniqueTestSuffix(testInfo);
-    const teamId = `team_one_${suffix}`;
+    const teamId = toValidTeamId('team_one', suffix);
     const teamName = `Alpha Rescue ${suffix}`;
     const email = `one-team-${suffix}@pawguard.test`;
     const petName = `SingleTeamPet-${suffix}`;
@@ -153,9 +162,9 @@ test.describe('PawGuard v1 — Teams, Privacy, Map Search, Archive/Undo, Admin &
     pages
   }, testInfo) => {
     const suffix = createUniqueTestSuffix(testInfo);
-    const teamA = `team_ma_${suffix}`;
-    const teamB = `team_mb_${suffix}`;
-    const teamInactive = `team_mi_${suffix}`;
+    const teamA = toValidTeamId('team_ma', suffix);
+    const teamB = toValidTeamId('team_mb', suffix);
+    const teamInactive = toValidTeamId('team_mi', suffix);
     const email = `multi-team-${suffix}@pawguard.test`;
 
     await seedEmulatorTeam({ id: teamA, name: `Alpha ${suffix}`, isActive: true });
@@ -270,10 +279,13 @@ test.describe('PawGuard v1 — Teams, Privacy, Map Search, Archive/Undo, Admin &
       await expect(page.getByTestId('detail_duplicate_confirm_dialog')).toBeVisible();
       await page.getByTestId('detail_duplicate_confirm_accept').click();
 
-      // Undo toast appears -> click Undo
+      // Undo toast appears -> click Undo and wait for restore confirmation before navigating
       await expect(page.getByTestId('app_toast')).toBeVisible({ timeout: 10_000 });
       await expect(page.getByTestId('app_toast_action')).toContainText(EN_STRINGS.undo_action);
       await page.getByTestId('app_toast_action').click();
+      await expect(page.getByTestId('app_toast')).toContainText(EN_STRINGS.cardRestoredToast, {
+        timeout: 15_000
+      });
 
       // Verify restored by re-opening card (not archived)
       await page.goto(`/?animal=${encodeURIComponent(animalId)}`);
@@ -307,7 +319,7 @@ test.describe('PawGuard v1 — Teams, Privacy, Map Search, Archive/Undo, Admin &
   }, testInfo) => {
     const suffix = createUniqueTestSuffix(testInfo);
     const adminEmail = `teams-admin-${suffix}@pawguard.test`;
-    const createdTeamId = `crud_${suffix.toLowerCase().replace(/[^a-z0-9]/g, '').slice(-8)}`;
+    const createdTeamId = toValidTeamId('crud', suffix);
     const animalId = `v1_deact_${suffix}`;
     const fillerTeamIds: string[] = [];
 
@@ -368,10 +380,11 @@ test.describe('PawGuard v1 — Teams, Privacy, Map Search, Archive/Undo, Admin &
       });
 
       // Seed up to 50 teams to verify limit warning + disabled Create button
+      // Prefix with `zzz` so parallel Playwright projects querying teams never lose their alphabetically earlier teams
       for (let i = 1; i <= 50; i += 1) {
-        const fid = `lim_${suffix.slice(-5)}_${i}`;
+        const fid = toValidTeamId(`zzz_lim_${i}`, suffix);
         fillerTeamIds.push(fid);
-        await seedEmulatorTeam({ id: fid, name: `Limit Team ${i}`, isActive: true });
+        await seedEmulatorTeam({ id: fid, name: `Zzz Limit Team ${i}`, isActive: true });
       }
       await page.goto('/');
       await pages.dashboard.waitUntilAuthenticated();
@@ -391,7 +404,7 @@ test.describe('PawGuard v1 — Teams, Privacy, Map Search, Archive/Undo, Admin &
     context
   }, testInfo) => {
     const suffix = createUniqueTestSuffix(testInfo);
-    const teamId = `sec_${suffix}`;
+    const teamId = toValidTeamId('sec', suffix);
     const volEmail = `sec-vol-${suffix}@pawguard.test`;
     const privateId = `v1_priv_${suffix}`;
     const archivedId = `v1_arch_${suffix}`;
@@ -485,7 +498,7 @@ test.describe('PawGuard v1 — Teams, Privacy, Map Search, Archive/Undo, Admin &
     pages
   }, testInfo) => {
     const suffix = createUniqueTestSuffix(testInfo);
-    const teamId = `i18n_${suffix}`;
+    const teamId = toValidTeamId('i18n', suffix);
     const email = `i18n-vol-${suffix}@pawguard.test`;
     const unownedId = `v1_i18n_unowned_${suffix}`;
 

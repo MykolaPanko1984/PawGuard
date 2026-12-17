@@ -7,6 +7,7 @@ import {
   collection,
   doc,
   endAt,
+  getDocFromCache,
   getDocFromServer,
   getDocs,
   limit,
@@ -336,7 +337,18 @@ export async function getAnimalById(
     }
     return { status: 'ok', animal: parseAnimalDoc(snap) };
   } catch (err) {
-    return mapDirectLookupError(err);
+    const mapped = mapDirectLookupError(err);
+    if (mapped.status === 'unavailable') {
+      try {
+        const cachedSnap = await getDocFromCache(doc(db, 'animals', cleanId));
+        if (cachedSnap.exists() && cachedSnap.metadata?.hasPendingWrites) {
+          return { status: 'ok', animal: parseAnimalDoc(cachedSnap) };
+        }
+      } catch {
+        // Not in local cache -> keep 'unavailable' so offline remote deep-links show Retry
+      }
+    }
+    return mapped;
   }
 }
 
