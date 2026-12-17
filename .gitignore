@@ -34,6 +34,7 @@ debug.keystore
 /appium/node_modules/
 /appium-results/
 node_modules
+public/assets/aistudio/*.png
 
 # Local caches & generated HTML QA reports
 __pycache__/
