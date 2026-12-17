@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Archive,
   ArrowLeft,
   ChevronDown,
   ChevronUp,
@@ -9,14 +10,17 @@ import {
   FileText,
   Hash,
   Home,
+  Info,
   Lock,
   MapPin,
+  MoreHorizontal,
   Navigation,
   Phone,
   Share2,
   Syringe,
   Trash2,
   User as UserIcon,
+  Users,
   X
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -36,8 +40,15 @@ import {
   observeAnimalMedia,
   updateAnimalStatus
 } from '../firebase/repository';
+import {
+  claimAnimalToTeam,
+  markDuplicate,
+  releaseAnimalFromTeam,
+  restoreAnimal
+} from '../firebase/v1DataLayer';
 import { BlobImage } from './BlobImage';
 import { UnverifiedSubmissionBadge } from './Banners';
+import { InfoTooltip } from './InfoTooltip';
 import { buildExternalMapsUrl } from '../utils/ios';
 
 const STATUS_ORDER: AnimalStatus[] = ['ON_STREET', 'IN_SHELTER', 'IN_FOSTER', 'PLACED'];
@@ -52,6 +63,12 @@ export const AnimalDetailView: React.FC<{
     profile,
     canWrite,
     isAdmin,
+    teamsMap = new Map(),
+    userTeamIds = [],
+    userActiveTeams = [],
+    retryDirectAnimalLookup = () => {},
+    refreshMyTeamAnimals = async () => {},
+    clearAreaSearch = () => {},
     language,
     strings,
     jumpToTagSearch,
@@ -76,11 +93,25 @@ export const AnimalDetailView: React.FC<{
   const [fosterPhoneInput, setFosterPhoneInput] = useState(animal.fosterPhone);
   const [fosterAddressInput, setFosterAddressInput] = useState(animal.fosterAddress);
   const [deleting, setDeleting] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [claimPickerOpen, setClaimPickerOpen] = useState(false);
+  const [duplicateConfirmOpen, setDuplicateConfirmOpen] = useState(false);
 
   const isLockedPlaced = animal.status === 'PLACED' && !isAdmin;
-  const canEditThis = canWrite && !isLockedPlaced;
+  const canEditThis = canWrite && !isLockedPlaced && !animal.isArchived;
   const canDeleteThis =
     isAdmin || (canWrite && Boolean(profile) && animal.createdByUid === profile?.uid);
+  const canClaimTeam =
+    !animal.isArchived && animal.teamId === null && canWrite && userActiveTeams.length >= 1;
+  const canReleaseTeam =
+    !animal.isArchived &&
+    Boolean(animal.teamId) &&
+    canWrite &&
+    (isAdmin || (animal.teamId !== null && animal.teamId !== undefined && userTeamIds.includes(animal.teamId)));
+  const canMarkDuplicate = !animal.isArchived && canWrite;
+  const showOverflowMenu = canReleaseTeam || canMarkDuplicate;
+  const teamBadgeName = animal.teamId ? teamsMap.get(animal.teamId)?.name ?? animal.teamId : null;
 
   useEffect(() => {
     if (!firebase) return;
@@ -137,6 +168,8 @@ export const AnimalDetailView: React.FC<{
       setShelterPromptStatus(null);
       setAdopterPromptOpen(false);
       setFosterPromptOpen(false);
+      retryDirectAnimalLookup();
+      if (userTeamIds.length > 0) void refreshMyTeamAnimals(true);
     } catch (err: unknown) {
       showToast((err as { message?: string })?.message ?? 'Status update failed');
     } finally {
@@ -191,6 +224,79 @@ export const AnimalDetailView: React.FC<{
     }
   };
 
+  const handleClaimIntoTeam = async (targetTeamId: string) => {
+    if (!firebase || !profile || actionBusy) return;
+    setActionBusy(true);
+    try {
+      await claimAnimalToTeam(firebase.db, profile, animal.id, targetTeamId, {
+        onFailure: (error) => showToast(`${strings.offlineWriteFailed}: ${error.message}`)
+      });
+      setClaimPickerOpen(false);
+      clearAreaSearch();
+      retryDirectAnimalLookup();
+      if (userTeamIds.length > 0) void refreshMyTeamAnimals(true);
+      showToast(strings.teamClaimedSuccess);
+    } catch (err: unknown) {
+      showToast((err as { message?: string })?.message ?? 'Claim failed');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleReleaseFromTeam = async () => {
+    if (!firebase || !profile || actionBusy) return;
+    setMoreMenuOpen(false);
+    setActionBusy(true);
+    try {
+      await releaseAnimalFromTeam(firebase.db, profile, animal.id, {
+        onFailure: (error) => showToast(`${strings.offlineWriteFailed}: ${error.message}`)
+      });
+      clearAreaSearch();
+      retryDirectAnimalLookup();
+      if (userTeamIds.length > 0) void refreshMyTeamAnimals(true);
+      showToast(strings.teamReleasedSuccess);
+    } catch (err: unknown) {
+      showToast((err as { message?: string })?.message ?? 'Release failed');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleConfirmMarkDuplicate = async () => {
+    if (!firebase || !profile || actionBusy) return;
+    setDuplicateConfirmOpen(false);
+    setActionBusy(true);
+    const archivedAnimalId = animal.id;
+    const archivedAnimalName = animal.name;
+    try {
+      await markDuplicate(firebase.db, profile, archivedAnimalId, archivedAnimalName, {
+        onFailure: (error) => showToast(`${strings.offlineWriteFailed}: ${error.message}`)
+      });
+      clearAreaSearch();
+      if (userTeamIds.length > 0) void refreshMyTeamAnimals(true);
+      onClose();
+      showToast(strings.duplicateArchivedToast, {
+        label: strings.undo_action,
+        onClick: async () => {
+          try {
+            await restoreAnimal(firebase.db, profile, archivedAnimalId, archivedAnimalName, {
+              onFailure: (error) => showToast(`${strings.offlineWriteFailed}: ${error.message}`)
+            });
+            clearAreaSearch();
+            if (userTeamIds.length > 0) void refreshMyTeamAnimals(true);
+            showToast(strings.cardRestoredToast);
+          } catch (err: unknown) {
+            showToast((err as { message?: string })?.message ?? 'Restore failed');
+          }
+        }
+      });
+    } catch (err: unknown) {
+      showToast((err as { message?: string })?.message ?? 'Archive failed');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const handleShare = async () => {
     const url = new URL(window.location.href);
     url.searchParams.set('animal', animal.id);
@@ -211,6 +317,9 @@ export const AnimalDetailView: React.FC<{
           text: shareText,
           url: url.toString()
         });
+        if (animal.isPrivate) {
+          showToast(strings.private_share_toast);
+        }
         return;
       } catch {
         // User canceled or share unsupported; fall back to clipboard
@@ -219,9 +328,9 @@ export const AnimalDetailView: React.FC<{
 
     try {
       await navigator.clipboard.writeText(shareText);
-      showToast(strings.copiedToClipboard);
+      showToast(animal.isPrivate ? strings.private_share_toast : strings.copiedToClipboard);
     } catch {
-      showToast(url.toString());
+      showToast(animal.isPrivate ? strings.private_share_toast : url.toString());
     }
   };
 
@@ -278,6 +387,58 @@ export const AnimalDetailView: React.FC<{
               <Trash2 className="h-5 w-5" />
             </button>
           )}
+
+          {showOverflowMenu && (
+            <div className="relative">
+              <button
+                type="button"
+                disabled={actionBusy}
+                data-testid="detail_more_menu_btn"
+                aria-label={strings.moreActionsLabel}
+                aria-expanded={moreMenuOpen}
+                onClick={() => setMoreMenuOpen((prev) => !prev)}
+                className="flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-bg text-fg hover:bg-surface-variant"
+              >
+                <MoreHorizontal className="h-5 w-5" />
+              </button>
+
+              {moreMenuOpen && (
+                <div
+                  role="menu"
+                  data-testid="detail_more_menu"
+                  className="absolute right-0 top-14 z-[1120] w-56 rounded-2xl border border-border bg-surface p-1.5 shadow-2xl"
+                >
+                  {canReleaseTeam && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="detail_release_team_action"
+                      onClick={() => void handleReleaseFromTeam()}
+                      className="flex min-h-[44px] w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-fg hover:bg-surface-variant"
+                    >
+                      <Users className="h-4 w-4 text-primary" aria-hidden="true" />
+                      <span>{strings.release_team_action}</span>
+                    </button>
+                  )}
+                  {canMarkDuplicate && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="detail_mark_duplicate_action"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setDuplicateConfirmOpen(true);
+                      }}
+                      className="flex min-h-[44px] w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-amber-800 hover:bg-amber-500/10 dark:text-amber-200"
+                    >
+                      <Archive className="h-4 w-4" aria-hidden="true" />
+                      <span>{strings.mark_duplicate_action}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
         </div>
       </header>
@@ -285,6 +446,16 @@ export const AnimalDetailView: React.FC<{
       {/* Scrollable body */}
       <div className="safe-bottom flex-1 overflow-y-auto px-4 py-4">
         <div className="mx-auto max-w-xl space-y-4">
+          {animal.isArchived && (
+            <div
+              role="status"
+              data-testid="detail_archived_banner"
+              className="flex items-center gap-2.5 rounded-2xl border border-amber-500/40 bg-amber-500/15 px-4 py-3 text-xs font-semibold text-amber-900 dark:text-amber-100"
+            >
+              <Archive className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{strings.card_archived_banner}</span>
+            </div>
+          )}
           {/* Gallery */}
           {galleryBase64List.length > 0 ? (
             <div className="no-scrollbar flex items-center gap-2.5 overflow-x-auto pb-1">
@@ -358,6 +529,29 @@ export const AnimalDetailView: React.FC<{
               >
                 {strings.sterilizationLabels[animal.sterilizationStatus]}
               </span>
+              {teamBadgeName && (
+                <span
+                  data-testid="detail_team_badge"
+                  className="inline-flex items-center gap-1 rounded-full bg-primary-container px-2.5 py-0.5 text-xs font-semibold text-primary"
+                >
+                  <Users className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>{teamBadgeName}</span>
+                </span>
+              )}
+              {animal.isPrivate && (
+                <InfoTooltip
+                  text={strings.private_badge_tooltip}
+                  triggerLabel={strings.private_badge_label}
+                  triggerTestId="detail_private_badge"
+                  tooltipTestId="detail_private_tooltip"
+                  align="left"
+                >
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
+                    <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{strings.private_badge_label}</span>
+                  </span>
+                </InfoTooltip>
+              )}
               {formatVolunteerDisplay(animal.createdByName, animal.createdByEmail) && (
                 <span
                   data-testid="detail_volunteer_attribution"
@@ -371,6 +565,39 @@ export const AnimalDetailView: React.FC<{
                 </span>
               )}
             </div>
+
+            {/* "Take under care" CTA + ⓘ tooltip (shown ONLY for unowned cards when user has >= 1 active team) */}
+            {canClaimTeam && (
+              <div className="mt-3 flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  data-testid="detail_claim_team_btn"
+                  onClick={() => {
+                    if (userActiveTeams.length === 1) {
+                      void handleClaimIntoTeam(userActiveTeams[0].id);
+                    } else {
+                      setClaimPickerOpen(true);
+                    }
+                  }}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-bold text-on-primary shadow-sm hover:opacity-95 disabled:opacity-60"
+                >
+                  <Users className="h-4 w-4" aria-hidden="true" />
+                  <span>{strings.claim_team_btn}</span>
+                </button>
+                <InfoTooltip
+                  text={strings.claim_team_tooltip}
+                  triggerLabel={strings.claim_team_btn}
+                  triggerTestId="detail_claim_team_info"
+                  tooltipTestId="detail_claim_team_tooltip"
+                  align="left"
+                >
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-bg text-primary hover:bg-surface-variant">
+                    <Info className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </InfoTooltip>
+              </div>
+            )}
 
             {!animal.createdByApprovedUser && (
               <div className="mt-2.5">
@@ -926,6 +1153,78 @@ export const AnimalDetailView: React.FC<{
             alt={animal.name}
             className="max-h-[85dvh] max-w-full rounded-xl object-contain"
           />
+        </div>
+      )}
+      {/* Multi-team picker modal for "Take under care" */}
+      {claimPickerOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="detail_claim_team_picker"
+          className="fixed inset-0 z-[1150] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-sm space-y-3 rounded-2xl border border-border bg-surface p-5 shadow-2xl">
+            <h3 className="font-display text-base font-extrabold text-fg">
+              {strings.chooseTeamTitle}
+            </h3>
+            <div className="space-y-2">
+              {userActiveTeams.map((team) => (
+                <button
+                  key={team.id}
+                  type="button"
+                  disabled={actionBusy}
+                  data-testid={`detail_claim_team_option_${team.id}`}
+                  onClick={() => void handleClaimIntoTeam(team.id)}
+                  className="flex min-h-[48px] w-full items-center justify-between rounded-xl border border-border bg-bg px-4 text-left text-sm font-semibold text-fg hover:border-primary"
+                >
+                  <span>{team.name}</span>
+                  <Users className="h-4 w-4 text-primary" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setClaimPickerOpen(false)}
+              className="min-h-[44px] w-full rounded-xl border border-border bg-bg text-xs font-semibold text-muted-fg"
+            >
+              {strings.cancel}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Mark as duplicate confirmation modal */}
+      {duplicateConfirmOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="detail_duplicate_confirm_dialog"
+          className="fixed inset-0 z-[1150] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-border bg-surface p-5 shadow-2xl">
+            <p className="text-sm font-semibold leading-relaxed text-fg">
+              {strings.mark_duplicate_confirm}
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                data-testid="detail_duplicate_confirm_cancel"
+                onClick={() => setDuplicateConfirmOpen(false)}
+                className="min-h-[44px] rounded-xl border border-border bg-bg px-4 text-xs font-semibold text-fg"
+              >
+                {strings.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={actionBusy}
+                data-testid="detail_duplicate_confirm_accept"
+                onClick={() => void handleConfirmMarkDuplicate()}
+                className="min-h-[44px] rounded-xl bg-amber-600 px-4 text-xs font-bold text-white hover:bg-amber-700"
+              >
+                {strings.mark_duplicate_action}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

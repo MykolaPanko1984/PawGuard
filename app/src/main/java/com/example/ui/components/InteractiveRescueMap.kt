@@ -329,6 +329,7 @@ fun InteractiveRescueMap(
     onMapTap: (Double, Double) -> Unit = { _, _ -> },
     onRequestMyLocation: (() -> Unit)? = null,
     onMapCenterChange: (Double, Double) -> Unit = { _, _ -> },
+    onZoomChange: ((Int) -> Unit)? = null,
     enablePanGestures: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -345,6 +346,7 @@ fun InteractiveRescueMap(
     var mapLon by rememberSaveable { mutableDoubleStateOf(safeMapLongitude(centerLon)) }
     var zoom by rememberSaveable { mutableIntStateOf(initialZoom.coerceIn(4, 17)) }
     val currentOnMapCenterChange by rememberUpdatedState(onMapCenterChange)
+    val currentOnZoomChange by rememberUpdatedState(onZoomChange)
     val currentOnMapTap by rememberUpdatedState(onMapTap)
 
     LaunchedEffect(centerLat, centerLon, fitZoom, cameraRequestNonce) {
@@ -417,8 +419,10 @@ fun InteractiveRescueMap(
                     currentOnMapCenterChange(newLat, newLon)
                     if (zoomChange > 1.25f && zoom < 17) {
                         zoom++
+                        currentOnZoomChange?.invoke(zoom)
                     } else if (zoomChange < 0.78f && zoom > 4) {
                         zoom--
+                        currentOnZoomChange?.invoke(zoom)
                     }
                 }
             }
@@ -730,9 +734,14 @@ fun InteractiveRescueMap(
             ) {
                 Column {
                     IconButton(
-                        onClick = { if (zoom < 17) zoom++ },
+                        onClick = {
+                            if (zoom < 17) {
+                                zoom++
+                                currentOnZoomChange?.invoke(zoom)
+                            }
+                        },
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .testTag("map_zoom_in")
                     ) {
                         Icon(
@@ -742,9 +751,14 @@ fun InteractiveRescueMap(
                         )
                     }
                     IconButton(
-                        onClick = { if (zoom > 4) zoom-- },
+                        onClick = {
+                            if (zoom > 4) {
+                                zoom--
+                                currentOnZoomChange?.invoke(zoom)
+                            }
+                        },
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .testTag("map_zoom_out")
                     ) {
                         Icon(

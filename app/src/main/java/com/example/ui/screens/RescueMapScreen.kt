@@ -124,15 +124,22 @@ import com.example.ui.theme.StatusShelterBg
 import com.example.ui.theme.StatusShelterYellow
 import com.example.ui.theme.StatusStreetBg
 import com.example.ui.theme.StatusStreetRed
+import com.example.data.TeamBadgeInfo
+import com.example.data.distanceMetersBetween
+import com.example.ui.components.CatalogModeTabs
+import com.example.ui.components.TeamAndPrivateBadges
 import com.example.viewmodel.AnimalFilters
+import com.example.viewmodel.CatalogMode
 import com.example.viewmodel.SearchScope
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.max
+import kotlin.math.pow
 
 /**
  * Computes centroid and an appropriate OSM zoom level (4..15) covering all visible pins.
@@ -228,7 +235,16 @@ fun RescueMapScreen(
     onUpdateAnimalStatusWithAdopter: ((AnimalRecord, AnimalStatus, String?, String?, String?) -> Unit)? = null,
     onUpdateAnimalStatusWithFoster: ((AnimalRecord, AnimalStatus, String?, String?, String?) -> Unit)? = null,
     onUpdateAnimalLocation: ((AnimalRecord, Double, Double, (Boolean) -> Unit) -> Unit)? = null,
-    onMapCenterUpdated: ((Double, Double) -> Unit)? = null
+    onMapCenterUpdated: ((Double, Double) -> Unit)? = null,
+    userTeamIds: List<String> = emptyList(),
+    teamsMap: Map<String, TeamBadgeInfo> = emptyMap(),
+    catalogMode: CatalogMode = CatalogMode.ALL,
+    onCatalogModeChange: (CatalogMode) -> Unit = {},
+    isAreaTruncated: Boolean = false,
+    areaSearchLoading: Boolean = false,
+    areaSearchCooldownUntilMs: Long = 0L,
+    onSearchPublicArea: ((Double, Double, Double) -> Unit)? = null,
+    myTeamLoading: Boolean = false
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -268,6 +284,43 @@ fun RescueMapScreen(
     var movingPinLon by remember { mutableDoubleStateOf(DEFAULT_MAP_LONGITUDE) }
     var isSavingPinLocation by remember { mutableStateOf(false) }
     val isMovingPin = movingPinAnimal != null
+
+    // PawGuard v1 explicit "Search this area" state (pan >= 300m or zoom change >= 1; never auto-queries on drag)
+    var currentZoom by rememberSaveable { mutableIntStateOf(13) }
+    var lastSearchedLat by rememberSaveable { mutableDoubleStateOf(initialMapCenter.first) }
+    var lastSearchedLon by rememberSaveable { mutableDoubleStateOf(initialMapCenter.second) }
+    var lastSearchedZoom by rememberSaveable { mutableIntStateOf(13) }
+    var showSearchAreaCta by rememberSaveable { mutableStateOf(false) }
+    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(areaSearchCooldownUntilMs) {
+        nowMs = System.currentTimeMillis()
+        val remaining = areaSearchCooldownUntilMs - nowMs
+        if (remaining > 0L) {
+            delay(remaining + 40L)
+            nowMs = System.currentTimeMillis()
+        }
+    }
+    val inAreaSearchCooldown = nowMs < areaSearchCooldownUntilMs
+
+    LaunchedEffect(catalogMode) {
+        if (catalogMode == CatalogMode.MY_TEAM) {
+            showSearchAreaCta = false
+        }
+    }
+
+    fun evaluateAreaMoved(lat: Double, lon: Double, zoomLevel: Int) {
+        if (catalogMode != CatalogMode.ALL || isPendingUser || isMovingPin || onSearchPublicArea == null) return
+        val distMeters = distanceMetersBetween(lastSearchedLat, lastSearchedLon, lat, lon)
+        if (distMeters >= 300.0 || abs(zoomLevel - lastSearchedZoom) >= 1) {
+            showSearchAreaCta = true
+        }
+    }
+
+    fun estimateAreaRadiusMeters(zoomLevel: Int): Double {
+        val raw = 2_500.0 * 2.0.pow((13 - zoomLevel).toDouble())
+        return raw.coerceIn(500.0, 25_000.0)
+    }
 
     BackHandler(enabled = isMovingPin && !isSavingPinLocation) {
         val restoredId = movingPinAnimal?.id
@@ -496,6 +549,11 @@ fun RescueMapScreen(
                 hasInitialCenterResolved = true
                 hasUserMovedMap = true
                 onMapCenterUpdated?.invoke(lat, lon)
+                evaluateAreaMoved(lat, lon, currentZoom)
+            },
+            onZoomChange = { newZoom ->
+                currentZoom = newZoom
+                evaluateAreaMoved(mapCenterLat, mapCenterLon, newZoom)
             },
             modifier = Modifier.fillMaxSize()
         )
@@ -550,6 +608,11 @@ fun RescueMapScreen(
                     .padding(horizontal = 12.dp, vertical = 6.dp)
                     .zIndex(2f)
             ) {
+                CatalogModeTabs(
+                    catalogMode = catalogMode,
+                    onSelectMode = onCatalogModeChange,
+                    visible = userTeamIds.isNotEmpty()
+                )
                 Surface(
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
                     shape = RoundedCornerShape(16.dp),
@@ -909,6 +972,92 @@ fun RescueMapScreen(
                         }
                     }
                 }
+
+                // PawGuard v1 explicit "Search this area" button (shown after >=300m pan or zoom change in ALL mode)
+                if (catalogMode == CatalogMode.ALL && showSearchAreaCta && onSearchPublicArea != null) {
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Button(
+                            onClick = {
+                                lastSearchedLat = mapCenterLat
+                                lastSearchedLon = mapCenterLon
+                                lastSearchedZoom = currentZoom
+                                showSearchAreaCta = false
+                                onSearchPublicArea(
+                                    mapCenterLat,
+                                    mapCenterLon,
+                                    estimateAreaRadiusMeters(currentZoom)
+                                )
+                            },
+                            enabled = !areaSearchLoading && !inAreaSearchCooldown,
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier.testTag("map_search_area_btn")
+                        ) {
+                            if (areaSearchLoading) {
+                                CircularProgressIndicator(
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(
+                                text = strings.searchThisArea,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // Truncated area limit hint (when any geohash sub-query hit 50-doc limit)
+                if (catalogMode == CatalogMode.ALL && isAreaTruncated) {
+                    Surface(
+                        color = StatusShelterBg,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, StatusShelterYellow.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("map_limit_hint_banner")
+                    ) {
+                        Text(
+                            text = strings.mapLimitHint,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = StatusShelterYellow,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+
+                // Empty state for "My team" tab when user's teams have no cards
+                if (catalogMode == CatalogMode.MY_TEAM && !myTeamLoading && animals.isEmpty() && !filters.hasActiveFilters()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("my_team_empty_state")
+                    ) {
+                        Text(
+                            text = strings.myTeamEmpty,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
+                }
             }
         }
 
@@ -1150,6 +1299,15 @@ fun RescueMapScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (!animal.teamId.isNullOrBlank() || animal.isPrivate) {
+                                    Spacer(Modifier.height(4.dp))
+                                    TeamAndPrivateBadges(
+                                        teamId = animal.teamId,
+                                        isPrivate = animal.isPrivate,
+                                        teamsMap = teamsMap,
+                                        testTagPrefix = "map_preview"
                                     )
                                 }
                                 if (animal.resolvedStatus() == AnimalStatus.IN_SHELTER && animal.shelterName.isNotBlank()) {

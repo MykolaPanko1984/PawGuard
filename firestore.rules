@@ -1,7 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Global default-deny safety net
+    // Global default-deny safety net (guests auth == null are fully denied across all collections)
     match /{document=**} {
       allow read, write: if false;
     }
@@ -19,8 +19,16 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function userPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTeamId(id) {
+      return id is string && id.matches('^[a-z0-9_]{2,40}$');
     }
 
     // punkfranuk@gmail.com is permanent always-admin; testtraveler23@gmail.com is default bootstrapped admin.
@@ -35,18 +43,24 @@ service cloud.firestore {
         isBootstrappedAdminEmail(request.auth.token.get('email', ''));
     }
 
+    // Guard against crashing on .data if users/{uid} does not exist yet
     function hasUserDoc() {
-      return request.auth != null && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+      return request.auth != null && exists(userPath());
     }
 
     function currentUserData() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return get(userPath()).data;
     }
 
     // Grandfather legacy /users/{uid} docs without `status` as `approved`.
     function effectiveUserStatus(data) {
       let s = data.get('status', 'approved');
       return s != null ? s : 'approved';
+    }
+
+    function isApprovedRole(u, allowedRoles) {
+      let st = effectiveUserStatus(u);
+      return st == 'approved' && st != 'blocked' && u.get('role', '') in allowedRoles;
     }
 
     function isBlockedUser() {
@@ -77,6 +91,7 @@ service cloud.firestore {
       );
     }
 
+    // Approved volunteer or admin (explicitly excludes guests, pending, blocked, and viewer)
     function canWriteAnimals() {
       return isBootstrappedAdmin() || (
         hasUserDoc() &&
@@ -84,26 +99,60 @@ service cloud.firestore {
       );
     }
 
-    function isApprovedRole(u, allowedRoles) {
-      return effectiveUserStatus(u) == 'approved' && u.role in allowedRoles;
+    function canCreateAnimalsAsPending() {
+      return isPendingUser() && currentUserData().get('role', '') == 'volunteer';
     }
 
-    function canCreateAnimalsAsPending() {
-      return isPendingUser() && currentUserData().role == 'volunteer';
+    function userTeamIds() {
+      let tids = hasUserDoc() ? currentUserData().get('teamIds', []) : [];
+      return tids is list ? tids : [];
+    }
+
+    // Any approved member of teamId (used for reading team-private animal cards)
+    function isMemberOf(teamId) {
+      return isApprovedUser() && teamId != null && teamId is string && (teamId in userTeamIds());
+    }
+
+    // Approved volunteer/admin member of teamId (excludes viewer, pending, blocked, guest)
+    function isVolunteerMemberOf(teamId) {
+      return canWriteAnimals() && teamId != null && teamId is string && (teamId in userTeamIds());
     }
 
     // --- VALIDATION BLUEPRINTS ---
     function isOptStr(v, maxLen) {
-      return v == null || (v is string && v.size() <= maxLen);
+      return (v is string && v.size() <= maxLen) || v == null;
     }
 
     function isOptionalString(data, field, maxLen) {
-      return isOptStr(data.get(field, null), maxLen);
+      let v = data.get(field, '');
+      return (v is string && v.size() <= maxLen) || v == null;
     }
 
     function isOptionalTimestamp(data, field) {
       let v = data.get(field, null);
       return v == null || (v is timestamp && v <= request.time);
+    }
+
+    function isValidTeamDoc(data) {
+      return data.keys().hasOnly(['name', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.get('name', '') is string &&
+        data.get('name', '').size() >= 2 &&
+        data.get('name', '').size() <= 80 &&
+        data.get('isActive', null) is bool &&
+        data.get('createdAt', null) is timestamp && data.createdAt <= request.time &&
+        data.get('updatedAt', null) is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserTeamIds(data) {
+      let tids = data.get('teamIds', null);
+      return tids == null || (
+        tids is list &&
+        tids.size() <= 50 &&
+        (tids.size() == 0 || (
+          isValidTeamId(tids[0]) &&
+          (tids.size() == 1 || isValidTeamId(tids[tids.size() - 1]))
+        ))
+      );
     }
 
     function isValidUser(data) {
@@ -112,6 +161,7 @@ service cloud.firestore {
         data.email is string && data.email.size() <= 150 &&
         data.role in ['admin', 'volunteer', 'viewer'] &&
         (!('status' in data) || data.status in ['pending', 'approved', 'blocked']) &&
+        isValidUserTeamIds(data) &&
         isOptionalString(data, 'statusUpdatedBy', 128) &&
         isOptionalTimestamp(data, 'statusUpdatedAt') &&
         isOptionalString(data, 'blockReason', 300) &&
@@ -120,26 +170,26 @@ service cloud.firestore {
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
-    function isValidTagItem(t) {
-      return t is string && t.size() >= 1 && t.size() <= 32;
+    function isValidTagItem(s) {
+      return s is string && s.size() >= 1 && s.size() <= 32;
+    }
+
+    function isValidTagList(tags) {
+      let n = tags.size();
+      return n <= 15 && (n == 0 || (
+        isValidTagItem(tags[0]) &&
+        (n == 1 || isValidTagItem(tags[n - 1]))
+      ));
     }
 
     function isValidTags(data) {
-      let tags = data.get('tags', null);
-      return tags == null || (
-        tags is list &&
-        tags.size() <= 15 &&
-        (tags.size() == 0 || (
-          isValidTagItem(tags[0]) &&
-          (tags.size() == 1 || isValidTagItem(tags[tags.size() - 1]))
-        ))
-      );
+      let tags = data.get('tags', []);
+      return tags == null || (tags is list && isValidTagList(tags));
     }
 
     function isValidHistoryEntry(e) {
       return e is map &&
         e.size() == 4 &&
-        e.keys().hasOnly(['timestamp', 'updatedByUid', 'updatedByName', 'action']) &&
         e.timestamp is timestamp &&
         e.updatedByUid is string && e.updatedByUid.size() >= 1 && e.updatedByUid.size() <= 128 &&
         e.updatedByName is string && e.updatedByName.size() >= 1 && e.updatedByName.size() <= 80 &&
@@ -157,48 +207,97 @@ service cloud.firestore {
 
     function isValidAnimalMutable(d) {
       let ss = d.get('sterilizationStatus', 'unknown');
-      return d.name is string && d.name.size() >= 1 && d.name.size() <= 80 &&
-        d.species in ['DOG', 'CAT'] &&
+      return ('teamId' in d) &&
+        (d.teamId == null || isValidTeamId(d.teamId)) &&
+        d.isPrivate is bool &&
+        (!d.isPrivate || d.teamId != null) &&
+        d.isArchived is bool &&
+        d.updatedAt is timestamp && d.updatedAt <= request.time &&
+        isOptionalString(d, 'tagNumber', 32) &&
+        d.name is string && d.name.size() >= 1 && d.name.size() <= 80 &&
+        (d.species == 'DOG' || d.species == 'CAT') &&
         d.status in ['PLACED', 'IN_SHELTER', 'IN_FOSTER', 'ON_STREET'] &&
-        isOptStr(d.get('shelterName', ''), 150) &&
-        isOptStr(d.get('adopterName', ''), 120) &&
-        isOptStr(d.get('adopterPhone', ''), 40) &&
-        isOptStr(d.get('adopterAddress', ''), 250) &&
-        isOptStr(d.get('fosterName', ''), 120) &&
-        isOptStr(d.get('fosterPhone', ''), 40) &&
-        isOptStr(d.get('fosterAddress', ''), 250) &&
+        isOptionalString(d, 'shelterName', 150) &&
+        isOptionalString(d, 'adopterName', 120) &&
+        isOptionalString(d, 'adopterPhone', 40) &&
+        isOptionalString(d, 'adopterAddress', 250) &&
+        isOptionalString(d, 'fosterName', 120) &&
+        isOptionalString(d, 'fosterPhone', 40) &&
+        isOptionalString(d, 'fosterAddress', 250) &&
         d.age is string && d.age.size() <= 40 &&
         d.sex in ['MALE', 'FEMALE', 'UNKNOWN'] &&
         (ss == null || ss in ['sterilized', 'not_sterilized', 'unknown']) &&
-        d.tagNumber is string && d.tagNumber.size() <= 60 &&
         isValidTags(d) &&
         d.healthNotes is string && d.healthNotes.size() <= 2000 &&
         d.vaccinations is list && d.vaccinations.size() <= 30 &&
           (d.vaccinations.size() == 0 || d.vaccinations[0] is string) &&
         d.urgentAdoption is bool &&
         d.urgentReason is string && d.urgentReason.size() <= 300 &&
-        d.latitude is number && d.latitude >= -90 && d.latitude <= 90 &&
-        d.longitude is number && d.longitude >= -180 && d.longitude <= 180 &&
+        d.latitude >= -90 && d.latitude <= 90 &&
+        d.longitude >= -180 && d.longitude <= 180 &&
         d.locationLabel is string && d.locationLabel.size() <= 200 &&
-        isOptStr(d.get('medicalCardName', null), 150) &&
-        isOptStr(d.get('medicalCardMimeType', null), 80) &&
-        isOptStr(d.get('medicalCardSummary', null), 3000) &&
-        isOptStr(d.get('coverPhotoBase64', null), 220000) &&
+        isOptionalString(d, 'medicalCardName', 150) &&
+        isOptionalString(d, 'medicalCardMimeType', 80) &&
+        isOptionalString(d, 'medicalCardSummary', 3000) &&
+        isOptionalString(d, 'coverPhotoBase64', 220000) &&
         d.photoCount is int && d.photoCount >= 0 && d.photoCount <= 20 &&
         d.videoCount is int && d.videoCount >= 0 && d.videoCount <= 10 &&
-        isOptStr(d.get('videoLink', null), 500) &&
-        d.updatedByUid is string && d.updatedByUid.size() >= 1 && d.updatedByUid.size() <= 128 &&
+        isOptionalString(d, 'videoLink', 500) &&
         d.updatedByName is string && d.updatedByName.size() >= 1 && d.updatedByName.size() <= 80 &&
-        d.updatedAt is timestamp && d.updatedAt <= request.time &&
         isValidUpdateHistory(d);
+    }
+
+    function isValidAnimalUpdateCore(d, changed) {
+      return ('teamId' in d) &&
+        (d.teamId == null || isValidTeamId(d.teamId)) &&
+        d.isPrivate is bool &&
+        (!d.isPrivate || d.teamId != null) &&
+        d.isArchived is bool &&
+        d.updatedAt is timestamp && d.updatedAt <= request.time &&
+        d.updatedByName is string && d.updatedByName.size() >= 1 && d.updatedByName.size() <= 80 &&
+        (!('tagNumber' in changed) || isOptionalString(d, 'tagNumber', 32)) &&
+        (!('name' in changed) || (d.name is string && d.name.size() >= 1 && d.name.size() <= 80)) &&
+        (!('species' in changed) || (d.species == 'DOG' || d.species == 'CAT')) &&
+        (!('status' in changed) || d.status in ['PLACED', 'IN_SHELTER', 'IN_FOSTER', 'ON_STREET']) &&
+        (!('age' in changed) || (d.age is string && d.age.size() <= 40)) &&
+        (!('sex' in changed) || d.sex in ['MALE', 'FEMALE', 'UNKNOWN']) &&
+        (!('sterilizationStatus' in changed) ||
+          d.get('sterilizationStatus', 'unknown') == null ||
+          d.get('sterilizationStatus', 'unknown') in ['sterilized', 'not_sterilized', 'unknown']) &&
+        (!('tags' in changed) || isValidTags(d)) &&
+        (!('healthNotes' in changed) || (d.healthNotes is string && d.healthNotes.size() <= 2000)) &&
+        (!('vaccinations' in changed) || (d.vaccinations is list && d.vaccinations.size() <= 30 &&
+          (d.vaccinations.size() == 0 || d.vaccinations[0] is string))) &&
+        (!('urgentAdoption' in changed) || d.urgentAdoption is bool) &&
+        (!('urgentReason' in changed) || (d.urgentReason is string && d.urgentReason.size() <= 300)) &&
+        (!('latitude' in changed) || (d.latitude >= -90 && d.latitude <= 90)) &&
+        (!('longitude' in changed) || (d.longitude >= -180 && d.longitude <= 180)) &&
+        (!('locationLabel' in changed) || (d.locationLabel is string && d.locationLabel.size() <= 200));
+    }
+
+    function isValidAnimalUpdateExtra(d, changed) {
+      return (!('shelterName' in changed) || isOptionalString(d, 'shelterName', 150)) &&
+        (!('adopterName' in changed) || isOptionalString(d, 'adopterName', 120)) &&
+        (!('adopterPhone' in changed) || isOptionalString(d, 'adopterPhone', 40)) &&
+        (!('adopterAddress' in changed) || isOptionalString(d, 'adopterAddress', 250)) &&
+        (!('fosterName' in changed) || isOptionalString(d, 'fosterName', 120)) &&
+        (!('fosterPhone' in changed) || isOptionalString(d, 'fosterPhone', 40)) &&
+        (!('fosterAddress' in changed) || isOptionalString(d, 'fosterAddress', 250)) &&
+        (!('medicalCardName' in changed) || isOptionalString(d, 'medicalCardName', 150)) &&
+        (!('medicalCardMimeType' in changed) || isOptionalString(d, 'medicalCardMimeType', 80)) &&
+        (!('medicalCardSummary' in changed) || isOptionalString(d, 'medicalCardSummary', 3000)) &&
+        (!('coverPhotoBase64' in changed) || isOptionalString(d, 'coverPhotoBase64', 220000)) &&
+        (!('photoCount' in changed) || (d.photoCount is int && d.photoCount >= 0 && d.photoCount <= 20)) &&
+        (!('videoCount' in changed) || (d.videoCount is int && d.videoCount >= 0 && d.videoCount <= 10)) &&
+        (!('videoLink' in changed) || isOptionalString(d, 'videoLink', 500)) &&
+        (!('updateHistory' in changed) || isValidUpdateHistory(d));
     }
 
     function isValidAnimal(d) {
       return d.registryScope == 'public_rescue' &&
         d.createdByApprovedUser is bool &&
-        d.createdByUid is string && d.createdByUid.size() >= 1 && d.createdByUid.size() <= 128 &&
         d.createdByName is string && d.createdByName.size() >= 1 && d.createdByName.size() <= 80 &&
-        isOptStr(d.get('createdByEmail', null), 150) &&
+        isOptionalString(d, 'createdByEmail', 150) &&
         d.createdAt is timestamp && d.createdAt <= request.time &&
         isValidAnimalMutable(d);
     }
@@ -230,13 +329,18 @@ service cloud.firestore {
           'ANIMAL_UPDATED',
           'STATUS_CHANGED',
           'ANIMAL_DELETED',
+          'ANIMAL_ARCHIVED',
+          'ANIMAL_UNARCHIVED',
           'MEDICAL_PARSED',
           'MEDIA_ADDED',
           'ROLE_UPDATED',
           'REPORT_EXPORTED',
           'USER_APPROVED',
           'USER_BLOCKED',
-          'USER_UNBLOCKED'
+          'USER_UNBLOCKED',
+          'USER_TEAMS_UPDATED',
+          'TEAM_CREATED',
+          'TEAM_UPDATED'
         ] &&
         data.targetId is string && data.targetId.size() <= 128 &&
         data.targetName is string && data.targetName.size() <= 120 &&
@@ -249,40 +353,72 @@ service cloud.firestore {
       let cur = existing();
       let statusChanged = effectiveUserStatus(inc) != effectiveUserStatus(cur);
       let targetProtected = isBootstrappedAdminEmail(cur.email);
+      let isSelf = request.auth.uid == userId;
       return isAdmin() &&
-        request.auth.uid != userId &&
         inc.email == cur.email &&
-        inc.diff(cur).affectedKeys().hasOnly([
-          'role', 'status', 'statusUpdatedBy', 'statusUpdatedAt', 'blockReason',
-          'displayName', 'preferredLanguage', 'updatedAt'
-        ]) &&
-        // Protected default admins (punkfranuk@gmail.com, testtraveler23@gmail.com) cannot be blocked or demoted
-        (!targetProtected || (inc.role == 'admin' && effectiveUserStatus(inc) == 'approved')) &&
-        // Admins must always be approved (prevents pending/blocked admin states)
-        (inc.role != 'admin' || effectiveUserStatus(inc) == 'approved') &&
-        // Blocking is restricted to volunteer accounts
-        (effectiveUserStatus(inc) != 'blocked' || (cur.role == 'volunteer' && inc.role == 'volunteer')) &&
-        // Status transitions must record audit metadata
-        (!statusChanged || (
-          'statusUpdatedBy' in inc && inc.statusUpdatedBy == request.auth.uid &&
-          'statusUpdatedAt' in inc && inc.statusUpdatedAt is timestamp && inc.statusUpdatedAt <= request.time
-        ));
+        inc.get('teamIds', []) is list &&
+        inc.get('teamIds', []).size() <= 50 &&
+        (
+          (isSelf &&
+            inc.role == 'admin' &&
+            effectiveUserStatus(inc) == 'approved' &&
+            inc.diff(cur).affectedKeys().hasOnly([
+              'teamIds', 'displayName', 'preferredLanguage', 'updatedAt'
+            ])) ||
+          (!isSelf &&
+            inc.diff(cur).affectedKeys().hasOnly([
+              'role', 'status', 'statusUpdatedBy', 'statusUpdatedAt', 'blockReason',
+              'teamIds', 'displayName', 'preferredLanguage', 'updatedAt'
+            ]) &&
+            // Protected default admins (punkfranuk@gmail.com, testtraveler23@gmail.com) cannot be blocked or demoted
+            (!targetProtected || (inc.role == 'admin' && effectiveUserStatus(inc) == 'approved')) &&
+            // Admins must always be approved (prevents pending/blocked admin states)
+            (inc.role != 'admin' || effectiveUserStatus(inc) == 'approved') &&
+            // Blocking is restricted to volunteer accounts
+            (effectiveUserStatus(inc) != 'blocked' || (cur.role == 'volunteer' && inc.role == 'volunteer')) &&
+            // Status transitions must record audit metadata
+            (!statusChanged || (
+              'statusUpdatedBy' in inc && inc.statusUpdatedBy == request.auth.uid &&
+              'statusUpdatedAt' in inc && inc.statusUpdatedAt is timestamp && inc.statusUpdatedAt <= request.time
+            )))
+        );
+    }
+
+    // --- COLLECTION: TEAMS (No PII/contacts, soft deactivation only, v1 limit 50) ---
+    match /teams/{teamId} {
+      // Zero-guest policy: only approved authenticated users can read/list teams.
+      allow get: if isApprovedUser() && isValidTeamId(teamId);
+      allow list: if isApprovedUser() && request.query.limit != null && request.query.limit <= 50;
+
+      allow create: if isAdmin() &&
+        isValidTeamId(teamId) &&
+        isValidTeamDoc(incoming());
+
+      allow update: if isAdmin() &&
+        isValidTeamId(teamId) &&
+        isValidTeamDoc(incoming()) &&
+        incoming().get('createdAt', null) == existing().get('createdAt', null);
+
+      allow delete: if false; // Soft deactivation only (isActive: false)
     }
 
     // --- COLLECTION: USERS (PII isolated to owner or admin) ---
     match /users/{userId} {
       // Blocked and pending users may still get their own profile so the client can render status & blockReason.
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
-      // Admins may list all users; approved users may query approved team members for the volunteer filter dropdown.
+      // Admins may list all users; approved users may query approved directory members for the volunteer filter dropdown.
       allow list: if isAdmin() || (isApprovedUser() && resource.data.status == 'approved');
 
+      // Self-signup: MUST explicitly initialize teamIds: [] (user starts without any team)
       allow create: if isSignedIn() &&
         isValidId(userId) &&
         request.auth.uid == userId &&
         isValidUser(incoming()) &&
         incoming().uid == userId &&
-        incoming().keys().hasAll(['uid', 'displayName', 'email', 'role', 'status', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['uid', 'displayName', 'email', 'role', 'status', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasAll(['uid', 'displayName', 'email', 'role', 'status', 'teamIds', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'displayName', 'email', 'role', 'status', 'teamIds', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+        incoming().teamIds is list &&
+        incoming().teamIds.size() == 0 &&
         (
           (incoming().role == 'volunteer' && incoming().status == 'pending') ||
           (incoming().role == 'admin' && incoming().status == 'approved' && isBootstrappedAdmin())
@@ -300,8 +436,8 @@ service cloud.firestore {
             isBootstrappedAdmin() &&
             incoming().role == 'admin' &&
             incoming().status == 'approved' &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'displayName', 'email', 'preferredLanguage', 'updatedAt'])) ||
-          // Non-blocked self preference update (cannot alter role, status, or audit metadata)
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'teamIds', 'displayName', 'email', 'preferredLanguage', 'updatedAt'])) ||
+          // Non-blocked self preference update (cannot alter teamIds, role, status, or audit metadata)
           (request.auth.uid == userId &&
             !isBlockedUser() &&
             incoming().role == existing().role &&
@@ -309,6 +445,7 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLanguage', 'updatedAt']))
         );
 
+      // Admin cannot accidentally delete their own profile or protected bootstrapped admins
       allow delete: if isAdmin() &&
         isValidId(userId) &&
         request.auth.uid != userId &&
@@ -322,65 +459,319 @@ service cloud.firestore {
         'fosterName', 'fosterPhone', 'fosterAddress', 'age', 'sex',
         'sterilizationStatus', 'tagNumber', 'tags',
         'healthNotes', 'vaccinations', 'urgentAdoption', 'urgentReason',
-        'latitude', 'longitude', 'locationLabel', 'medicalCardName',
-        'medicalCardMimeType', 'medicalCardSummary', 'coverPhotoBase64',
-        'photoCount', 'videoCount', 'videoLink', 'createdByApprovedUser',
-        'createdByUid', 'createdByName', 'createdByEmail', 'updatedByUid', 'updatedByName',
-        'createdAt', 'updatedAt', 'updateHistory'
+        'latitude', 'longitude', 'geohash', 'locationLabel',
+        'teamId', 'isPrivate', 'isArchived',
+        'medicalCardName', 'medicalCardMimeType', 'medicalCardSummary',
+        'coverPhotoBase64', 'photoCount', 'videoCount', 'videoLink',
+        'createdByApprovedUser', 'createdByUid', 'createdByName', 'createdByEmail',
+        'updatedByUid', 'updatedByName', 'createdAt', 'updatedAt', 'updateHistory'
       ];
     }
 
-    function hasOnlyAnimalKeys(data) {
-      return data.keys().hasOnly(allowedAnimalKeys());
+    function allowedMutableAnimalKeys() {
+      return [
+        'name', 'species', 'status', 'shelterName',
+        'adopterName', 'adopterPhone', 'adopterAddress',
+        'fosterName', 'fosterPhone', 'fosterAddress', 'age', 'sex',
+        'sterilizationStatus', 'tagNumber', 'tags',
+        'healthNotes', 'vaccinations', 'urgentAdoption', 'urgentReason',
+        'latitude', 'longitude', 'geohash', 'locationLabel',
+        'teamId', 'isPrivate', 'isArchived',
+        'medicalCardName', 'medicalCardMimeType', 'medicalCardSummary',
+        'coverPhotoBase64', 'photoCount', 'videoCount', 'videoLink',
+        'createdByEmail', 'updatedByUid', 'updatedByName', 'updatedAt', 'updateHistory'
+      ];
     }
 
-    function canUpdateAnimal(animalId) {
+    function canReadParentAnimal(animalId) {
+      let parentPath = /databases/$(database)/documents/animals/$(animalId);
+      return isAdmin() || (
+        exists(parentPath) && (
+          get(parentPath).data.get('isPrivate', false) == false ||
+          isMemberOf(get(parentPath).data.get('teamId', null))
+        )
+      );
+    }
+
+    function canCreateAnimalAsUser(inc, u) {
+      let st = u.get('status', 'approved');
+      let role = u.get('role', '');
+      let okSt = st == 'approved' || st == null;
+      let teams = u.get('teamIds', []);
+      return (
+        (okSt && (role == 'admin' || role == 'volunteer') &&
+          inc.createdByApprovedUser == true &&
+          (role == 'admin' || inc.teamId == null || (teams is list && inc.teamId in teams))) ||
+        (st == 'pending' && role == 'volunteer' &&
+          inc.createdByApprovedUser == false &&
+          inc.teamId == null &&
+          inc.isPrivate == false &&
+          inc.isArchived == false)
+      );
+    }
+
+    function canCreateAnimal(animalId) {
+      let inc = request.resource.data;
+      let up = userPath();
+      return request.auth != null &&
+        isValidId(animalId) &&
+        inc.createdByUid == request.auth.uid &&
+        inc.updatedByUid == request.auth.uid &&
+        inc.isArchived == false &&
+        inc.geohash is string &&
+        inc.geohash.size() == 6 &&
+        inc.keys().hasOnly(allowedAnimalKeys()) &&
+        isValidAnimal(inc) &&
+        (
+          (isBootstrappedAdmin() && inc.createdByApprovedUser == true) ||
+          (exists(up) && canCreateAnimalAsUser(inc, get(up).data))
+        );
+    }
+
+    function canMutateAnimalTeam(cur, inc, teams) {
+      let curTeamId = cur.get('teamId', null);
+      let curArchived = cur.get('isArchived', false);
+      return (
+        // 1. Team-owned card: only current approved volunteer members of curTeamId may edit/archive/unarchive/release/transfer to own team
+        (curTeamId != null &&
+          teams is list &&
+          (curTeamId in teams) &&
+          (inc.teamId == null || (inc.teamId in teams))) ||
+        // 2. Unowned card (teamId == null)
+        (curTeamId == null && (
+          // 2a. Taking custody into own team: active card only, without simultaneous isPrivate=true or isArchived change
+          (inc.teamId != null &&
+            curArchived == false &&
+            teams is list &&
+            (inc.teamId in teams) &&
+            inc.isPrivate == false &&
+            inc.isArchived == curArchived) ||
+          // 2b. Updating without taking custody: author can archive/unarchive (undo_action); other approved volunteers cannot alter isArchived
+          (inc.teamId == null && (
+            cur.createdByUid == request.auth.uid ||
+            inc.isArchived == curArchived
+          ))
+        ))
+      );
+    }
+
+    function canUpdateAnimalAsUser(cur, inc, u) {
+      let st = u.get('status', 'approved');
+      let role = u.get('role', '');
+      return (st == 'approved' || st == null) && (
+        role == 'admin' ||
+        (role == 'volunteer' && cur.status != 'PLACED' && canMutateAnimalTeam(cur, inc, u.get('teamIds', [])))
+      );
+    }
+
+    function canUpdateAnimal() {
       let inc = request.resource.data;
       let cur = resource.data;
       let changed = inc.diff(cur).affectedKeys();
-      let curEmail = cur.get('createdByEmail', '');
+      let up = userPath();
       return request.auth != null &&
-        isValidId(animalId) &&
-        (cur.status == 'PLACED' ? isAdmin() : canWriteAnimals()) &&
-        inc.registryScope == cur.registryScope &&
-        inc.createdByUid == cur.createdByUid &&
-        inc.createdByName == cur.createdByName &&
-        (curEmail == null || curEmail == '' || inc.get('createdByEmail', '') == curEmail) &&
-        (!('createdByEmail' in changed) || isOptStr(inc.get('createdByEmail', null), 150)) &&
-        inc.createdAt == cur.createdAt &&
-        (!('createdByApprovedUser' in cur) || inc.createdByApprovedUser == cur.createdByApprovedUser) &&
         inc.updatedByUid == request.auth.uid &&
-        changed.hasOnly(allowedAnimalKeys()) &&
-        isValidAnimalMutable(inc);
+        changed.hasOnly(allowedMutableAnimalKeys()) &&
+        (!('createdByEmail' in changed) || (
+          (cur.get('createdByEmail', '') == '' || cur.get('createdByEmail', '') == null) &&
+          isOptionalString(inc, 'createdByEmail', 150)
+        )) &&
+        (!('geohash' in changed) || (inc.geohash is string && inc.geohash.size() == 6)) &&
+        (
+          isBootstrappedAdmin() ||
+          (exists(up) && canUpdateAnimalAsUser(cur, inc, get(up).data))
+        ) &&
+        isValidAnimalUpdateCore(inc, changed) &&
+        isValidAnimalUpdateExtra(inc, changed);
     }
 
     // --- COLLECTION: ANIMALS ---
     match /animals/{animalId} {
-      // Blind-drop & lockout enforcement: only approved users (and bootstrapped admins) can read or list pets.
-      allow get: if isApprovedUser() && isValidId(animalId) && existing().registryScope == 'public_rescue';
-      allow list: if isApprovedUser() && resource.data.registryScope == 'public_rescue';
-
-      allow create: if request.auth != null &&
+      // Zero-guest & blind-drop enforcement: only approved users can read/list animals.
+      // Short-circuit checks isPrivate == false before isMemberOf / isAdmin.
+      allow get: if isApprovedUser() &&
         isValidId(animalId) &&
+        existing().registryScope == 'public_rescue' &&
         (
-          (canWriteAnimals() && request.resource.data.createdByApprovedUser == true) ||
-          (canCreateAnimalsAsPending() && request.resource.data.createdByApprovedUser == false)
-        ) &&
-        request.resource.data.createdByUid == request.auth.uid &&
-        request.resource.data.updatedByUid == request.auth.uid &&
-        hasOnlyAnimalKeys(request.resource.data) &&
-        isValidAnimal(request.resource.data);
+          existing().get('isPrivate', false) == false ||
+          isMemberOf(existing().get('teamId', null)) ||
+          isAdmin()
+        );
 
-      allow update: if canUpdateAnimal(animalId);
+      // Direct field access (not .get default) ensures Firestore's static query analyzer enforces
+      // where('isPrivate', '==', false) or team membership on every list query.
+      allow list: if isApprovedUser() &&
+        request.query.limit != null &&
+        request.query.limit <= 50 &&
+        (
+          resource.data.isPrivate == false ||
+          isMemberOf(resource.data.teamId) ||
+          isAdmin()
+        );
 
-      allow delete: if isApprovedUser() &&
-        isValidId(animalId) &&
-        (isAdmin() || (canWriteAnimals() && existing().createdByUid == request.auth.uid));
+      allow create: if canCreateAnimal(animalId);
+
+      allow update: if canUpdateAnimal();
+
+      // Physical deletion is strictly admin-only; volunteers use isArchived soft archive.
+      allow delete: if isAdmin() && isValidId(animalId);
+
+      // --- SUBCOLLECTION: PRIVATE EXACT LOCATION ---
+      match /private/location {
+        function parentPath() {
+          return /databases/$(database)/documents/animals/$(animalId);
+        }
+
+        function validPrivateLocation(data) {
+          return data.keys().hasOnly(['latitude', 'longitude', 'locationLabel', 'updatedAt']) &&
+            data.get('latitude', null) is number && data.latitude >= -90 && data.latitude <= 90 &&
+            data.get('longitude', null) is number && data.longitude >= -180 && data.longitude <= 180 &&
+            isOptStr(data.get('locationLabel', null), 200) &&
+            isOptionalTimestamp(data, 'updatedAt');
+        }
+
+        function canReadPrivateLocation() {
+          let boot = isBootstrappedAdmin();
+          let hasU = !boot && request.auth != null && exists(userPath());
+          let u = hasU ? get(userPath()).data : {};
+          let st = hasU ? effectiveUserStatus(u) : '';
+          let role = hasU ? u.get('role', '') : '';
+          let admin = boot || (st == 'approved' && role == 'admin');
+          let writer = admin || (st == 'approved' && role == 'volunteer');
+          let rawTeams = hasU ? u.get('teamIds', []) : [];
+          let teams = rawTeams is list ? rawTeams : [];
+          return request.auth != null && isValidId(animalId) && (
+            admin ||
+            (writer && exists(parentPath()) && (
+              get(parentPath()).data.get('isPrivate', false) == false ||
+              (get(parentPath()).data.get('teamId', null) != null &&
+                get(parentPath()).data.get('teamId', null) in teams)
+            ))
+          );
+        }
+
+        function canWritePrivateLocation() {
+          let boot = isBootstrappedAdmin();
+          let hasU = !boot && request.auth != null && exists(userPath());
+          let u = hasU ? get(userPath()).data : {};
+          let st = hasU ? effectiveUserStatus(u) : '';
+          let role = hasU ? u.get('role', '') : '';
+          let admin = boot || (st == 'approved' && role == 'admin');
+          let writer = admin || (st == 'approved' && role == 'volunteer');
+          let rawTeams = hasU ? u.get('teamIds', []) : [];
+          let teams = rawTeams is list ? rawTeams : [];
+          return request.auth != null &&
+            isValidId(animalId) &&
+            writer &&
+            validPrivateLocation(incoming()) &&
+            existsAfter(parentPath()) &&
+            (
+              admin ||
+              (getAfter(parentPath()).data.get('status', '') != 'PLACED' && (
+                getAfter(parentPath()).data.get('teamId', null) == null ||
+                getAfter(parentPath()).data.get('teamId', null) in teams
+              ))
+            );
+        }
+
+        // Exact coordinates: admin, approved volunteer members of teamId, or approved volunteers for public (isPrivate == false) cards.
+        // Strictly denies guests, pending, blocked, and viewer.
+        allow read: if canReadPrivateLocation();
+
+        // existsAfter/getAfter supports atomic WriteBatch create of animals/{id} + private/location.
+        // Pending blind-drop, blocked, viewer, and guests are strictly denied.
+        allow create, update: if canWritePrivateLocation();
+
+        allow delete: if isAdmin() && isValidId(animalId);
+      }
+
+      // --- SUBCOLLECTION: PRIVATE CONTACTS (ADOPTER / FOSTER PII) ---
+      match /private/contacts {
+        function parentPath() {
+          return /databases/$(database)/documents/animals/$(animalId);
+        }
+
+        function validPrivateContacts(data) {
+          return data.keys().hasOnly([
+              'adopterName', 'adopterPhone', 'adopterAddress',
+              'fosterName', 'fosterPhone', 'fosterAddress',
+              'updatedAt'
+            ]) &&
+            isOptStr(data.get('adopterName', null), 120) &&
+            isOptStr(data.get('adopterPhone', null), 40) &&
+            isOptStr(data.get('adopterAddress', null), 250) &&
+            isOptStr(data.get('fosterName', null), 120) &&
+            isOptStr(data.get('fosterPhone', null), 40) &&
+            isOptStr(data.get('fosterAddress', null), 250) &&
+            isOptionalTimestamp(data, 'updatedAt');
+        }
+
+        function canReadPrivateContacts() {
+          let boot = isBootstrappedAdmin();
+          let hasU = !boot && request.auth != null && exists(userPath());
+          let u = hasU ? get(userPath()).data : {};
+          let st = hasU ? effectiveUserStatus(u) : '';
+          let role = hasU ? u.get('role', '') : '';
+          let admin = boot || (st == 'approved' && role == 'admin');
+          let writer = admin || (st == 'approved' && role == 'volunteer');
+          let rawTeams = hasU ? u.get('teamIds', []) : [];
+          let teams = rawTeams is list ? rawTeams : [];
+          return request.auth != null && isValidId(animalId) && (
+            admin ||
+            (writer && exists(parentPath()) && (
+              (get(parentPath()).data.get('teamId', null) != null &&
+                get(parentPath()).data.get('teamId', null) in teams) ||
+              (get(parentPath()).data.get('teamId', null) == null &&
+                get(parentPath()).data.get('createdByUid', '') == request.auth.uid)
+            ))
+          );
+        }
+
+        function canWritePrivateContacts() {
+          let boot = isBootstrappedAdmin();
+          let hasU = !boot && request.auth != null && exists(userPath());
+          let u = hasU ? get(userPath()).data : {};
+          let st = hasU ? effectiveUserStatus(u) : '';
+          let role = hasU ? u.get('role', '') : '';
+          let admin = boot || (st == 'approved' && role == 'admin');
+          let writer = admin || (st == 'approved' && role == 'volunteer');
+          let rawTeams = hasU ? u.get('teamIds', []) : [];
+          let teams = rawTeams is list ? rawTeams : [];
+          return request.auth != null &&
+            isValidId(animalId) &&
+            writer &&
+            validPrivateContacts(incoming()) &&
+            existsAfter(parentPath()) &&
+            (
+              admin ||
+              (getAfter(parentPath()).data.get('teamId', null) != null &&
+                getAfter(parentPath()).data.get('teamId', null) in teams) ||
+              (getAfter(parentPath()).data.get('teamId', null) == null &&
+                getAfter(parentPath()).data.get('createdByUid', '') == request.auth.uid)
+            );
+        }
+
+        // Strictly limited to admin, approved volunteer members of teamId, or approved creator when teamId == null.
+        // Unrelated approved volunteers, viewers, pending, blocked, and guests are denied.
+        allow read: if canReadPrivateContacts();
+
+        allow create, update: if canWritePrivateContacts();
+
+        allow delete: if isAdmin() && isValidId(animalId);
+      }
 
       // --- SUBCOLLECTION: ANIMAL MEDIA ---
       match /media/{mediaId} {
-        allow get: if isApprovedUser() && isValidId(animalId) && isValidId(mediaId) && existing().registryScope == 'public_rescue';
-        allow list: if isApprovedUser() && resource.data.registryScope == 'public_rescue';
+        allow get: if isApprovedUser() &&
+          isValidId(animalId) &&
+          isValidId(mediaId) &&
+          existing().registryScope == 'public_rescue' &&
+          canReadParentAnimal(animalId);
+
+        allow list: if isApprovedUser() &&
+          isValidId(animalId) &&
+          resource.data.registryScope == 'public_rescue' &&
+          canReadParentAnimal(animalId);
 
         allow create: if isSignedIn() &&
           isValidId(animalId) &&
@@ -396,10 +787,15 @@ service cloud.firestore {
             (canWriteAnimals() && (
               !exists(/databases/$(database)/documents/animals/$(animalId)) ||
               get(/databases/$(database)/documents/animals/$(animalId)).data.status != 'PLACED'
+            ) && (
+              getAfter(/databases/$(database)/documents/animals/$(animalId)).data.get('teamId', null) == null ||
+              isVolunteerMemberOf(getAfter(/databases/$(database)/documents/animals/$(animalId)).data.get('teamId', null))
             )) ||
             (canCreateAnimalsAsPending() &&
               !exists(/databases/$(database)/documents/animals/$(animalId)) &&
-              getAfter(/databases/$(database)/documents/animals/$(animalId)).data.createdByUid == request.auth.uid)
+              getAfter(/databases/$(database)/documents/animals/$(animalId)).data.createdByUid == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/animals/$(animalId)).data.get('teamId', null) == null &&
+              getAfter(/databases/$(database)/documents/animals/$(animalId)).data.get('isPrivate', false) == false)
           );
 
         allow update: if false;
@@ -409,15 +805,13 @@ service cloud.firestore {
           isValidId(mediaId) &&
           (
             isAdmin() ||
-            (canWriteAnimals() && (
-              (exists(/databases/$(database)/documents/animals/$(animalId)) &&
-                get(/databases/$(database)/documents/animals/$(animalId)).data.status != 'PLACED') ||
-              (exists(/databases/$(database)/documents/animals/$(animalId)) &&
-                !existsAfter(/databases/$(database)/documents/animals/$(animalId)) &&
-                get(/databases/$(database)/documents/animals/$(animalId)).data.createdByUid == request.auth.uid) ||
-              (!exists(/databases/$(database)/documents/animals/$(animalId)) &&
-                existing().uploadedByUid == request.auth.uid)
-            ))
+            (canWriteAnimals() &&
+              exists(/databases/$(database)/documents/animals/$(animalId)) &&
+              get(/databases/$(database)/documents/animals/$(animalId)).data.status != 'PLACED' &&
+              (
+                get(/databases/$(database)/documents/animals/$(animalId)).data.get('teamId', null) == null ||
+                isVolunteerMemberOf(get(/databases/$(database)/documents/animals/$(animalId)).data.get('teamId', null))
+              ))
           );
       }
     }

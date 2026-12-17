@@ -108,7 +108,11 @@ import com.example.ui.theme.StatusShelterBg
 import com.example.ui.theme.StatusShelterYellow
 import com.example.ui.theme.StatusStreetBg
 import com.example.ui.theme.StatusStreetRed
+import com.example.data.TeamBadgeInfo
+import com.example.ui.components.CatalogModeTabs
+import com.example.ui.components.TeamAndPrivateBadges
 import com.example.viewmodel.AnimalFilters
+import com.example.viewmodel.CatalogMode
 import com.example.viewmodel.SearchScope
 import java.util.Locale
 
@@ -145,7 +149,12 @@ fun AnimalsListScreen(
     onSexFilterChange: (AnimalSex?) -> Unit = {},
     onSortChange: (AnimalSortOption) -> Unit = {},
     onUpdateAnimalStatusWithAdopter: ((AnimalRecord, AnimalStatus, String?, String?, String?) -> Unit)? = null,
-    onUpdateAnimalStatusWithFoster: ((AnimalRecord, AnimalStatus, String?, String?, String?) -> Unit)? = null
+    onUpdateAnimalStatusWithFoster: ((AnimalRecord, AnimalStatus, String?, String?, String?) -> Unit)? = null,
+    userTeamIds: List<String> = emptyList(),
+    teamsMap: Map<String, TeamBadgeInfo> = emptyMap(),
+    catalogMode: CatalogMode = CatalogMode.ALL,
+    onCatalogModeChange: (CatalogMode) -> Unit = {},
+    myTeamLoading: Boolean = false
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -213,6 +222,12 @@ fun AnimalsListScreen(
             }
         } else {
         Column(modifier = Modifier.fillMaxSize()) {
+            CatalogModeTabs(
+                catalogMode = catalogMode,
+                onSelectMode = onCatalogModeChange,
+                visible = userTeamIds.isNotEmpty(),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            )
             // Search bar + Export button row
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -462,7 +477,8 @@ fun AnimalsListScreen(
             )
 
             if (animals.isEmpty()) {
-                val isFilteredEmpty = totalAnimalsCount > 0 && filters.hasActiveFilters()
+                val isMyTeamEmpty = catalogMode == CatalogMode.MY_TEAM && !myTeamLoading && !filters.hasActiveFilters()
+                val isFilteredEmpty = !isMyTeamEmpty && totalAnimalsCount > 0 && filters.hasActiveFilters()
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -470,51 +486,60 @@ fun AnimalsListScreen(
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 24.dp, vertical = 16.dp)
-                        .testTag("animals_empty_state")
+                        .testTag(if (isMyTeamEmpty) "my_team_empty_state" else "animals_empty_state")
                 ) {
-                    if (!isFilteredEmpty) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
-                                .data(R.drawable.img_empty_animals_1796036960946)
-                                .crossfade(true)
-                                .build(),
-                            contentDescription = strings.noAnimalsTitle,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(width = 220.dp, height = 165.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                    if (isMyTeamEmpty) {
+                        Text(
+                            text = strings.myTeamEmpty,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
                         )
-                        Spacer(Modifier.height(16.dp))
                     } else {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(44.dp)
+                        if (!isFilteredEmpty) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(R.drawable.img_empty_animals_1796036960946)
+                                    .crossfade(true)
+                                    .build(),
+                                contentDescription = strings.noAnimalsTitle,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(width = 220.dp, height = 165.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                            )
+                            Spacer(Modifier.height(16.dp))
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(44.dp)
+                            )
+                            Spacer(Modifier.height(12.dp))
+                        }
+                        Text(
+                            text = if (isFilteredEmpty) strings.noSearchResultsTitle else strings.noAnimalsTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            textAlign = TextAlign.Center
                         )
-                        Spacer(Modifier.height(12.dp))
-                    }
-                    Text(
-                        text = if (isFilteredEmpty) strings.noSearchResultsTitle else strings.noAnimalsTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = if (isFilteredEmpty) strings.noSearchResultsSubtitle else strings.noAnimalsSubtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                    if (isFilteredEmpty) {
-                        Spacer(Modifier.height(16.dp))
-                        FilledTonalButton(
-                            onClick = onClearFilters,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.testTag("clear_filters_button")
-                        ) {
-                            Text(strings.clearFilters)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = if (isFilteredEmpty) strings.noSearchResultsSubtitle else strings.noAnimalsSubtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        if (isFilteredEmpty) {
+                            Spacer(Modifier.height(16.dp))
+                            FilledTonalButton(
+                                onClick = onClearFilters,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.testTag("clear_filters_button")
+                            ) {
+                                Text(strings.clearFilters)
+                            }
                         }
                     }
                 }
@@ -531,6 +556,7 @@ fun AnimalsListScreen(
                             (animal.resolvedStatus() != AnimalStatus.PLACED || userRole == UserRole.ADMIN)
                         AnimalDirectoryCard(
                             animal = animal,
+                            teamsMap = teamsMap,
                             canEditStatus = canEditStatus,
                             onStatusSelected = { newSt ->
                                 if (newSt == AnimalStatus.IN_SHELTER && onUpdateAnimalStatusWithShelter != null) {
@@ -626,6 +652,7 @@ fun AnimalsListScreen(
 @Composable
 private fun AnimalDirectoryCard(
     animal: AnimalRecord,
+    teamsMap: Map<String, TeamBadgeInfo> = emptyMap(),
     canEditStatus: Boolean,
     onStatusSelected: (AnimalStatus) -> Unit,
     onShareClick: () -> Unit,
@@ -761,6 +788,16 @@ private fun AnimalDirectoryCard(
             if (!animal.createdByApprovedUser) {
                 Spacer(Modifier.height(8.dp))
                 UnverifiedSubmissionBadge()
+            }
+
+            if (!animal.teamId.isNullOrBlank() || animal.isPrivate) {
+                Spacer(Modifier.height(8.dp))
+                TeamAndPrivateBadges(
+                    teamId = animal.teamId,
+                    isPrivate = animal.isPrivate,
+                    teamsMap = teamsMap,
+                    testTagPrefix = "animal_card_${animal.id}"
+                )
             }
 
             if (animal.urgentAdoption) {

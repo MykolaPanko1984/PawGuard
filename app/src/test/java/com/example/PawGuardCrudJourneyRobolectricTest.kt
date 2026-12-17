@@ -157,6 +157,8 @@ class PawGuardCrudJourneyRobolectricTest {
         composeTestRule.onNodeWithTag("editor_species_dog").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("editor_sex_male").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("editor_age_input").performScrollTo().performTextInput("3 years")
+        composeTestRule.onNodeWithTag("editor_details_toggle").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("editor_microchip_input").performScrollTo().performTextInput("UA-7788")
         composeTestRule.onNodeWithTag("editor_urgent_switch").performScrollTo().performClick()
         composeTestRule.waitForIdle()

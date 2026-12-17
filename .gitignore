@@ -18,9 +18,16 @@
 .cxx
 local.properties
 .env
+.env.*
+!.env.example
+*service-account*.json
+*firebase-admin*.json
+*adminsdk*.json
+*.pem
 debug.keystore
 *.jks
 *-debug.log
+/scripts/node_modules/
 /pwa/node_modules/
 /pwa/dist/
 /pwa/.env

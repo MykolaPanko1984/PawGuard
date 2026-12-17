@@ -49,6 +49,14 @@ import {
   updateUserLanguage
 } from '../firebase/repository';
 import {
+  DirectAnimalLookupResult,
+  fetchMyTeamAnimals,
+  fetchPublicAnimalsInArea,
+  getAnimalById,
+  loadTeamsDirectory
+} from '../firebase/v1DataLayer';
+import { DEFAULT_AREA_SEARCH_COOLDOWN_MS, TeamBadgeInfo, pawGuardV1Cache } from '../firebase/v1Cache';
+import {
   INITIAL_WELCOME_VERIFICATION_MODAL_STATE,
   WelcomeVerificationModalState,
   hasCompletedVerificationEmailRequest,
@@ -58,6 +66,20 @@ import {
 import { PwaStrings, getStrings } from '../i18n/strings';
 
 export type AppTab = 'map' | 'animals' | 'admin' | 'alerts';
+export type CatalogMode = 'all' | 'my_team';
+
+export interface ToastAction {
+  label: string;
+  onClick: () => void | Promise<void>;
+}
+
+export type DirectAnimalState =
+  | { status: 'idle'; animal: null }
+  | { status: 'loading'; animal: null }
+  | { status: 'ok'; animal: AnimalRecord }
+  | { status: 'permission-denied'; animal: null; message: string }
+  | { status: 'not-found'; animal: null; message: string }
+  | { status: 'unavailable'; animal: null; message: string };
 
 const LANG_STORAGE_KEY = 'pawguard_lang_v1';
 
@@ -107,10 +129,31 @@ interface AppContextValue {
   jumpToTagSearch: (tag: string) => void;
   selectedAnimalId: string | null;
   setSelectedAnimalId: (id: string | null) => void;
+  directAnimalState: DirectAnimalState;
+  retryDirectAnimalLookup: () => void;
+  teamsMap: ReadonlyMap<string, TeamBadgeInfo>;
+  teamsList: TeamBadgeInfo[];
+  activeTeams: TeamBadgeInfo[];
+  userTeamIds: string[];
+  userActiveTeams: TeamBadgeInfo[];
+  refreshTeamsDirectory: (forceRefresh?: boolean) => Promise<void>;
+  catalogMode: CatalogMode;
+  setCatalogMode: (mode: CatalogMode) => void;
+  myTeamAnimals: AnimalRecord[];
+  myTeamLoading: boolean;
+  refreshMyTeamAnimals: (forceRefresh?: boolean) => Promise<void>;
+  areaAnimals: AnimalRecord[] | null;
+  isAreaTruncated: boolean;
+  areaSearchLoading: boolean;
+  areaSearchCooldownUntil: number;
+  searchPublicArea: (lat: number, lng: number, radiusMeters: number, forceRefresh?: boolean) => Promise<void>;
+  clearAreaSearch: () => void;
   activityLogs: ActivityLog[];
   allUsers: UserProfile[];
   toastMessage: string | null;
-  showToast: (msg: string) => void;
+  toastAction: ToastAction | null;
+  showToast: (msg: string, action?: ToastAction | null) => void;
+  dismissToast: () => void;
   welcomeVerificationModal: WelcomeVerificationModalState;
   dismissWelcomeVerificationModal: () => void;
 }
@@ -170,10 +213,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [selectedAnimalId, setSelectedAnimalIdState] = useState<string | null>(
     readAnimalQueryParam
   );
+  const [directAnimalState, setDirectAnimalState] = useState<DirectAnimalState>({
+    status: 'idle',
+    animal: null
+  });
+  const [directLookupTick, setDirectLookupTick] = useState(0);
+  const [teamsMap, setTeamsMap] = useState<ReadonlyMap<string, TeamBadgeInfo>>(new Map());
+  const [catalogMode, setCatalogModeState] = useState<CatalogMode>('all');
+  const [myTeamAnimals, setMyTeamAnimals] = useState<AnimalRecord[]>([]);
+  const [myTeamLoading, setMyTeamLoading] = useState(false);
+  const [areaAnimals, setAreaAnimals] = useState<AnimalRecord[] | null>(null);
+  const [isAreaTruncated, setIsAreaTruncated] = useState(false);
+  const [areaSearchLoading, setAreaSearchLoading] = useState(false);
+  const [areaSearchCooldownUntil, setAreaSearchCooldownUntil] = useState(0);
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
   const [approvedDirectoryUsers, setApprovedDirectoryUsers] = useState<UserProfile[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastAction, setToastAction] = useState<ToastAction | null>(null);
   const [welcomeVerificationModal, setWelcomeVerificationModal] =
     useState<WelcomeVerificationModalState>(INITIAL_WELCOME_VERIFICATION_MODAL_STATE);
 
@@ -207,15 +264,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
 
-  const showToast = useCallback((msg: string) => {
+  const dismissToast = useCallback(() => {
+    setToastMessage(null);
+    setToastAction(null);
+  }, []);
+
+  const showToast = useCallback((msg: string, action?: ToastAction | null) => {
     setToastMessage(msg);
+    setToastAction(action ?? null);
   }, []);
 
   useEffect(() => {
     if (!toastMessage) return;
-    const timer = window.setTimeout(() => setToastMessage(null), 3200);
+    const duration = toastAction ? 6500 : 3200;
+    const timer = window.setTimeout(() => {
+      setToastMessage(null);
+      setToastAction(null);
+    }, duration);
     return () => window.clearTimeout(timer);
-  }, [toastMessage]);
+  }, [toastMessage, toastAction]);
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -303,6 +370,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setActivityLogs([]);
         setAllUsers([]);
         setApprovedDirectoryUsers([]);
+        setTeamsMap(new Map());
+        setCatalogModeState('all');
+        setMyTeamAnimals([]);
+        setAreaAnimals(null);
+        setIsAreaTruncated(false);
+        setDirectAnimalState({ status: 'idle', animal: null });
+        pawGuardV1Cache.clearAll();
         setAnimalsLoading(false);
         setQuotaExceeded(false);
         setActivityLogsEnabled(false);
@@ -550,6 +624,186 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return unsub;
   }, [firebase, userUid, accountStatus, isAdmin, retryTick]);
 
+  const userTeamIds = useMemo(() => profile?.teamIds ?? [], [profile?.teamIds]);
+
+  const teamsList = useMemo(
+    () => Array.from(teamsMap.values()).sort((a, b) => a.name.localeCompare(b.name)),
+    [teamsMap]
+  );
+
+  const activeTeams = useMemo(
+    () => teamsList.filter((t) => t.isActive),
+    [teamsList]
+  );
+
+  const userActiveTeams = useMemo(() => {
+    const idSet = new Set(userTeamIds);
+    return activeTeams.filter((t) => idSet.has(t.id));
+  }, [activeTeams, userTeamIds]);
+
+  const refreshTeamsDirectory = useCallback(
+    async (forceRefresh = true) => {
+      if (!firebase || !userUid || accountStatus !== 'approved') return;
+      try {
+        const map = await loadTeamsDirectory(firebase.db, {
+          session: { uid: userUid, teamIds: userTeamIds },
+          forceRefresh
+        });
+        setTeamsMap(new Map(map));
+      } catch (err) {
+        console.warn('Teams directory load warning:', err);
+      }
+    },
+    [firebase, userUid, accountStatus, userTeamIds]
+  );
+
+  // Load teams directory ONCE per session when approved
+  useEffect(() => {
+    if (!firebase || !userUid || accountStatus !== 'approved') {
+      setTeamsMap(new Map());
+      return;
+    }
+    let active = true;
+    void loadTeamsDirectory(firebase.db, {
+      session: { uid: userUid, teamIds: userTeamIds },
+      forceRefresh: false
+    })
+      .then((map) => {
+        if (active) setTeamsMap(new Map(map));
+      })
+      .catch((err) => console.warn('Teams directory init warning:', err));
+    return () => {
+      active = false;
+    };
+  }, [firebase, userUid, accountStatus, retryTick]);
+
+  // Reset catalogMode back to 'all' if user loses all teams
+  useEffect(() => {
+    if (userTeamIds.length === 0) {
+      setCatalogModeState('all');
+      setMyTeamAnimals([]);
+    }
+  }, [userTeamIds]);
+
+  const refreshMyTeamAnimals = useCallback(
+    async (forceRefresh = true) => {
+      if (!firebase || !userUid || accountStatus !== 'approved' || userTeamIds.length === 0) {
+        setMyTeamAnimals([]);
+        return;
+      }
+      setMyTeamLoading(true);
+      try {
+        const res = await fetchMyTeamAnimals(firebase.db, userTeamIds, {
+          session: { uid: userUid, teamIds: userTeamIds },
+          forceRefresh
+        });
+        setMyTeamAnimals(res.animals);
+      } catch (err) {
+        console.warn('My team animals load warning:', err);
+      } finally {
+        setMyTeamLoading(false);
+      }
+    },
+    [firebase, userUid, accountStatus, userTeamIds]
+  );
+
+  const setCatalogMode = useCallback(
+    (mode: CatalogMode) => {
+      if (mode === 'my_team' && userTeamIds.length === 0) {
+        setCatalogModeState('all');
+        return;
+      }
+      setCatalogModeState(mode);
+      if (mode === 'my_team') {
+        void refreshMyTeamAnimals(false);
+      }
+    },
+    [userTeamIds.length, refreshMyTeamAnimals]
+  );
+
+  // Auto-refresh My Team when teamIds change while on my_team tab
+  const teamIdsSignature = useMemo(() => [...userTeamIds].sort().join(','), [userTeamIds]);
+  useEffect(() => {
+    if (catalogMode === 'my_team' && userTeamIds.length > 0) {
+      void refreshMyTeamAnimals(true);
+    }
+  }, [catalogMode, teamIdsSignature, refreshMyTeamAnimals, userTeamIds.length]);
+
+  const searchPublicArea = useCallback(
+    async (lat: number, lng: number, radiusMeters: number, forceRefresh = false) => {
+      if (!firebase || !userUid || accountStatus !== 'approved') return;
+      setAreaSearchLoading(true);
+      try {
+        const res = await fetchPublicAnimalsInArea(firebase.db, lat, lng, radiusMeters, {
+          session: { uid: userUid, teamIds: userTeamIds },
+          forceRefresh,
+          respectCooldown: true
+        });
+        if (res.throttled) {
+          setAreaSearchCooldownUntil(Date.now() + res.retryAfterMs);
+          return;
+        }
+        setAreaAnimals(res.animals);
+        setIsAreaTruncated(res.isTruncated);
+        if (!res.fromCache) {
+          setAreaSearchCooldownUntil(Date.now() + DEFAULT_AREA_SEARCH_COOLDOWN_MS);
+        }
+      } catch (err) {
+        console.warn('Area search warning:', err);
+      } finally {
+        setAreaSearchLoading(false);
+      }
+    },
+    [firebase, userUid, accountStatus, userTeamIds]
+  );
+
+  const clearAreaSearch = useCallback(() => {
+    setAreaAnimals(null);
+    setIsAreaTruncated(false);
+  }, []);
+
+  const retryDirectAnimalLookup = useCallback(() => {
+    setDirectLookupTick((t) => t + 1);
+  }, []);
+
+  // Direct card lookup ALWAYS goes to Firestore server (`getDocFromServer`), never list cache
+  useEffect(() => {
+    if (!selectedAnimalId || !firebase || !userUid || accountStatus !== 'approved') {
+      setDirectAnimalState({ status: 'idle', animal: null });
+      return;
+    }
+    let active = true;
+    setDirectAnimalState({ status: 'loading', animal: null });
+    void getAnimalById(firebase.db, selectedAnimalId).then((res: DirectAnimalLookupResult) => {
+      if (!active) return;
+      if (res.status === 'ok') {
+        setDirectAnimalState({ status: 'ok', animal: res.animal });
+      } else if (res.status === 'permission-denied') {
+        setDirectAnimalState({
+          status: 'permission-denied',
+          animal: null,
+          message: res.message
+        });
+      } else if (res.status === 'not-found') {
+        setDirectAnimalState({ status: 'not-found', animal: null, message: res.message });
+      } else {
+        setDirectAnimalState({ status: 'unavailable', animal: null, message: res.message });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [selectedAnimalId, firebase, userUid, accountStatus, directLookupTick, teamIdsSignature]);
+
+  // Keep directAnimalState refreshed in-place when live animals snapshot updates the same card
+  useEffect(() => {
+    if (!selectedAnimalId || directAnimalState.status !== 'ok') return;
+    const liveMatch = animals.find((a) => a.id === selectedAnimalId);
+    if (liveMatch && liveMatch !== directAnimalState.animal) {
+      setDirectAnimalState({ status: 'ok', animal: liveMatch });
+    }
+  }, [animals, selectedAnimalId, directAnimalState.status, directAnimalState.animal]);
+
   // If an active admin loses admin tab eligibility, switch back to map
   useEffect(() => {
     if (activeTab === 'admin' && !isAdmin) {
@@ -787,11 +1041,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return map;
   }, [availableVolunteers]);
 
+  const displayedBaseAnimals = useMemo(() => {
+    if (catalogMode === 'my_team') {
+      return myTeamAnimals.filter((a) => !a.isArchived);
+    }
+    if (areaAnimals !== null) {
+      return areaAnimals.filter((a) => !a.isArchived);
+    }
+    return animals.filter((a) => !a.isArchived);
+  }, [catalogMode, myTeamAnimals, areaAnimals, animals]);
+
   const activeFilterCount = useMemo(() => countActiveFilters(filter), [filter]);
 
   const filteredAnimals = useMemo(
-    () => filterAndSortAnimals(animals, filter, user?.uid, volunteerLookup),
-    [animals, filter, user?.uid, volunteerLookup]
+    () => filterAndSortAnimals(displayedBaseAnimals, filter, user?.uid, volunteerLookup),
+    [displayedBaseAnimals, filter, user?.uid, volunteerLookup]
   );
 
   const value: AppContextValue = {
@@ -840,10 +1104,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     jumpToTagSearch,
     selectedAnimalId,
     setSelectedAnimalId,
+    directAnimalState,
+    retryDirectAnimalLookup,
+    teamsMap,
+    teamsList,
+    activeTeams,
+    userTeamIds,
+    userActiveTeams,
+    refreshTeamsDirectory,
+    catalogMode,
+    setCatalogMode,
+    myTeamAnimals,
+    myTeamLoading,
+    refreshMyTeamAnimals,
+    areaAnimals,
+    isAreaTruncated,
+    areaSearchLoading,
+    areaSearchCooldownUntil,
+    searchPublicArea,
+    clearAreaSearch,
     activityLogs,
     allUsers,
     toastMessage,
+    toastAction,
     showToast,
+    dismissToast,
     welcomeVerificationModal,
     dismissWelcomeVerificationModal
   };

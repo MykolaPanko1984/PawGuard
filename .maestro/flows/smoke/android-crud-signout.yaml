@@ -1,0 +1,55 @@
+appId: com.example
+---
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: "auth_screen"
+- tapOn:
+    id: "emulator_login_email_input"
+- inputText: "${E2E_ANDROID_EMAIL}"
+- tapOn:
+    id: "emulator_login_password_input"
+- inputText: "${E2E_ANDROID_PASSWORD}"
+- tapOn:
+    id: "emulator_login_submit_button"
+- assertVisible:
+    id: "nav_tab_animals"
+- tapOn:
+    id: "nav_tab_animals"
+- tapOn:
+    id: "list_add_animal_fab"
+- assertVisible:
+    id: "animal_editor_view"
+- tapOn:
+    id: "editor_name_input"
+- inputText: "Maestro Deterministic Pet"
+- tapOn:
+    id: "editor_save_button"
+- assertVisible:
+    id: "animal_detail_view"
+- assertVisible:
+    text: "Maestro Deterministic Pet"
+- tapOn:
+    id: "detail_edit_button"
+- tapOn:
+    id: "editor_name_input"
+- eraseText
+- inputText: "Maestro Edited Pet"
+- tapOn:
+    id: "editor_save_button"
+- assertVisible:
+    id: "animal_detail_view"
+- assertVisible:
+    text: "Maestro Edited Pet"
+- tapOn:
+    id: "detail_delete_button"
+- tapOn:
+    id: "detail_delete_confirm_button"
+- assertVisible:
+    id: "animals_lazy_list"
+- tapOn:
+    id: "nav_tab_alerts"
+- tapOn:
+    id: "sign_out_button"
+- assertVisible:
+    id: "auth_screen"

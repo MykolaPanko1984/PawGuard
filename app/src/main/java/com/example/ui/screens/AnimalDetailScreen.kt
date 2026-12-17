@@ -107,6 +107,15 @@ import com.example.ui.components.formatRecordDateTime
 import com.example.ui.components.isValidWebUrl
 import com.example.ui.components.openInExternalMaps
 import com.example.ui.components.shareUrgentAnimalIntent
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import com.example.data.TeamBadgeInfo
+import com.example.ui.components.InfoTooltipIconButton
+import com.example.ui.components.TeamAndPrivateBadges
+import com.example.ui.theme.StatusShelterBg
+import com.example.ui.theme.StatusShelterYellow
 import com.example.ui.theme.StatusStreetBg
 import com.example.ui.theme.StatusStreetRed
 import com.example.ui.theme.adopterSectionColors
@@ -131,7 +140,12 @@ fun AnimalDetailScreen(
     onStatusWithFosterChange: ((AnimalStatus, String?, String?, String?) -> Unit)? = null,
     onShareAnimal: ((AnimalRecord, AppStrings) -> Boolean)? = null,
     onTagClick: ((String) -> Unit)? = null,
-    snackbarHostState: SnackbarHostState? = null
+    snackbarHostState: SnackbarHostState? = null,
+    userTeamIds: List<String> = emptyList(),
+    teamsMap: Map<String, TeamBadgeInfo> = emptyMap(),
+    onClaimToTeam: ((String) -> Unit)? = null,
+    onReleaseFromTeam: (() -> Unit)? = null,
+    onMarkDuplicate: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
 
@@ -141,14 +155,32 @@ fun AnimalDetailScreen(
     var showShelterDialog by remember { mutableStateOf(false) }
     var showAdopterDialog by remember { mutableStateOf(false) }
     var showFosterDialog by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var showClaimTeamDialog by remember { mutableStateOf(false) }
+    var showDuplicateConfirmDialog by remember { mutableStateOf(false) }
     var playingVideoPath by remember { mutableStateOf<String?>(null) }
     var viewerPages by remember { mutableStateOf<List<FullScreenMediaPage>?>(null) }
     var viewerInitialIndex by remember { mutableStateOf(0) }
 
+    val userActiveTeams = remember(userTeamIds, teamsMap) {
+        userTeamIds.mapNotNull { id -> teamsMap[id]?.takeIf { it.isActive } }
+            .sortedBy { it.name.lowercase(Locale.ROOT) }
+    }
     val canEdit = userRole.canWrite() &&
         (animal.resolvedStatus() != AnimalStatus.PLACED || userRole == UserRole.ADMIN)
     val canDelete = userRole == UserRole.ADMIN ||
         (userRole.canWrite() && animal.createdByUid == currentUserId)
+    val canClaimToTeam = !animal.isArchived &&
+        animal.teamId.isNullOrBlank() &&
+        userRole.canWrite() &&
+        userActiveTeams.isNotEmpty() &&
+        onClaimToTeam != null
+    val canReleaseFromTeam = !animal.isArchived &&
+        !animal.teamId.isNullOrBlank() &&
+        onReleaseFromTeam != null &&
+        (userRole == UserRole.ADMIN || (userRole.canWrite() && animal.teamId in userTeamIds))
+    val canMarkDuplicate = !animal.isArchived && canEdit && onMarkDuplicate != null
+    val showOverflowButton = canReleaseFromTeam || canMarkDuplicate
 
     val photos = remember(mediaItems, animal.coverPhotoBase64) {
         val fromSub = mediaItems.filter { it.resolvedMediaType() == MediaType.PHOTO }
@@ -198,6 +230,8 @@ fun AnimalDetailScreen(
                                 ?: shareUrgentAnimalIntent(context, animal, strings)
                             if (!shared) {
                                 onShowMessage(strings.noAppToOpenError)
+                            } else if (animal.isPrivate) {
+                                onShowMessage(strings.privateShareToast)
                             }
                         },
                         modifier = Modifier.testTag("detail_share_button")
@@ -219,6 +253,44 @@ fun AnimalDetailScreen(
                                 contentDescription = strings.deleteAnimal,
                                 tint = MaterialTheme.colorScheme.error
                             )
+                        }
+                    }
+                    if (showOverflowButton) {
+                        Box {
+                            IconButton(
+                                onClick = { showOverflowMenu = true },
+                                modifier = Modifier.testTag("detail_more_menu_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = strings.moreActionsLabel
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showOverflowMenu,
+                                onDismissRequest = { showOverflowMenu = false }
+                            ) {
+                                if (canReleaseFromTeam) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.releaseTeamAction) },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            onReleaseFromTeam?.invoke()
+                                        },
+                                        modifier = Modifier.testTag("detail_release_team_action")
+                                    )
+                                }
+                                if (canMarkDuplicate) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.markDuplicateAction) },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            showDuplicateConfirmDialog = true
+                                        },
+                                        modifier = Modifier.testTag("detail_mark_duplicate_action")
+                                    )
+                                }
+                            }
                         }
                     }
                 },
@@ -299,6 +371,36 @@ fun AnimalDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.padding(horizontal = 16.dp)
             ) {
+                // Archived Card Banner (PawGuard v1)
+                if (animal.isArchived) {
+                    Surface(
+                        color = StatusShelterBg,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, StatusShelterYellow.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("detail_archived_banner")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(14.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = StatusShelterYellow
+                            )
+                            Text(
+                                text = strings.cardArchivedBanner,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = StatusShelterYellow
+                            )
+                        }
+                    }
+                }
+
                 // Urgent Banner
                 if (animal.urgentAdoption) {
                     Surface(
@@ -399,6 +501,49 @@ fun AnimalDetailScreen(
 
                         if (!animal.createdByApprovedUser) {
                             UnverifiedSubmissionBadge()
+                        }
+
+                        if (!animal.teamId.isNullOrBlank() || animal.isPrivate) {
+                            TeamAndPrivateBadges(
+                                teamId = animal.teamId,
+                                isPrivate = animal.isPrivate,
+                                teamsMap = teamsMap,
+                                testTagPrefix = "detail"
+                            )
+                        }
+
+                        if (canClaimToTeam) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (userActiveTeams.size == 1) {
+                                            onClaimToTeam?.invoke(userActiveTeams.first().id)
+                                        } else {
+                                            showClaimTeamDialog = true
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.testTag("detail_claim_team_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Groups,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(strings.claimTeamBtn)
+                                }
+                                InfoTooltipIconButton(
+                                    tooltipText = strings.claimTeamTooltip,
+                                    contentDescription = strings.claimTeamTooltip,
+                                    triggerTestTag = "detail_claim_team_info",
+                                    tooltipTestTag = "detail_claim_team_tooltip"
+                                )
+                            }
                         }
 
                         if (animal.resolvedStatus() == AnimalStatus.PLACED && userRole != UserRole.ADMIN) {
@@ -1175,6 +1320,70 @@ fun AnimalDetailScreen(
             initialPage = viewerInitialIndex,
             onDismiss = { viewerPages = null },
             onShowMessage = onShowMessage
+        )
+    }
+
+    if (showClaimTeamDialog) {
+        AlertDialog(
+            onDismissRequest = { showClaimTeamDialog = false },
+            modifier = Modifier
+                .semantics { testTagsAsResourceId = true }
+                .testTag("detail_claim_team_dialog"),
+            title = { Text(strings.chooseTeamTitle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    userActiveTeams.forEach { team ->
+                        OutlinedButton(
+                            onClick = {
+                                showClaimTeamDialog = false
+                                onClaimToTeam?.invoke(team.id)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("detail_claim_team_choice_${team.id}")
+                        ) {
+                            Text(team.name)
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showClaimTeamDialog = false }) {
+                    Text(strings.cancel)
+                }
+            }
+        )
+    }
+
+    if (showDuplicateConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showDuplicateConfirmDialog = false },
+            modifier = Modifier
+                .semantics { testTagsAsResourceId = true }
+                .testTag("detail_duplicate_confirm_dialog"),
+            title = { Text(strings.markDuplicateAction) },
+            text = { Text(strings.markDuplicateConfirm) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDuplicateConfirmDialog = false
+                        onMarkDuplicate?.invoke()
+                    },
+                    modifier = Modifier.testTag("detail_duplicate_confirm_btn")
+                ) {
+                    Text(strings.confirm, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDuplicateConfirmDialog = false },
+                    modifier = Modifier.testTag("detail_duplicate_cancel_btn")
+                ) {
+                    Text(strings.cancel)
+                }
+            }
         )
     }
 }

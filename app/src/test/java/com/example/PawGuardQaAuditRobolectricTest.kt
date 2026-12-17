@@ -29,7 +29,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -536,8 +538,9 @@ class PawGuardQaAuditRobolectricTest {
         }
 
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("admin_dashboard_screen")
+            .performScrollToNode(hasText("${UkStrings.actionAnimalCreated} • Rex"))
         composeTestRule.onNodeWithText("${UkStrings.actionAnimalCreated} • Rex")
-            .performScrollTo()
             .assertIsDisplayed()
 
         // Safe intent helpers must not throw on non-Activity application context

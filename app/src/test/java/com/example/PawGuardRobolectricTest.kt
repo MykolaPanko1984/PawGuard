@@ -180,6 +180,8 @@ class PawGuardRobolectricTest {
         composeTestRule.onNodeWithTag("editor_name_input").performScrollTo().performTextInput("Barsik")
         composeTestRule.onNodeWithTag("editor_species_cat").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("editor_age_input").performScrollTo().performTextInput("1 year")
+        composeTestRule.onNodeWithTag("editor_details_toggle").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("editor_microchip_input").performScrollTo().performTextInput("UA-777")
         composeTestRule.onNodeWithTag("editor_vaccinations_input").performScrollTo().performTextInput("Rabies 2026")
         composeTestRule.onNodeWithTag("editor_add_vaccine_btn").performScrollTo().performClick()
