@@ -41,7 +41,6 @@ debug.keystore
 /appium/node_modules/
 /appium-results/
 node_modules
-public/assets/aistudio/*.png
 
 # Local caches & generated HTML QA reports
 __pycache__/
@@ -51,8 +50,10 @@ QA_TEST_EXECUTION_REPORT_*.html
 
 # Google AI Studio local session artifacts
 .aistudio/
+/public/assets/aistudio/
 
 # Local untracked QA bug reports
 issues/
 # Local untracked PM/BA task files
 tasks/
+

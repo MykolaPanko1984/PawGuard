@@ -125,14 +125,15 @@ test.describe('PawGuard v1 — Teams, Privacy, Map Search, Archive/Undo, Admin &
       await expect(hint).toContainText(teamName);
 
       // Toggle true -> false opens confirmation dialog; Cancel keeps ON
-      await toggle.uncheck();
+      // Use click() rather than uncheck() because the checkbox intentionally stays checked until confirmed.
+      await toggle.click();
       await expect(page.getByTestId('editor_public_confirm_dialog')).toBeVisible();
       await page.getByTestId('editor_public_confirm_cancel').click();
       await expect(page.getByTestId('editor_public_confirm_dialog')).toBeHidden();
       await expect(toggle).toBeChecked();
 
       // Toggle true -> false -> Confirm turns it OFF
-      await toggle.uncheck();
+      await toggle.click();
       await expect(page.getByTestId('editor_public_confirm_dialog')).toBeVisible();
       await page.getByTestId('editor_public_confirm_accept').click();
       await expect(toggle).not.toBeChecked();
@@ -543,8 +544,12 @@ test.describe('PawGuard v1 — Teams, Privacy, Map Search, Archive/Undo, Admin &
         UK_STRINGS.my_team_empty
       );
 
-      // Detail: unowned card shows UK Take under care button + click-triggered ⓘ tooltip
-      await page.goto(`/?animal=${encodeURIComponent(unownedId)}`);
+      // Detail: open unowned card in-app -> UK Take under care button + click-triggered ⓘ tooltip
+      await pages.dashboard.openAnimalsTab();
+      await page.getByTestId('catalog_mode_all').click();
+      await pages.dashboard.searchAnimals(`I18nDog-${suffix}`);
+      await expect(pages.dashboard.animalCardById(unownedId)).toBeVisible({ timeout: 15_000 });
+      await pages.dashboard.animalCardById(unownedId).click();
       await expect(page.getByTestId('detail_claim_team_btn')).toContainText(
         UK_STRINGS.claim_team_btn,
         { timeout: 15_000 }
@@ -554,10 +559,17 @@ test.describe('PawGuard v1 — Teams, Privacy, Map Search, Archive/Undo, Admin &
         UK_STRINGS.claim_team_tooltip
       );
 
-      // Switch back to EN -> button and tooltip text update to EN
+      // Close detail overlay to access topbar, switch back to EN, and reopen detail -> EN strings shown
+      await pages.petDetail.goBack();
       await page.getByTestId('topbar_language_en_button').click();
+      await expect(page.getByTestId('topbar_language_en_button')).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+      await pages.dashboard.animalCardById(unownedId).click();
       await expect(page.getByTestId('detail_claim_team_btn')).toContainText(
-        EN_STRINGS.claim_team_btn
+        EN_STRINGS.claim_team_btn,
+        { timeout: 15_000 }
       );
       await page.getByTestId('detail_claim_team_info').click();
       await expect(page.getByTestId('detail_claim_team_tooltip')).toContainText(
