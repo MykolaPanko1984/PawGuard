@@ -1853,7 +1853,7 @@ class PawGuardViewModel(
             return
         }
         val role = currentUserRole.value
-        if (role != UserRole.ADMIN && !(role.canWrite() && animal.createdByUid == currentUserId)) {
+        if (role != UserRole.ADMIN) {
             _snackbarMessages.tryEmit(strings.viewerReadOnlyNotice)
             return
         }
@@ -2245,7 +2245,8 @@ class PawGuardViewModel(
                         SearchScope.ALL -> matchesName || matchesTag || matchesLocation || matchesNotes || matchesAdopter
                     }
                 }
-                matchesStatus &&
+                !animal.isArchived &&
+                    matchesStatus &&
                     matchesSpecies &&
                     matchesSex &&
                     matchesUrgent &&
@@ -2328,9 +2329,7 @@ class PawGuardViewModel(
                 )
 
         internal fun canDeleteAnimal(role: UserRole, currentUserId: String, animal: AnimalRecord): Boolean =
-            role == UserRole.ADMIN || (
-                role == UserRole.VOLUNTEER && animal.createdByUid == currentUserId
-            )
+            role == UserRole.ADMIN
 
         internal fun canChangeStatus(role: UserRole, animal: AnimalRecord): Boolean =
             role.canWrite() && (animal.resolvedStatus() != AnimalStatus.PLACED || role == UserRole.ADMIN)

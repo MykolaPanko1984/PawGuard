@@ -168,8 +168,8 @@ fun AnimalDetailScreen(
     }
     val canEdit = userRole.canWrite() &&
         (animal.resolvedStatus() != AnimalStatus.PLACED || userRole == UserRole.ADMIN)
-    val canDelete = userRole == UserRole.ADMIN ||
-        (userRole.canWrite() && animal.createdByUid == currentUserId)
+    // Physical deletion is strictly admin-only per v1 Firestore rules; volunteers use Mark as duplicate.
+    val canDelete = userRole == UserRole.ADMIN
     val canClaimToTeam = !animal.isArchived &&
         animal.teamId.isNullOrBlank() &&
         userRole.canWrite() &&
@@ -268,7 +268,8 @@ fun AnimalDetailScreen(
                             }
                             DropdownMenu(
                                 expanded = showOverflowMenu,
-                                onDismissRequest = { showOverflowMenu = false }
+                                onDismissRequest = { showOverflowMenu = false },
+                                modifier = Modifier.semantics { testTagsAsResourceId = true }
                             ) {
                                 if (canReleaseFromTeam) {
                                     DropdownMenuItem(

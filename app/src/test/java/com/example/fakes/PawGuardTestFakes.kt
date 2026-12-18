@@ -295,7 +295,7 @@ class FakePawGuardRepository(
         }
         _animalsSnapshot.collect { snap ->
             if (snap != null) {
-                emit(snap)
+                emit(snap.copy(animals = snap.animals.filterNot { it.isArchived }))
             }
         }
     }
