@@ -85,7 +85,10 @@ class PawGuardPlatformBehaviorRobolectricTest {
     @Test
     fun `map restores the saved center before animal or city fallback`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        shadowOf(app).denyPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
+        shadowOf(app).denyPermissions(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        )
         app.getSharedPreferences("map_center_preferences", Context.MODE_PRIVATE)
             .edit()
             .putString("last_latitude", "48.9226")
@@ -129,7 +132,12 @@ class PawGuardPlatformBehaviorRobolectricTest {
                 options: ActivityOptionsCompat?
             ) {
                 @Suppress("UNCHECKED_CAST")
-                dispatchResult(requestCode, permissionResult as O)
+                val result: Any = when (input) {
+                    is Array<*> -> input.filterIsInstance<String>().associateWith { permissionResult }
+                    else -> permissionResult
+                }
+                @Suppress("UNCHECKED_CAST")
+                dispatchResult(requestCode, result as O)
             }
         }
         return object : ActivityResultRegistryOwner {
@@ -140,7 +148,10 @@ class PawGuardPlatformBehaviorRobolectricTest {
     @Test
     fun `location permission denied surfaces locationPermissionDenied without fetching GPS`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        shadowOf(app).denyPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
+        shadowOf(app).denyPermissions(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        )
 
         var fetchInvoked = false
         val messages = mutableListOf<String>()
@@ -222,7 +233,10 @@ class PawGuardPlatformBehaviorRobolectricTest {
     @Test
     fun `location permission granted centers map on GPS coordinates and handles unavailable GPS gracefully`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        shadowOf(app).denyPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
+        shadowOf(app).denyPermissions(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        )
 
         var nextLocationAvailable = true
         val messages = mutableListOf<String>()
@@ -270,7 +284,10 @@ class PawGuardPlatformBehaviorRobolectricTest {
         assertEquals(24.0297, coords.second, 0.0001)
 
         // 2. Permission already granted, GPS returns unavailable/failure -> surfaces locationUnavailable
-        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
+        shadowOf(app).grantPermissions(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        )
         nextLocationAvailable = false
         composeTestRule.onNodeWithTag("map_my_location").performClick()
         composeTestRule.waitForIdle()

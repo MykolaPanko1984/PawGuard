@@ -3,6 +3,7 @@ import { animalEditorPage } from '../pages/AnimalEditorPage.js';
 import { animalsListPage } from '../pages/AnimalsListPage.js';
 import { authPage } from '../pages/AuthPage.js';
 import { navigationShell } from '../pages/NavigationShell.js';
+import { waitForTestTag } from '../support/selectors.js';
 
 describe('PawGuard Android — Create Pet Validation & Submission', () => {
   it('blocks saving an empty pet name with inline validation, then creates a pet and displays it in the list', async () => {
@@ -31,7 +32,19 @@ describe('PawGuard Android — Create Pet Validation & Submission', () => {
     await animalEditorPage.enterAge('3');
     await animalEditorPage.tapSave();
 
-    // After save, app returns to Animals tab and syncs the new pet from Firestore Emulator
+    // Approved volunteers navigate straight to AnimalDetailScreen after creating a pet
+    await waitForTestTag('animal_detail_view', 25000);
+    const detailNameEl = await waitForTestTag('detail_animal_name', 10000);
+    const detailName = (await detailNameEl.getText()).trim();
+    assert.ok(
+      detailName.includes(petName),
+      `Expected detail screen title to include "${petName}", got "${detailName}"`
+    );
+
+    const backBtn = await waitForTestTag('detail_back_button', 10000);
+    await backBtn.click();
+
+    // Return to Animals tab and confirm the new pet is synced from Firestore Emulator
     await animalsListPage.waitForLoaded(25000);
     await animalsListPage.search(petName);
     await animalsListPage.waitForAnimalText(petName, 20000);

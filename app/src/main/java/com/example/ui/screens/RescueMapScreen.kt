@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import com.example.data.LocationFetcher
+import com.example.data.PreciseLocationHelper
 import com.example.localization.AppStrings
 import com.example.localization.LocalAppStrings
 import com.example.model.AnimalRecord
@@ -132,8 +133,6 @@ import com.example.viewmodel.AnimalFilters
 import com.example.viewmodel.CatalogMode
 import com.example.viewmodel.SearchScope
 import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
-import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.abs
@@ -385,6 +384,7 @@ fun RescueMapScreen(
                 mapCenterLat = lat
                 mapCenterLon = lon
                 fitZoom = z
+                currentZoom = z
                 cameraRequestNonce++
             }
         }
@@ -403,6 +403,7 @@ fun RescueMapScreen(
             mapCenterLat = latitude
             mapCenterLon = longitude
             fitZoom = 15
+            currentZoom = 15
             cameraRequestNonce++
             hasInitialCenterResolved = true
             onMapCenterUpdated?.invoke(latitude, longitude)
@@ -420,38 +421,17 @@ fun RescueMapScreen(
             )
             return
         }
-        fusedLocationClient.lastLocation
-            .addOnSuccessListener { loc ->
-                if (loc != null) {
-                    applyLocation(loc.latitude, loc.longitude)
-                } else {
-                    val tokenSource = CancellationTokenSource()
-                    fusedLocationClient.getCurrentLocation(
-                        Priority.PRIORITY_BALANCED_POWER_ACCURACY,
-                        tokenSource.token
-                    ).addOnSuccessListener { fresh ->
-                        if (fresh != null) {
-                            applyLocation(fresh.latitude, fresh.longitude)
-                        } else {
-                            showUnavailableIfNeeded()
-                        }
-                    }.addOnFailureListener {
-                        showUnavailableIfNeeded()
-                    }
-                }
-            }
-            .addOnFailureListener {
-                showUnavailableIfNeeded()
-            }
+        PreciseLocationHelper.fetchAccurateLocation(
+            context = context,
+            fusedLocationClient = fusedLocationClient,
+            onSuccess = { lat, lon -> applyLocation(lat, lon) },
+            onUnavailable = { showUnavailableIfNeeded() }
+        )
     }
 
     LaunchedEffect(Unit) {
         if (savedMapCenter != null || hasUserMovedMap) return@LaunchedEffect
-        val hasLocationPermission = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        if (hasLocationPermission) {
+        if (PreciseLocationHelper.hasAnyLocationPermission(context)) {
             fetchFreshLocation(showUnavailable = false, onlyIfMapUnchanged = true)
         }
     }
@@ -465,10 +445,15 @@ fun RescueMapScreen(
             .apply()
     }
 
+    var requestedFineLocationUpgrade by rememberSaveable { mutableStateOf(false) }
+
     val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val grantedAny = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+            PreciseLocationHelper.hasAnyLocationPermission(context)
+        if (grantedAny) {
             fetchFreshLocation()
         } else {
             onShowMessage(strings.locationPermissionDenied)
@@ -477,14 +462,19 @@ fun RescueMapScreen(
 
     fun requestGpsCenter() {
         hasUserMovedMap = true
-        val hasPerm = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        if (hasPerm) {
-            fetchFreshLocation()
-        } else {
-            locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        val hasFine = PreciseLocationHelper.hasFineLocationPermission(context)
+        val hasAny = PreciseLocationHelper.hasAnyLocationPermission(context)
+        when {
+            hasFine -> fetchFreshLocation()
+            hasAny && requestedFineLocationUpgrade -> fetchFreshLocation()
+            hasAny -> {
+                requestedFineLocationUpgrade = true
+                locationPermissionLauncher.launch(PreciseLocationHelper.LOCATION_PERMISSIONS)
+            }
+            else -> {
+                requestedFineLocationUpgrade = true
+                locationPermissionLauncher.launch(PreciseLocationHelper.LOCATION_PERMISSIONS)
+            }
         }
     }
 
@@ -512,6 +502,7 @@ fun RescueMapScreen(
                 if (!isPendingUser && !isMovingPin) {
                     resultsSheetExpanded = false
                     selectedPinId = animal.id
+                    fitZoom = null
                     mapCenterLat = animal.latitude
                     mapCenterLon = animal.longitude
                     hasInitialCenterResolved = true
@@ -531,6 +522,7 @@ fun RescueMapScreen(
                         movingPinLon = lon
                     }
                 } else if (isPendingUser && userRole.canWrite()) {
+                    fitZoom = null
                     mapCenterLat = lat
                     mapCenterLon = lon
                     hasInitialCenterResolved = true
@@ -544,6 +536,7 @@ fun RescueMapScreen(
             },
             onRequestMyLocation = { requestGpsCenter() },
             onMapCenterChange = { lat, lon ->
+                fitZoom = null
                 mapCenterLat = lat
                 mapCenterLon = lon
                 hasInitialCenterResolved = true
@@ -552,7 +545,9 @@ fun RescueMapScreen(
                 evaluateAreaMoved(lat, lon, currentZoom)
             },
             onZoomChange = { newZoom ->
+                fitZoom = null
                 currentZoom = newZoom
+                hasUserMovedMap = true
                 evaluateAreaMoved(mapCenterLat, mapCenterLon, newZoom)
             },
             modifier = Modifier.fillMaxSize()
@@ -1138,6 +1133,7 @@ fun RescueMapScreen(
                                             mapCenterLat = item.safeLatitude()
                                             mapCenterLon = item.safeLongitude()
                                             fitZoom = 15
+                                            currentZoom = 15
                                             cameraRequestNonce++
                                         }
                                         .testTag("map_result_item_${item.id}")
@@ -1472,6 +1468,7 @@ fun RescueMapScreen(
                                     mapCenterLat = animal.safeLatitude()
                                     mapCenterLon = animal.safeLongitude()
                                     fitZoom = 16
+                                    currentZoom = 16
                                     cameraRequestNonce++
                                     hasInitialCenterResolved = true
                                     hasUserMovedMap = true

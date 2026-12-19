@@ -99,6 +99,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.data.MediaProcessor
+import com.example.data.PreciseLocationHelper
 import com.example.localization.LocalAppStrings
 import com.example.model.AnimalMedia
 import com.example.model.AnimalRecord
@@ -141,8 +142,6 @@ import com.example.ui.components.resolveTeamDisplayName
 import com.example.viewmodel.AiParseState
 import com.example.viewmodel.VoiceParseState
 import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
-import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -579,41 +578,30 @@ fun AnimalEditorScreen(
 
     fun fetchEditorGps() {
         locatingGps = true
-        fusedLocationClient.lastLocation
-            .addOnSuccessListener { loc ->
-                if (loc != null) {
-                    locatingGps = false
-                    latitude = loc.latitude
-                    longitude = loc.longitude
-                } else {
-                    val tokenSource = CancellationTokenSource()
-                    fusedLocationClient.getCurrentLocation(
-                        Priority.PRIORITY_BALANCED_POWER_ACCURACY,
-                        tokenSource.token
-                    ).addOnSuccessListener { fresh ->
-                        locatingGps = false
-                        if (fresh != null) {
-                            latitude = fresh.latitude
-                            longitude = fresh.longitude
-                        } else {
-                            onShowMessage(strings.locationUnavailable)
-                        }
-                    }.addOnFailureListener {
-                        locatingGps = false
-                        onShowMessage(strings.locationUnavailable)
-                    }
-                }
-            }
-            .addOnFailureListener {
+        PreciseLocationHelper.fetchAccurateLocation(
+            context = context,
+            fusedLocationClient = fusedLocationClient,
+            onSuccess = { lat, lon ->
+                locatingGps = false
+                latitude = lat
+                longitude = lon
+            },
+            onUnavailable = {
                 locatingGps = false
                 onShowMessage(strings.locationUnavailable)
             }
+        )
     }
 
+    var requestedFineLocationUpgrade by rememberSaveable { mutableStateOf(false) }
+
     val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val grantedAny = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+            PreciseLocationHelper.hasAnyLocationPermission(context)
+        if (grantedAny) {
             fetchEditorGps()
         } else {
             onShowMessage(strings.locationPermissionDenied)
@@ -621,14 +609,15 @@ fun AnimalEditorScreen(
     }
 
     fun requestCurrentGps() {
-        val granted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            fetchEditorGps()
-        } else {
-            locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        val hasFine = PreciseLocationHelper.hasFineLocationPermission(context)
+        val hasAny = PreciseLocationHelper.hasAnyLocationPermission(context)
+        when {
+            hasFine -> fetchEditorGps()
+            hasAny && requestedFineLocationUpgrade -> fetchEditorGps()
+            else -> {
+                requestedFineLocationUpgrade = true
+                locationPermissionLauncher.launch(PreciseLocationHelper.LOCATION_PERMISSIONS)
+            }
         }
     }
 

@@ -122,11 +122,11 @@ export async function scrollVerticallyToTestTag(
 }
 
 /**
- * Horizontally scrolls a Compose chip strip (anchored by `anchorTag` on the same row)
+ * Horizontally scrolls a Compose chip strip (anchored by one of `anchorTags` on the same row)
  * until `targetTag` becomes visible.
  */
 export async function scrollHorizontallyToTestTag(
-  anchorTag: string,
+  anchorTags: string | string[],
   targetTag: string,
   maxSwipes = 6
 ): Promise<ChainablePromiseElement> {
@@ -135,7 +135,18 @@ export async function scrollHorizontallyToTestTag(
     return target;
   }
 
-  const anchor = await waitForTestTag(anchorTag, 10000);
+  const candidates = Array.isArray(anchorTags) ? anchorTags : [anchorTags];
+  let anchor: ChainablePromiseElement | null = null;
+  for (const tag of candidates) {
+    if (await isTestTagDisplayed(tag)) {
+      anchor = $(byTestTag(tag));
+      break;
+    }
+  }
+  if (!anchor) {
+    anchor = await waitForTestTag(candidates[0], 10000);
+  }
+
   const loc = await anchor.getLocation();
   const size = await anchor.getSize();
   const { width } = await driver.getWindowRect();
@@ -148,9 +159,16 @@ export async function scrollHorizontallyToTestTag(
     }
   }
 
+  for (let attempt = 0; attempt < maxSwipes; attempt++) {
+    await performSwipe(width * 0.18, rowCenterY, width * 0.85, rowCenterY, 300);
+    if (await isTestTagDisplayed(targetTag)) {
+      return target;
+    }
+  }
+
   await target.waitForDisplayed({
     timeout: 5000,
-    timeoutMsg: `Chip with testTag="${targetTag}" not visible after ${maxSwipes} horizontal swipes on row of "${anchorTag}"`
+    timeoutMsg: `Chip with testTag="${targetTag}" not visible after horizontal swipes on row of "${candidates.join(', ')}"`
   });
   return target;
 }
