@@ -16,7 +16,6 @@ import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -633,14 +632,10 @@ fun InteractiveRescueMap(
         val baseTileY = floor(centerWorldY).toInt()
         val maxTileIndex = (1 shl zoom)
 
-        val latestMapLat by rememberUpdatedState(mapLat)
-        val latestMapLon by rememberUpdatedState(mapLon)
-        val latestZoom by rememberUpdatedState(zoom)
-
-        val panAndPinchModifier = if (enablePanGestures) {
-            Modifier.pointerInput(widthPx, heightPx, tileSizePx) {
+        val gestureModifier = if (enablePanGestures || pickerMode) {
+            Modifier.pointerInput(enablePanGestures, widthPx, heightPx, tileSizePx) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val firstDown = awaitFirstDown(requireUnconsumed = false)
                     var pastTouchSlop = false
                     var totalPan = Offset.Zero
                     var totalZoom = 1f
@@ -648,13 +643,29 @@ fun InteractiveRescueMap(
                     var activeScale = 1f
                     var activeTranslation = Offset.Zero
                     var hadPinch = false
+                    var gestureCanceled = firstDown.isConsumed
+                    var lastTapPosition = firstDown.position
+                    var maxPointerCount = 1
 
                     try {
                         do {
                             val event = awaitPointerEvent()
                             val canceled = event.changes.any { it.isConsumed }
-                            if (!canceled) {
-                                val pressedCount = event.changes.count { it.pressed }
+                            if (canceled) {
+                                gestureCanceled = true
+                                break
+                            }
+                            val pressedCount = event.changes.count { it.pressed }
+                            if (pressedCount > maxPointerCount) {
+                                maxPointerCount = pressedCount
+                            }
+                            if (pressedCount == 1) {
+                                event.changes.firstOrNull { it.pressed }?.let {
+                                    lastTapPosition = it.position
+                                }
+                            }
+
+                            if (enablePanGestures) {
                                 val zoomChange = event.calculateZoom()
                                 val panChange = event.calculatePan()
                                 val centroid = event.calculateCentroid(useCurrent = true)
@@ -674,15 +685,15 @@ fun InteractiveRescueMap(
                                 if (pastTouchSlop) {
                                     if (pressedCount >= 2 || hadPinch) {
                                         hadPinch = true
-                                        val currentZoom = latestZoom
+                                        val currentZoom = zoom
                                         val pivot = if (centroid != Offset.Unspecified) {
                                             centroid
                                         } else {
                                             Offset(widthPx / 2f, heightPx / 2f)
                                         }
                                         val stepResult = applyPinchGestureStep(
-                                            lat = latestMapLat,
-                                            lon = latestMapLon,
+                                            lat = mapLat,
+                                            lon = mapLon,
                                             zoom = currentZoom,
                                             currentScale = activeScale,
                                             currentTranslation = activeTranslation,
@@ -708,8 +719,8 @@ fun InteractiveRescueMap(
                                             currentOnZoomChange?.invoke(stepResult.zoom)
                                         }
                                     } else if (panChange != Offset.Zero) {
-                                        val currentZoom = latestZoom
-                                        val (curX, curY) = latLonToWorld(latestMapLat, latestMapLon, currentZoom)
+                                        val currentZoom = zoom
+                                        val (curX, curY) = latLonToWorld(mapLat, mapLon, currentZoom)
                                         val newWorldX = curX - (panChange.x / tileSizePx)
                                         val newWorldY = curY - (panChange.y / tileSizePx)
                                         val (newLat, newLon) = worldToLatLon(newWorldX, newWorldY, currentZoom)
@@ -725,14 +736,28 @@ fun InteractiveRescueMap(
                                         }
                                     }
                                 }
+                            } else {
+                                totalPan += event.calculatePan()
+                                if (totalPan.getDistance() > touchSlop) {
+                                    pastTouchSlop = true
+                                }
                             }
-                        } while (!canceled && event.changes.any { it.pressed })
+                        } while (event.changes.any { it.pressed })
+
+                        if (!gestureCanceled && !pastTouchSlop && !hadPinch && maxPointerCount == 1) {
+                            val currentZoom = zoom
+                            val (curX, curY) = latLonToWorld(mapLat, mapLon, currentZoom)
+                            val tappedWorldX = curX + (lastTapPosition.x - widthPx / 2f) / tileSizePx
+                            val tappedWorldY = curY + (lastTapPosition.y - heightPx / 2f) / tileSizePx
+                            val (lat, lon) = worldToLatLon(tappedWorldX, tappedWorldY, currentZoom)
+                            currentOnMapTap(lat, lon)
+                        }
                     } finally {
                         if (hadPinch && (activeScale != 1f || activeTranslation != Offset.Zero)) {
-                            val currentZoom = latestZoom
+                            val currentZoom = zoom
                             val finalized = finalizePinchGesture(
-                                lat = latestMapLat,
-                                lon = latestMapLon,
+                                lat = mapLat,
+                                lon = mapLon,
                                 zoom = currentZoom,
                                 scale = activeScale,
                                 translation = activeTranslation,
@@ -761,21 +786,6 @@ fun InteractiveRescueMap(
         } else {
             Modifier
         }
-        val tapModifier = if (enablePanGestures || pickerMode) {
-            Modifier.pointerInput(widthPx, heightPx, tileSizePx) {
-                detectTapGestures { tapOffset ->
-                    val currentZoom = latestZoom
-                    val (curX, curY) = latLonToWorld(latestMapLat, latestMapLon, currentZoom)
-                    val tappedWorldX = curX + (tapOffset.x - widthPx / 2f) / tileSizePx
-                    val tappedWorldY = curY + (tapOffset.y - heightPx / 2f) / tileSizePx
-                    val (lat, lon) = worldToLatLon(tappedWorldX, tappedWorldY, currentZoom)
-                    currentOnMapTap(lat, lon)
-                }
-            }
-        } else {
-            Modifier
-        }
-        val gestureModifier = panAndPinchModifier.then(tapModifier)
 
         Box(
             modifier = Modifier
@@ -972,7 +982,7 @@ fun InteractiveRescueMap(
                         .pointerInput(movingAnimalId, tileSizePx) {
                             detectDragGestures { change, dragAmount ->
                                 change.consume()
-                                val currentZoom = latestZoom
+                                val currentZoom = zoom
                                 val (curWx, curWy) = latLonToWorld(latestMovingLat, latestMovingLon, currentZoom)
                                 val (newLat, newLon) = worldToLatLon(
                                     curWx + (dragAmount.x / tileSizePx),

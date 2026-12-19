@@ -19,8 +19,8 @@ import com.google.android.gms.tasks.CancellationTokenSource
 import java.util.concurrent.atomic.AtomicBoolean
 
 object PreciseLocationHelper {
-    private const val GOOD_ACCURACY_METERS = 35f
-    private const val REFINED_ACCURACY_METERS = 25f
+    private const val GOOD_ACCURACY_METERS = 20f
+    private const val REFINED_ACCURACY_METERS = 15f
     private const val CURRENT_FIX_DURATION_MS = 8_000L
     private const val REFINEMENT_TIMEOUT_MS = 7_000L
     private const val MAX_REFINEMENT_UPDATES = 4
@@ -172,7 +172,7 @@ object PreciseLocationHelper {
                 else Priority.PRIORITY_BALANCED_POWER_ACCURACY
             )
             .setGranularity(Granularity.GRANULARITY_PERMISSION_LEVEL)
-            .setMaxUpdateAgeMillis(if (hasFine) 5_000L else 30_000L)
+            .setMaxUpdateAgeMillis(if (hasFine) 0L else 30_000L)
             .setDurationMillis(CURRENT_FIX_DURATION_MS)
             .build()
 
