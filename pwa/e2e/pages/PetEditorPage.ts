@@ -108,6 +108,9 @@ export class PetEditorPage extends BasePage {
       await this.ageInput.fill(values.age);
     }
     if (values.microchip !== undefined) {
+      if (!(await this.microchipInput.isVisible())) {
+        await this.byTestId('editor_details_toggle').click();
+      }
       await this.microchipInput.fill(values.microchip);
     }
     if (values.customTags) {

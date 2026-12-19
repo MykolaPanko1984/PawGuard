@@ -235,7 +235,11 @@ class AnimalEditorFormValidationRobolectricTest {
 
         composeTestRule.waitForIdle()
 
-        // 1. Microchip input is completely independent from custom tags
+        // 1. Microchip input is completely independent from custom tags (inside collapsible Details)
+        composeTestRule.onNodeWithTag("editor_details_toggle")
+            .performScrollTo()
+            .performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("editor_microchip_input")
             .performScrollTo()
             .performTextInput("MC-998877")

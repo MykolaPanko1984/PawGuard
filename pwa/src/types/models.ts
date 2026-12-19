@@ -16,6 +16,11 @@ export const MAX_PET_PHOTOS = 3;
 export const MAX_MEDICAL_CARD_IMAGES = 5;
 export const MAX_ANIMAL_TAGS = 15;
 export const MAX_TAG_LENGTH = 32;
+export const MAX_TAG_NUMBER_LENGTH = 32;
+export const MAX_TEAMS_LIMIT = 50;
+export const GEOHASH_PRECISION = 6;
+export const PUBLIC_COORD_ROUND_STEP = 0.005;
+export const TEAM_ID_REGEX = /^[a-z0-9_]{2,40}$/;
 export const MAX_UPDATE_HISTORY_ENTRIES = 50;
 export const MAX_COVER_BASE64_RULE_CHARS = 220_000;
 export const TARGET_COVER_BASE64_CHARS = 60_000;
@@ -42,13 +47,18 @@ export type ActivityAction =
   | 'ANIMAL_UPDATED'
   | 'STATUS_CHANGED'
   | 'ANIMAL_DELETED'
+  | 'ANIMAL_ARCHIVED'
+  | 'ANIMAL_UNARCHIVED'
   | 'MEDICAL_PARSED'
   | 'MEDIA_ADDED'
   | 'ROLE_UPDATED'
   | 'REPORT_EXPORTED'
   | 'USER_APPROVED'
   | 'USER_BLOCKED'
-  | 'USER_UNBLOCKED';
+  | 'USER_UNBLOCKED'
+  | 'USER_TEAMS_UPDATED'
+  | 'TEAM_CREATED'
+  | 'TEAM_UPDATED';
 
 export const PRESET_TAGS: readonly string[] = [
   'friendly',
@@ -68,6 +78,31 @@ export const STATUS_COLORS: Record<AnimalStatus, string> = {
   PLACED: '#2E7D32'
 };
 
+export interface Team {
+  id: string;
+  name: string;
+  isActive: boolean;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface PrivateAnimalLocation {
+  latitude: number;
+  longitude: number;
+  locationLabel?: string | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface PrivateAnimalContacts {
+  adopterName?: string | null;
+  adopterPhone?: string | null;
+  adopterAddress?: string | null;
+  fosterName?: string | null;
+  fosterPhone?: string | null;
+  fosterAddress?: string | null;
+  updatedAt?: Timestamp | null;
+}
+
 export interface UserProfile {
   id: string;
   uid: string;
@@ -75,6 +110,7 @@ export interface UserProfile {
   email: string;
   role: UserRole;
   status: UserStatus;
+  teamIds?: string[];
   statusUpdatedBy: string | null;
   statusUpdatedAt: Timestamp | null;
   blockReason: string | null;
@@ -114,7 +150,11 @@ export interface AnimalRecord {
   urgentReason: string;
   latitude: number;
   longitude: number;
+  geohash?: string;
   locationLabel: string;
+  teamId?: string | null;
+  isPrivate?: boolean;
+  isArchived?: boolean;
   medicalCardName: string | null;
   medicalCardMimeType: string | null;
   medicalCardSummary: string | null;
@@ -320,6 +360,75 @@ export function resolveInitialSignupStatus(
   emailVerified: boolean
 ): UserStatus {
   return isBootstrappedAdminEmail(email, emailVerified) ? 'approved' : 'pending';
+}
+
+export function isValidTeamId(id: string | null | undefined): boolean {
+  return typeof id === 'string' && TEAM_ID_REGEX.test(id);
+}
+
+export function resolveUserTeamIds(profile: Pick<UserProfile, 'teamIds'> | null | undefined): string[] {
+  if (!profile || !Array.isArray(profile.teamIds)) return [];
+  return profile.teamIds.filter((id): id is string => typeof id === 'string' && TEAM_ID_REGEX.test(id));
+}
+
+export function normalizeTagNumber(raw: string | null | undefined): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toUpperCase().slice(0, MAX_TAG_NUMBER_LENGTH);
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+/** Alias matching v1 specification for normalizing ear tag / tagNumber values. */
+export function normalizeEarTagId(raw: string | null | undefined): string | null {
+  return normalizeTagNumber(raw);
+}
+
+/**
+ * Resolves the initial/effective teamId for animal creation or editing:
+ * - No user teams -> null
+ * - Explicit selectedTeamId (defined, including null or editing existing card):
+ *   preserves selectedTeamId if user belongs to it (even if deactivated), else null
+ * - Create mode (selectedTeamId === undefined): intersects userTeamIds with activeTeamIds;
+ *   auto-selects ONLY when exactly 1 active team exists, otherwise null.
+ */
+export function resolveInitialTeamId(
+  userTeamIds: readonly string[],
+  activeTeamIds: readonly string[] | ReadonlySet<string>,
+  selectedTeamId?: string | null
+): string | null {
+  const validUserTeams = Array.from(
+    new Set(userTeamIds.filter((id): id is string => isValidTeamId(id)))
+  );
+  if (validUserTeams.length === 0) return null;
+
+  if (selectedTeamId !== undefined) {
+    if (selectedTeamId === null) return null;
+    return validUserTeams.includes(selectedTeamId) ? selectedTeamId : null;
+  }
+
+  const activeSet = activeTeamIds instanceof Set ? activeTeamIds : new Set(activeTeamIds);
+  const activeMemberTeams = validUserTeams.filter((id) => activeSet.has(id));
+  return activeMemberTeams.length === 1 ? activeMemberTeams[0] : null;
+}
+
+/**
+ * Enforces the v1 invariant in form state: clearing teamId to null (or invalid)
+ * always resets isPrivate to false.
+ */
+export function applyTeamIdToPrivacyState<
+  T extends { teamId: string | null; isPrivate: boolean }
+>(state: T, nextTeamId: string | null): T {
+  const normalizedTeamId = nextTeamId && isValidTeamId(nextTeamId) ? nextTeamId : null;
+  if (normalizedTeamId === null) {
+    return {
+      ...state,
+      teamId: null,
+      isPrivate: false
+    };
+  }
+  return {
+    ...state,
+    teamId: normalizedTeamId
+  };
 }
 
 export function normalizeSingleTag(raw: string): string {

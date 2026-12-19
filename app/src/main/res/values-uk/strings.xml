@@ -4,4 +4,36 @@
     <string name="notification_channel_desc">Сповіщення про нових безпритульних собак і котів та термінові потреби прилаштування</string>
     <string name="notif_new_animal_title">Новий запис: %1$s</string>
     <string name="notif_urgent_title">Термінове прилаштування: %1$s</string>
+
+    <!-- PawGuard v1 localization keys -->
+    <string name="filter_all">Усі</string>
+    <string name="filter_my_team">Моя команда</string>
+    <string name="search_this_area">Шукати в цій зоні</string>
+    <string name="map_limit_hint">Показано не всі точки — наблизьте карту</string>
+    <string name="team_none">Без команди</string>
+    <string name="team_only_toggle">Тільки для команди</string>
+    <string name="team_only_hint_off">Видима всім на карті</string>
+    <string name="team_only_hint_on">Лише для учасників «%1$s»</string>
+    <string name="team_only_confirm_public">Картка стане видимою всім користувачам. Зробити публічною?</string>
+    <string name="private_badge_label">Тільки для команди</string>
+    <string name="private_badge_tooltip">Лише для учасників команди</string>
+    <string name="private_share_toast">Посилання відкриється лише учасникам команди</string>
+    <string name="private_access_denied">Ця картка доступна лише учасникам команди</string>
+    <string name="card_not_found">Картку не знайдено</string>
+    <string name="card_load_offline">Немає з’єднання. Спробуйте ще раз</string>
+    <string name="card_archived_banner">Цю картку перенесено в архів як дублікат</string>
+    <string name="claim_team_btn">Взяти під опіку</string>
+    <string name="claim_team_tooltip">Закріпить картку за вашою командою, щоб інші бачили, що ви вже займаєтесь</string>
+    <string name="release_team_action">Зняти опіку</string>
+    <string name="mark_duplicate_action">Позначити як дублікат</string>
+    <string name="mark_duplicate_confirm">Сховати цю картку з карти як повторний запис?</string>
+    <string name="undo_action">Скасувати</string>
+    <string name="my_team_empty">Тут з’являться тварини під опікою вашої команди</string>
+    <string name="admin_teams_helper">Зняття галочки закриє доступ до приватних карток команди. Старі записи залишаться.</string>
+    <string name="admin_team_deactivate_action">Деактивувати</string>
+    <string name="admin_team_reactivate_action">Активувати</string>
+    <string name="admin_team_inactive_badge">Неактивна</string>
+    <string name="admin_teams_limit_warning">Досягнуто ліміт v1 у 50 команд. Нові записи не завантажаться в довідник.</string>
+    <string name="admin_archived_filter">Показати архівні</string>
+    <string name="admin_restore_action">Відновити</string>
 </resources>

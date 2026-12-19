@@ -275,12 +275,18 @@ class PawGuardViewModelTest {
         assertFalse("isSaving must reset after failure", vm.isSaving.value)
         assertEquals("Backend rejected write", snackbars.last())
 
-        // 5. Delete own animal removes it from repository & state
+        // 5. Volunteer cannot physically delete own animal (admin-only per v1 rules), and soft-archives instead
         var deletedFired = false
         vm.deleteAnimal(inFoster) { deletedFired = true }
         advanceUntilIdle()
-        assertTrue("onDeleted should fire for creator", deletedFired)
-        assertFalse(repo.currentAnimals().any { it.id == createdId })
+        assertFalse("Physical delete must be blocked for non-admin volunteers", deletedFired)
+        assertTrue(repo.currentAnimals().any { it.id == createdId })
+
+        var archivedFired = false
+        vm.markAnimalAsDuplicate(inFoster) { archivedFired = true }
+        advanceUntilIdle()
+        assertTrue("onArchived should fire for volunteer soft-archive", archivedFired)
+        assertTrue(repo.currentAnimals().first { it.id == createdId }.isArchived)
     }
 
     @Test

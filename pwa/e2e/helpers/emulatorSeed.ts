@@ -1,3 +1,5 @@
+import { computePublicGeohash6, roundPublicCoordinates } from '../../src/utils/geoV1';
+
 export interface EmulatorAccount {
   email: string;
   password: string;
@@ -5,6 +7,7 @@ export interface EmulatorAccount {
   role?: 'admin' | 'volunteer' | 'viewer';
   status?: 'pending' | 'approved' | 'blocked';
   blockReason?: string;
+  teamIds?: string[];
   seedFirestoreProfile?: boolean;
   emailVerified?: boolean;
 }
@@ -77,6 +80,7 @@ export async function ensureEmulatorUserProfile(
     role?: 'admin' | 'volunteer' | 'viewer';
     status?: 'pending' | 'approved' | 'blocked';
     blockReason?: string;
+    teamIds?: string[];
     preferredLanguage?: 'en' | 'uk';
   } = {}
 ): Promise<void> {
@@ -89,6 +93,7 @@ export async function ensureEmulatorUserProfile(
   const timestampIso = new Date(Date.now() - 1000).toISOString();
   const role = options.role ?? 'volunteer';
   const status = options.status ?? 'approved';
+  const teamIds = options.teamIds ?? [];
   const body = {
     fields: {
       uid: { stringValue: user.uid },
@@ -96,6 +101,11 @@ export async function ensureEmulatorUserProfile(
       email: { stringValue: user.email },
       role: { stringValue: role },
       status: { stringValue: status },
+      teamIds: {
+        arrayValue: {
+          values: teamIds.map((id) => ({ stringValue: id }))
+        }
+      },
       statusUpdatedBy: { stringValue: 'e2e_emulator_seed' },
       statusUpdatedAt: { timestampValue: timestampIso },
       blockReason: { stringValue: options.blockReason ?? '' },
@@ -204,7 +214,8 @@ export async function ensureEmulatorUser(
       displayName: account.displayName ?? 'E2E Web Volunteer',
       role: account.role ?? 'volunteer',
       status: account.status ?? 'approved',
-      blockReason: account.blockReason ?? ''
+      blockReason: account.blockReason ?? '',
+      teamIds: account.teamIds ?? []
     });
   }
 
@@ -254,9 +265,13 @@ export async function seedEmulatorAnimal(animal: {
   status?: 'ON_STREET' | 'IN_SHELTER' | 'IN_FOSTER' | 'PLACED';
   sterilizationStatus?: 'sterilized' | 'not_sterilized' | 'unknown';
   tags?: string[];
+  tagNumber?: string;
   latitude?: number;
   longitude?: number;
   locationLabel?: string;
+  teamId?: string | null;
+  isPrivate?: boolean;
+  isArchived?: boolean;
   createdByUid: string;
   createdByName: string;
   createdByEmail?: string;
@@ -268,6 +283,10 @@ export async function seedEmulatorAnimal(animal: {
     `${firestoreOrigin}/v1/projects/${encodeURIComponent(DEFAULT_PROJECT_ID)}` +
     `/databases/${encodeURIComponent(DEFAULT_DATABASE_ID)}/documents/animals/${encodeURIComponent(animal.id)}`;
 
+  const rawLat = animal.latitude ?? 50.4501;
+  const rawLng = animal.longitude ?? 30.5234;
+  const rounded = roundPublicCoordinates(rawLat, rawLng);
+  const geohash = computePublicGeohash6(rawLat, rawLng);
   const tsIso = new Date(Date.now() - (animal.timestampOffsetMs ?? 5000)).toISOString();
   const fields: Record<string, unknown> = {
     registryScope: { stringValue: 'public_rescue' },
@@ -277,7 +296,7 @@ export async function seedEmulatorAnimal(animal: {
     shelterName: { stringValue: '' },
     age: { stringValue: '2 years' },
     sex: { stringValue: 'UNKNOWN' },
-    tagNumber: { stringValue: '' },
+    tagNumber: { stringValue: animal.tagNumber ?? '' },
     tags: {
       arrayValue: {
         values: (animal.tags ?? []).map((t) => ({ stringValue: t }))
@@ -287,9 +306,13 @@ export async function seedEmulatorAnimal(animal: {
     vaccinations: { arrayValue: {} },
     urgentAdoption: { booleanValue: false },
     urgentReason: { stringValue: '' },
-    latitude: { doubleValue: animal.latitude ?? 50.4501 },
-    longitude: { doubleValue: animal.longitude ?? 30.5234 },
+    latitude: { doubleValue: rounded.latitude },
+    longitude: { doubleValue: rounded.longitude },
+    geohash: { stringValue: geohash },
     locationLabel: { stringValue: animal.locationLabel ?? 'Kyiv Central' },
+    teamId: animal.teamId ? { stringValue: animal.teamId } : { nullValue: null },
+    isPrivate: { booleanValue: Boolean(animal.teamId && animal.isPrivate) },
+    isArchived: { booleanValue: Boolean(animal.isArchived) },
     photoCount: { integerValue: '0' },
     videoCount: { integerValue: '0' },
     createdByUid: { stringValue: animal.createdByUid },
@@ -348,5 +371,70 @@ export async function deleteEmulatorUserProfile(uid: string): Promise<void> {
     );
   }
 }
+
+export async function seedEmulatorTeam(team: {
+  id: string;
+  name: string;
+  isActive?: boolean;
+}): Promise<void> {
+  const firestoreOrigin = normalizeOrigin(DEFAULT_FIRESTORE_HOST);
+  const docUrl =
+    `${firestoreOrigin}/v1/projects/${encodeURIComponent(DEFAULT_PROJECT_ID)}` +
+    `/databases/${encodeURIComponent(DEFAULT_DATABASE_ID)}/documents/teams/${encodeURIComponent(team.id)}`;
+  const tsIso = new Date(Date.now() - 1000).toISOString();
+  const res = await fetch(docUrl, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer owner'
+    },
+    body: JSON.stringify({
+      fields: {
+        name: { stringValue: team.name },
+        isActive: { booleanValue: team.isActive ?? true },
+        createdAt: { timestampValue: tsIso },
+        updatedAt: { timestampValue: tsIso }
+      }
+    })
+  });
+  if (!res.ok) {
+    throw new Error(
+      `Failed to seed Firestore Emulator team teams/${team.id} (HTTP ${res.status}): ${await res.text()}`
+    );
+  }
+}
+
+export async function deleteEmulatorTeam(teamId: string): Promise<void> {
+  const firestoreOrigin = normalizeOrigin(DEFAULT_FIRESTORE_HOST);
+  const docUrl =
+    `${firestoreOrigin}/v1/projects/${encodeURIComponent(DEFAULT_PROJECT_ID)}` +
+    `/databases/${encodeURIComponent(DEFAULT_DATABASE_ID)}/documents/teams/${encodeURIComponent(teamId)}`;
+  const res = await fetch(docUrl, {
+    method: 'DELETE',
+    headers: { Authorization: 'Bearer owner' }
+  });
+  if (!res.ok && res.status !== 404) {
+    throw new Error(
+      `Failed to delete Firestore Emulator team teams/${teamId} (HTTP ${res.status}): ${await res.text()}`
+    );
+  }
+}
+
+export async function deleteEmulatorAnimal(animalId: string): Promise<void> {
+  const firestoreOrigin = normalizeOrigin(DEFAULT_FIRESTORE_HOST);
+  const docUrl =
+    `${firestoreOrigin}/v1/projects/${encodeURIComponent(DEFAULT_PROJECT_ID)}` +
+    `/databases/${encodeURIComponent(DEFAULT_DATABASE_ID)}/documents/animals/${encodeURIComponent(animalId)}`;
+  const res = await fetch(docUrl, {
+    method: 'DELETE',
+    headers: { Authorization: 'Bearer owner' }
+  });
+  if (!res.ok && res.status !== 404) {
+    throw new Error(
+      `Failed to delete Firestore Emulator animal animals/${animalId} (HTTP ${res.status}): ${await res.text()}`
+    );
+  }
+}
+
 
 

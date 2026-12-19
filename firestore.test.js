@@ -34,7 +34,11 @@ function validAnimalPayload(uid, overrides = {}) {
     urgentReason: "Cold weather approaching",
     latitude: 50.4501,
     longitude: 30.5234,
+    geohash: "u8vwz4",
     locationLabel: "Kyiv Central Park",
+    teamId: null,
+    isPrivate: false,
+    isArchived: false,
     photoCount: 3,
     videoCount: 1,
     createdByUid: uid,
@@ -57,6 +61,8 @@ async function seedRoles() {
       displayName: "Admin Lead",
       email: "punkfranuk@gmail.com",
       role: "admin",
+      status: "approved",
+      teamIds: [],
       preferredLanguage: "en",
       createdAt: now,
       updatedAt: now,
@@ -66,6 +72,8 @@ async function seedRoles() {
       displayName: "Olena Volunteer",
       email: "olena@example.com",
       role: "volunteer",
+      status: "approved",
+      teamIds: [],
       preferredLanguage: "uk",
       createdAt: now,
       updatedAt: now,
@@ -75,6 +83,8 @@ async function seedRoles() {
       displayName: "Viewer Guest",
       email: "viewer@example.com",
       role: "viewer",
+      status: "approved",
+      teamIds: [],
       preferredLanguage: "en",
       createdAt: now,
       updatedAt: now,
@@ -154,7 +164,7 @@ test("Users collection: PII isolation, no self-escalation, email spoofing blocke
     })
   );
 
-  // Regular user can register as pending volunteer
+  // Regular user can register as pending volunteer with explicit teamIds: []
   await assertSucceeds(
     newDb.collection("users").doc(OTHER_UID).set({
       uid: OTHER_UID,
@@ -162,6 +172,7 @@ test("Users collection: PII isolation, no self-escalation, email spoofing blocke
       email: "new@example.com",
       role: "volunteer",
       status: "pending",
+      teamIds: [],
       preferredLanguage: "uk",
       createdAt: now,
       updatedAt: now,
@@ -244,9 +255,14 @@ test("Animals collection: role enforcement, scoped queries, shadow field & termi
     )
   );
 
-  // Scoped query succeeds; unfiltered query rejected
+  // Scoped query with limit <= 50 succeeds; unfiltered query without limit rejected
   await assertSucceeds(
-    viewerDb.collection("animals").where("registryScope", "==", "public_rescue").get()
+    viewerDb
+      .collection("animals")
+      .where("isPrivate", "==", false)
+      .where("registryScope", "==", "public_rescue")
+      .limit(50)
+      .get()
   );
   await assertFails(viewerDb.collection("animals").get());
 
@@ -439,14 +455,20 @@ test("Atomic WriteBatch creates animal + media + activity log and cascade delete
 
   await assertSucceeds(createBatch.commit());
 
-  // Atomic cascade delete removing media + animal + audit log in one commit
-  const deleteBatch = volDb.batch();
-  deleteBatch.delete(mediaRef);
-  deleteBatch.delete(animalRef);
-  deleteBatch.set(volDb.collection("activity_logs").doc("batch_log_del"), {
-    actorUid: VOLUNTEER_UID,
-    actorName: "Olena Volunteer",
-    actorRole: "volunteer",
+  // Physical delete is admin-only in v1; volunteer cannot physically delete animals
+  await assertFails(animalRef.delete());
+
+  // Admin executes atomic cascade delete removing media + animal + audit log in one commit
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: "punkfranuk@gmail.com", email_verified: true })
+    .firestore();
+  const deleteBatch = adminDb.batch();
+  deleteBatch.delete(adminDb.collection("animals").doc("batch_animal_1").collection("media").doc("batch_photo_1"));
+  deleteBatch.delete(adminDb.collection("animals").doc("batch_animal_1"));
+  deleteBatch.set(adminDb.collection("activity_logs").doc("batch_log_del"), {
+    actorUid: ADMIN_UID,
+    actorName: "Admin Lead",
+    actorRole: "admin",
     action: "ANIMAL_DELETED",
     targetId: "batch_animal_1",
     targetName: "Patron",
@@ -557,7 +579,12 @@ test("Load test: 10 concurrent users (9 writers x 4 animals x 4 photos + 1 viewe
       viewerDb.collection("animals").doc(`illegal_viewer_${idx}`).set(validAnimalPayload(viewer.uid))
     );
     await assertSucceeds(
-      viewerDb.collection("animals").where("registryScope", "==", "public_rescue").get()
+      viewerDb
+        .collection("animals")
+        .where("isPrivate", "==", false)
+        .where("registryScope", "==", "public_rescue")
+        .limit(50)
+        .get()
     );
   })());
 
@@ -569,7 +596,7 @@ test("Load test: 10 concurrent users (9 writers x 4 animals x 4 photos + 1 viewe
     .authenticatedContext(writers[0].uid, { email: writers[0].email, email_verified: true })
     .firestore();
   const allAnimalsSnap = await assertSucceeds(
-    adminDb.collection("animals").where("registryScope", "==", "public_rescue").get()
+    adminDb.collection("animals").where("registryScope", "==", "public_rescue").limit(50).get()
   );
   assert.equal(allAnimalsSnap.size, 36, "Expected exactly 36 animals from 9 writers x 4");
 
@@ -658,11 +685,15 @@ test("Concurrency contention & collaborator media cascade delete", async () => {
     ),
   ]);
 
-  // Creator (Volunteer 1) cascade-deletes BOTH own media AND collaborator's media + animal cleanly
-  const deleteBatch = volDb.batch();
-  deleteBatch.delete(animalRef.collection("media").doc("m_creator"));
-  deleteBatch.delete(animalRef.collection("media").doc("m_collab"));
-  deleteBatch.delete(animalRef);
+  // Physical delete is admin-only in v1; volunteer cannot delete animal doc
+  await assertFails(animalRef.delete());
+
+  // Admin cascade-deletes BOTH creator's media AND collaborator's media + animal cleanly
+  const adminAnimalRef = adminDb.collection("animals").doc("shared_anm_1");
+  const deleteBatch = adminDb.batch();
+  deleteBatch.delete(adminAnimalRef.collection("media").doc("m_creator"));
+  deleteBatch.delete(adminAnimalRef.collection("media").doc("m_collab"));
+  deleteBatch.delete(adminAnimalRef);
   await assertSucceeds(deleteBatch.commit());
 
   // Confirm zero orphaned media docs remain
@@ -872,8 +903,16 @@ test("RBAC boundary: volunteer cannot delete another volunteer's animal, tamper 
     })
   );
 
-  // Creator volunteer CAN delete their own animal
-  await assertSucceeds(vol1Db.collection("animals").doc("vol1_active").delete());
+  // In v1 physical delete is admin-only; creator volunteer uses soft archive/unarchive instead
+  await assertFails(vol1Db.collection("animals").doc("vol1_active").delete());
+  await assertSucceeds(
+    vol1Db.collection("animals").doc("vol1_active").update({
+      isArchived: true,
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
 });
 
 test("RBAC boundary: Viewer cannot create, update, delete animals/media, or manage user roles/PII", async () => {
@@ -903,9 +942,14 @@ test("RBAC boundary: Viewer cannot create, update, delete animals/media, or mana
 
   const viewerDb = testEnv.authenticatedContext(VIEWER_UID).firestore();
 
-  // Viewer CAN read scoped animals, scoped media, and own user profile
+  // Viewer CAN read scoped public animals (with limit <= 50), scoped media, and own user profile
   await assertSucceeds(
-    viewerDb.collection("animals").where("registryScope", "==", "public_rescue").get()
+    viewerDb
+      .collection("animals")
+      .where("isPrivate", "==", false)
+      .where("registryScope", "==", "public_rescue")
+      .limit(50)
+      .get()
   );
   await assertSucceeds(
     viewerDb
@@ -1422,7 +1466,7 @@ test("RBAC: Dual bootstrapped admins (punkfranuk & testtraveler23), verified-ema
     })
   );
 
-  // Verified punkfranuk@gmail.com auto-bootstraps as admin + approved
+  // Verified punkfranuk@gmail.com auto-bootstraps as admin + approved with explicit teamIds: []
   const punkDb = testEnv
     .authenticatedContext(PUNK_UID, {
       email: "punkfranuk@gmail.com",
@@ -1436,6 +1480,7 @@ test("RBAC: Dual bootstrapped admins (punkfranuk & testtraveler23), verified-ema
       email: "punkfranuk@gmail.com",
       role: "admin",
       status: "approved",
+      teamIds: [],
       preferredLanguage: "en",
       createdAt: now,
       updatedAt: now,
@@ -1469,7 +1514,12 @@ test("RBAC: Dual bootstrapped admins (punkfranuk & testtraveler23), verified-ema
     legacyDb.collection("animals").doc("legacy_anm").set(validAnimalPayload(LEGACY_UID))
   );
   await assertSucceeds(
-    legacyDb.collection("animals").where("registryScope", "==", "public_rescue").get()
+    legacyDb
+      .collection("animals")
+      .where("isPrivate", "==", false)
+      .where("registryScope", "==", "public_rescue")
+      .limit(50)
+      .get()
   );
 });
 
@@ -1596,7 +1646,12 @@ test("RBAC: Pending user blind drop (no reads/updates/deletes, create only with 
     assert.equal(docSnap.data().createdByApprovedUser, false);
 
     const listSnap = await assertSucceeds(
-      readerDb.collection("animals").where("registryScope", "==", "public_rescue").get()
+      readerDb
+        .collection("animals")
+        .where("isPrivate", "==", false)
+        .where("registryScope", "==", "public_rescue")
+        .limit(50)
+        .get()
     );
     assert.ok(
       listSnap.docs.some((d) => d.id === "pending_drop_1"),
@@ -2441,6 +2496,1236 @@ test("Full 39-field animal create & 34-field update + media batch stay well with
     })
   );
 });
+
+// ============================================================================
+// PAWGUARD v1 RULES TEST SUITES (teams, multi-team RBAC, privacy, archiving,
+// private/location, private/contacts, 2+ teams query, missing user doc guard)
+// ============================================================================
+
+test("v1 Teams collection: zero-guest, approved read with limit<=50, admin-only create/update, soft deactivation only", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 3000);
+  const PENDING_UID = "v1_teams_pending";
+  const BLOCKED_UID = "v1_teams_blocked";
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(PENDING_UID).set({
+      uid: PENDING_UID,
+      displayName: "Pending User",
+      email: "pending.teams@example.com",
+      role: "volunteer",
+      status: "pending",
+      teamIds: [],
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("users").doc(BLOCKED_UID).set({
+      uid: BLOCKED_UID,
+      displayName: "Blocked User",
+      email: "blocked.teams@example.com",
+      role: "volunteer",
+      status: "blocked",
+      teamIds: [],
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const pendingDb = testEnv.authenticatedContext(PENDING_UID).firestore();
+  const blockedDb = testEnv.authenticatedContext(BLOCKED_UID).firestore();
+  const viewerDb = testEnv.authenticatedContext(VIEWER_UID).firestore();
+  const volDb = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: "punkfranuk@gmail.com", email_verified: true })
+    .firestore();
+
+  const validTeam = {
+    name: "Kyiv Rescue North",
+    isActive: true,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  // Non-admin cannot create team
+  await assertFails(unauthDb.collection("teams").doc("kyiv_north").set(validTeam));
+  await assertFails(pendingDb.collection("teams").doc("kyiv_north").set(validTeam));
+  await assertFails(blockedDb.collection("teams").doc("kyiv_north").set(validTeam));
+  await assertFails(viewerDb.collection("teams").doc("kyiv_north").set(validTeam));
+  await assertFails(volDb.collection("teams").doc("kyiv_north").set(validTeam));
+
+  // Admin validation errors: bad teamId format, extra PII field, bad name length, non-timestamp
+  await assertFails(adminDb.collection("teams").doc("KyivNorth").set(validTeam));
+  await assertFails(adminDb.collection("teams").doc("kyiv-north").set(validTeam));
+  await assertFails(adminDb.collection("teams").doc("a").set(validTeam));
+  await assertFails(adminDb.collection("teams").doc("a".repeat(41)).set(validTeam));
+  await assertFails(
+    adminDb.collection("teams").doc("kyiv_north").set({ ...validTeam, phone: "+380671112233" })
+  );
+  await assertFails(
+    adminDb.collection("teams").doc("kyiv_north").set({ ...validTeam, name: "X" })
+  );
+  await assertFails(
+    adminDb.collection("teams").doc("kyiv_north").set({ ...validTeam, name: "X".repeat(81) })
+  );
+  await assertFails(
+    adminDb.collection("teams").doc("kyiv_north").set({ ...validTeam, createdAt: "2026-01-01" })
+  );
+
+  // Admin creates valid team
+  await assertSucceeds(adminDb.collection("teams").doc("kyiv_north").set(validTeam));
+
+  // Zero-guest + pending/blocked denied read/list on teams
+  await assertFails(unauthDb.collection("teams").doc("kyiv_north").get());
+  await assertFails(unauthDb.collection("teams").limit(50).get());
+  await assertFails(pendingDb.collection("teams").doc("kyiv_north").get());
+  await assertFails(pendingDb.collection("teams").limit(50).get());
+  await assertFails(blockedDb.collection("teams").doc("kyiv_north").get());
+  await assertFails(blockedDb.collection("teams").limit(50).get());
+
+  // Approved viewer, volunteer, admin can get & list with limit <= 50
+  for (const db of [viewerDb, volDb, adminDb]) {
+    await assertSucceeds(db.collection("teams").doc("kyiv_north").get());
+    await assertSucceeds(db.collection("teams").limit(50).get());
+    await assertFails(db.collection("teams").get()); // missing limit
+    await assertFails(db.collection("teams").limit(51).get()); // over 50
+  }
+
+  // Non-admin cannot update team; admin cannot mutate createdAt or inject extra fields
+  await assertFails(
+    volDb.collection("teams").doc("kyiv_north").update({
+      isActive: false,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    adminDb.collection("teams").doc("kyiv_north").update({
+      createdAt: new Date(Date.now() - 1000),
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    adminDb.collection("teams").doc("kyiv_north").update({
+      contactEmail: "lead@example.com",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Admin soft-deactivates team cleanly; physical delete always denied (even for admin)
+  await assertSucceeds(
+    adminDb.collection("teams").doc("kyiv_north").update({
+      isActive: false,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(adminDb.collection("teams").doc("kyiv_north").delete());
+});
+
+test("v1 Users: explicit teamIds:[] on signup, admin teamIds management (0..50), blocked-admin guard, missing user doc guard", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 3000);
+  const NEW_UID = "v1_new_signup_user";
+  const NO_DOC_UID = "v1_no_profile_doc_user";
+  const BLOCKED_ADMIN_UID = "v1_blocked_admin";
+  const PROMOTED_ADMIN_UID = "v1_promoted_admin";
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(BLOCKED_ADMIN_UID).set({
+      uid: BLOCKED_ADMIN_UID,
+      displayName: "Blocked Admin",
+      email: "blocked.admin@example.com",
+      role: "admin",
+      status: "blocked",
+      teamIds: ["team_a"],
+      preferredLanguage: "en",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("users").doc(PROMOTED_ADMIN_UID).set({
+      uid: PROMOTED_ADMIN_UID,
+      displayName: "Promoted Admin",
+      email: "promoted.v1@example.com",
+      role: "admin",
+      status: "approved",
+      teamIds: [],
+      preferredLanguage: "en",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("teams").doc("team_a").set({
+      name: "Team Alpha",
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("animals").doc("pub_pet").set(validAnimalPayload(VOLUNTEER_UID));
+  });
+
+  const newDb = testEnv.authenticatedContext(NEW_UID).firestore();
+  const noDocDb = testEnv.authenticatedContext(NO_DOC_UID).firestore();
+  const volDb = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
+  const blockedAdminDb = testEnv.authenticatedContext(BLOCKED_ADMIN_UID).firestore();
+  const promotedAdminDb = testEnv.authenticatedContext(PROMOTED_ADMIN_UID).firestore();
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: "punkfranuk@gmail.com", email_verified: true })
+    .firestore();
+
+  // Authenticated user WITHOUT a users/{uid} doc gets clean PERMISSION_DENIED (no rules crash on .data)
+  await assertFails(noDocDb.collection("teams").doc("team_a").get());
+  await assertFails(noDocDb.collection("animals").doc("pub_pet").get());
+  await assertFails(
+    noDocDb.collection("animals").where("isPrivate", "==", false).limit(50).get()
+  );
+  await assertFails(
+    noDocDb.collection("animals").doc("pub_pet").collection("private").doc("location").get()
+  );
+
+  // Signup WITHOUT teamIds, or with non-empty teamIds, or admin/approved fails
+  await assertFails(
+    newDb.collection("users").doc(NEW_UID).set({
+      uid: NEW_UID,
+      displayName: "No TeamIds",
+      email: "new@example.com",
+      role: "volunteer",
+      status: "pending",
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    newDb.collection("users").doc(NEW_UID).set({
+      uid: NEW_UID,
+      displayName: "Sneaky Team",
+      email: "new@example.com",
+      role: "volunteer",
+      status: "pending",
+      teamIds: ["team_a"],
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    newDb.collection("users").doc(NEW_UID).set({
+      uid: NEW_UID,
+      displayName: "Sneaky Admin",
+      email: "new@example.com",
+      role: "admin",
+      status: "approved",
+      teamIds: [],
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Signup WITH explicit teamIds: [] succeeds
+  await assertSucceeds(
+    newDb.collection("users").doc(NEW_UID).set({
+      uid: NEW_UID,
+      displayName: "Clean Signup",
+      email: "new@example.com",
+      role: "volunteer",
+      status: "pending",
+      teamIds: [],
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Volunteer cannot edit own teamIds, role, or status
+  await assertFails(
+    volDb.collection("users").doc(VOLUNTEER_UID).update({
+      teamIds: ["team_a"],
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    volDb.collection("users").doc(VOLUNTEER_UID).update({
+      role: "admin",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Blocked admin doc MUST fail isAdmin() checks (cannot list users or create teams)
+  await assertFails(blockedAdminDb.collection("users").get());
+  await assertFails(
+    blockedAdminDb.collection("teams").doc("team_evil").set({
+      name: "Evil Team",
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Admin updates volunteer teamIds: 1 team, 2+ teams, back to []
+  await assertSucceeds(
+    adminDb.collection("users").doc(VOLUNTEER_UID).update({
+      teamIds: ["team_a"],
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("users").doc(VOLUNTEER_UID).update({
+      teamIds: ["team_a", "team_b", "team_c"],
+      updatedAt: new Date(Date.now() - 700),
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("users").doc(VOLUNTEER_UID).update({
+      teamIds: [],
+      updatedAt: new Date(Date.now() - 600),
+    })
+  );
+
+  // Admin cannot set >50 teamIds or invalid teamId format
+  await assertFails(
+    adminDb.collection("users").doc(VOLUNTEER_UID).update({
+      teamIds: Array.from({ length: 51 }, (_, i) => `team_${i}`),
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    adminDb.collection("users").doc(VOLUNTEER_UID).update({
+      teamIds: ["INVALID-TEAM"],
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Promoted admin can edit OWN teamIds while keeping role: 'admin', cannot demote or delete self
+  await assertSucceeds(
+    promotedAdminDb.collection("users").doc(PROMOTED_ADMIN_UID).update({
+      teamIds: ["team_a", "team_b"],
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertFails(
+    promotedAdminDb.collection("users").doc(PROMOTED_ADMIN_UID).update({
+      role: "volunteer",
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+  await assertFails(promotedAdminDb.collection("users").doc(PROMOTED_ADMIN_UID).delete());
+});
+
+test("v1 Animals: list limit <= 50, strict v1 fields (geohash=6, tagNumber<=32, isPrivate invariant), pending blind-drop & team privacy", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 3000);
+  const PENDING_UID = "v1_anm_pending";
+  const BLOCKED_UID = "v1_anm_blocked";
+  const TEAM_A_VOL = "v1_anm_team_a_vol";
+  const TEAM_B_VOL = "v1_anm_team_b_vol";
+  const EX_MEMBER_VOL = "v1_anm_ex_member";
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(PENDING_UID).set({
+      uid: PENDING_UID,
+      displayName: "Pending Drop",
+      email: "pending.anm@example.com",
+      role: "volunteer",
+      status: "pending",
+      teamIds: [],
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("users").doc(BLOCKED_UID).set({
+      uid: BLOCKED_UID,
+      displayName: "Blocked Vol",
+      email: "blocked.anm@example.com",
+      role: "volunteer",
+      status: "blocked",
+      teamIds: ["team_a"],
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("users").doc(TEAM_A_VOL).set({
+      uid: TEAM_A_VOL,
+      displayName: "Team A Vol",
+      email: "teama@example.com",
+      role: "volunteer",
+      status: "approved",
+      teamIds: ["team_a"],
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("users").doc(TEAM_B_VOL).set({
+      uid: TEAM_B_VOL,
+      displayName: "Team B Vol",
+      email: "teamb@example.com",
+      role: "volunteer",
+      status: "approved",
+      teamIds: ["team_b"],
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("users").doc(EX_MEMBER_VOL).set({
+      uid: EX_MEMBER_VOL,
+      displayName: "Ex Member",
+      email: "ex@example.com",
+      role: "volunteer",
+      status: "approved",
+      teamIds: [], // Removed from team_a
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+    // Public unowned pet + Team A private pet (created by EX_MEMBER_VOL before removal!) + Team B private pet
+    await db.collection("animals").doc("pub_unowned").set(validAnimalPayload(VOLUNTEER_UID));
+    await db.collection("animals").doc("priv_team_a").set(
+      validAnimalPayload(EX_MEMBER_VOL, {
+        teamId: "team_a",
+        isPrivate: true,
+      })
+    );
+    await db.collection("animals").doc("priv_team_b").set(
+      validAnimalPayload(TEAM_B_VOL, {
+        teamId: "team_b",
+        isPrivate: true,
+      })
+    );
+  });
+
+  const volDb = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
+  const teamADb = testEnv.authenticatedContext(TEAM_A_VOL).firestore();
+  const teamBDb = testEnv.authenticatedContext(TEAM_B_VOL).firestore();
+  const exMemberDb = testEnv.authenticatedContext(EX_MEMBER_VOL).firestore();
+  const pendingDb = testEnv.authenticatedContext(PENDING_UID).firestore();
+  const blockedDb = testEnv.authenticatedContext(BLOCKED_UID).firestore();
+  const viewerDb = testEnv.authenticatedContext(VIEWER_UID).firestore();
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: "punkfranuk@gmail.com", email_verified: true })
+    .firestore();
+
+  // List limit enforcement
+  await assertFails(volDb.collection("animals").where("isPrivate", "==", false).get());
+  await assertFails(volDb.collection("animals").where("isPrivate", "==", false).limit(51).get());
+  await assertSucceeds(volDb.collection("animals").where("isPrivate", "==", false).limit(50).get());
+
+  // Schema / invariant failures on create
+  const missingUpdatedAt = validAnimalPayload(VOLUNTEER_UID);
+  delete missingUpdatedAt.updatedAt;
+  await assertFails(volDb.collection("animals").doc("bad_no_upd").set(missingUpdatedAt));
+
+  const missingIsPrivate = validAnimalPayload(VOLUNTEER_UID);
+  delete missingIsPrivate.isPrivate;
+  await assertFails(volDb.collection("animals").doc("bad_no_priv").set(missingIsPrivate));
+
+  await assertFails(
+    volDb.collection("animals").doc("bad_bool").set(validAnimalPayload(VOLUNTEER_UID, { isArchived: "no" }))
+  );
+  await assertFails(
+    volDb.collection("animals").doc("bad_gh_5").set(validAnimalPayload(VOLUNTEER_UID, { geohash: "u8vwz" }))
+  );
+  await assertFails(
+    volDb.collection("animals").doc("bad_gh_7").set(validAnimalPayload(VOLUNTEER_UID, { geohash: "u8vwz4x" }))
+  );
+  await assertFails(
+    volDb.collection("animals").doc("bad_tag_33").set(validAnimalPayload(VOLUNTEER_UID, { tagNumber: "T".repeat(33) }))
+  );
+  await assertFails(
+    volDb.collection("animals").doc("bad_priv_no_team").set(
+      validAnimalPayload(VOLUNTEER_UID, { teamId: null, isPrivate: true })
+    )
+  );
+  await assertFails(
+    volDb.collection("animals").doc("bad_archived_create").set(
+      validAnimalPayload(VOLUNTEER_UID, { isArchived: true })
+    )
+  );
+
+  // Pending blind-drop: allowed ONLY with teamId: null, isPrivate: false, isArchived: false, 6-char geohash
+  await assertSucceeds(
+    pendingDb.collection("animals").doc("pending_ok").set(
+      validAnimalPayload(PENDING_UID, {
+        createdByApprovedUser: false,
+        teamId: null,
+        isPrivate: false,
+        isArchived: false,
+        geohash: "u8vwz4",
+      })
+    )
+  );
+  await assertFails(
+    pendingDb.collection("animals").doc("pending_priv").set(
+      validAnimalPayload(PENDING_UID, {
+        createdByApprovedUser: false,
+        teamId: "team_a",
+        isPrivate: true,
+      })
+    )
+  );
+  await assertFails(
+    pendingDb.collection("animals").doc("pending_team").set(
+      validAnimalPayload(PENDING_UID, {
+        createdByApprovedUser: false,
+        teamId: "team_a",
+        isPrivate: false,
+      })
+    )
+  );
+  await assertFails(pendingDb.collection("animals").doc("pub_unowned").get());
+
+  // Blocked and viewer cannot create or update
+  await assertFails(
+    blockedDb.collection("animals").doc("blocked_create").set(
+      validAnimalPayload(BLOCKED_UID, { teamId: "team_a" })
+    )
+  );
+  await assertFails(
+    viewerDb.collection("animals").doc("viewer_create").set(validAnimalPayload(VIEWER_UID))
+  );
+
+  // Privacy isolation: independent volunteer (and ex-member who created it!) denied team_a private card
+  await assertSucceeds(volDb.collection("animals").doc("pub_unowned").get());
+  await assertFails(volDb.collection("animals").doc("priv_team_a").get());
+  await assertFails(exMemberDb.collection("animals").doc("priv_team_a").get());
+  await assertSucceeds(teamADb.collection("animals").doc("priv_team_a").get());
+  await assertFails(teamADb.collection("animals").doc("priv_team_b").get());
+  await assertSucceeds(teamBDb.collection("animals").doc("priv_team_b").get());
+  await assertSucceeds(adminDb.collection("animals").doc("priv_team_a").get());
+});
+
+test("v1 Multi-team 'My Team' list query: evaluate teamId 'in' query vs parallel single-team fallback for volunteer with 2+ teams", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 4000);
+  const MULTI_VOL = "v1_multi_team_vol";
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(MULTI_VOL).set({
+      uid: MULTI_VOL,
+      displayName: "Multi Team Volunteer",
+      email: "multi@example.com",
+      role: "volunteer",
+      status: "approved",
+      teamIds: ["team_a", "team_b"],
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("animals").doc("anm_a_priv").set(
+      validAnimalPayload(MULTI_VOL, {
+        name: "Alpha Private",
+        teamId: "team_a",
+        isPrivate: true,
+        isArchived: false,
+        updatedAt: new Date(Date.now() - 2000),
+      })
+    );
+    await db.collection("animals").doc("anm_b_priv").set(
+      validAnimalPayload(MULTI_VOL, {
+        name: "Beta Private",
+        teamId: "team_b",
+        isPrivate: true,
+        isArchived: false,
+        updatedAt: new Date(Date.now() - 1000),
+      })
+    );
+    await db.collection("animals").doc("anm_c_priv").set(
+      validAnimalPayload(ADMIN_UID, {
+        name: "Gamma Private",
+        teamId: "team_c",
+        isPrivate: true,
+        isArchived: false,
+        updatedAt: new Date(Date.now() - 500),
+      })
+    );
+  });
+
+  const multiDb = testEnv.authenticatedContext(MULTI_VOL).firestore();
+
+  // 1. Test `where('teamId', 'in', ['team_a', 'team_b'])` query directly against Firestore Emulator rules engine
+  let inQuerySucceeded = false;
+  let inQueryError = null;
+  try {
+    const inSnap = await multiDb
+      .collection("animals")
+      .where("isArchived", "==", false)
+      .where("teamId", "in", ["team_a", "team_b"])
+      .orderBy("updatedAt", "desc")
+      .limit(50)
+      .get();
+    inQuerySucceeded = true;
+    const ids = inSnap.docs.map((d) => d.id).sort();
+    assert.deepEqual(ids, ["anm_a_priv", "anm_b_priv"]);
+  } catch (err) {
+    inQueryError = err && err.message ? err.message : String(err);
+  }
+  console.log(
+    `# Multi-team 'teamId in' query result: ${inQuerySucceeded ? "PASS" : `FAIL (Stage 3 fallback needed: ${inQueryError})`}`
+  );
+
+  // 2. Parallel single-team equality queries MUST always succeed and return both team_a & team_b private cards
+  const [snapA, snapB] = await Promise.all([
+    assertSucceeds(
+      multiDb
+        .collection("animals")
+        .where("isArchived", "==", false)
+        .where("teamId", "==", "team_a")
+        .orderBy("updatedAt", "desc")
+        .limit(50)
+        .get()
+    ),
+    assertSucceeds(
+      multiDb
+        .collection("animals")
+        .where("isArchived", "==", false)
+        .where("teamId", "==", "team_b")
+        .orderBy("updatedAt", "desc")
+        .limit(50)
+        .get()
+    ),
+  ]);
+  assert.deepEqual(snapA.docs.map((d) => d.id), ["anm_a_priv"]);
+  assert.deepEqual(snapB.docs.map((d) => d.id), ["anm_b_priv"]);
+
+  // 3. Querying non-member team_c MUST ALWAYS fail (even with equality or in)
+  await assertFails(
+    multiDb
+      .collection("animals")
+      .where("isArchived", "==", false)
+      .where("teamId", "==", "team_c")
+      .orderBy("updatedAt", "desc")
+      .limit(50)
+      .get()
+  );
+  await assertFails(
+    multiDb
+      .collection("animals")
+      .where("isArchived", "==", false)
+      .where("teamId", "in", ["team_a", "team_c"])
+      .orderBy("updatedAt", "desc")
+      .limit(50)
+      .get()
+  );
+});
+
+test("v1 Animals updates: custody claim guards, archive/undo_action permissions, immutability, and admin-only physical delete", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 4000);
+  const AUTHOR_UID = "v1_upd_author";
+  const OTHER_IND_UID = "v1_upd_other_ind";
+  const TEAM_A_MEMBER = "v1_upd_team_a_member";
+  const TEAM_AB_MEMBER = "v1_upd_team_ab_member";
+  const TEAM_B_ONLY = "v1_upd_team_b_only";
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const users = [
+      { uid: AUTHOR_UID, name: "Author Vol", teamIds: [] },
+      { uid: OTHER_IND_UID, name: "Other Ind Vol", teamIds: [] },
+      { uid: TEAM_A_MEMBER, name: "Team A Member", teamIds: ["team_a"] },
+      { uid: TEAM_AB_MEMBER, name: "Team AB Member", teamIds: ["team_a", "team_b"] },
+      { uid: TEAM_B_ONLY, name: "Team B Only", teamIds: ["team_b"] },
+    ];
+    for (const u of users) {
+      await db.collection("users").doc(u.uid).set({
+        uid: u.uid,
+        displayName: u.name,
+        email: `${u.uid}@example.com`,
+        role: "volunteer",
+        status: "approved",
+        teamIds: u.teamIds,
+        preferredLanguage: "uk",
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    // Unowned active card
+    await db.collection("animals").doc("unowned_active").set(
+      validAnimalPayload(AUTHOR_UID, { teamId: null, isPrivate: false, isArchived: false })
+    );
+    // Unowned archived card
+    await db.collection("animals").doc("unowned_archived").set(
+      validAnimalPayload(AUTHOR_UID, { teamId: null, isPrivate: false, isArchived: true })
+    );
+    // Team A card
+    await db.collection("animals").doc("team_a_card").set(
+      validAnimalPayload(TEAM_A_MEMBER, { teamId: "team_a", isPrivate: false, isArchived: false })
+    );
+  });
+
+  const authorDb = testEnv.authenticatedContext(AUTHOR_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_IND_UID).firestore();
+  const teamADb = testEnv.authenticatedContext(TEAM_A_MEMBER).firestore();
+  const teamABDb = testEnv.authenticatedContext(TEAM_AB_MEMBER).firestore();
+  const teamBDb = testEnv.authenticatedContext(TEAM_B_ONLY).firestore();
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: "punkfranuk@gmail.com", email_verified: true })
+    .firestore();
+
+  const ts = () => new Date(Date.now() - 500);
+
+  // Validation guards on update: isPrivate with teamId: null, tagNumber > 32, bad geohash, immutable createdByUid/createdAt
+  await assertFails(
+    authorDb.collection("animals").doc("unowned_active").update({
+      isPrivate: true,
+      updatedByUid: AUTHOR_UID,
+      updatedByName: "Author Vol",
+      updatedAt: ts(),
+    })
+  );
+  await assertFails(
+    authorDb.collection("animals").doc("unowned_active").update({
+      tagNumber: "Z".repeat(33),
+      updatedByUid: AUTHOR_UID,
+      updatedByName: "Author Vol",
+      updatedAt: ts(),
+    })
+  );
+  await assertFails(
+    authorDb.collection("animals").doc("unowned_active").update({
+      geohash: "bad",
+      updatedByUid: AUTHOR_UID,
+      updatedByName: "Author Vol",
+      updatedAt: ts(),
+    })
+  );
+  await assertFails(
+    authorDb.collection("animals").doc("unowned_active").update({
+      createdByUid: OTHER_IND_UID,
+      updatedByUid: AUTHOR_UID,
+      updatedByName: "Author Vol",
+      updatedAt: ts(),
+    })
+  );
+
+  // Unowned card: other approved volunteer CANNOT change isArchived, CAN edit healthNotes
+  await assertFails(
+    otherDb.collection("animals").doc("unowned_active").update({
+      isArchived: true,
+      updatedByUid: OTHER_IND_UID,
+      updatedByName: "Other Ind Vol",
+      updatedAt: ts(),
+    })
+  );
+  await assertSucceeds(
+    otherDb.collection("animals").doc("unowned_active").update({
+      healthNotes: "Fed and checked today",
+      updatedByUid: OTHER_IND_UID,
+      updatedByName: "Other Ind Vol",
+      updatedAt: ts(),
+    })
+  );
+
+  // Unowned card: author CAN archive (isArchived: true) and unarchive (undo_action: isArchived: false)
+  await assertSucceeds(
+    authorDb.collection("animals").doc("unowned_active").update({
+      isArchived: true,
+      updatedByUid: AUTHOR_UID,
+      updatedByName: "Author Vol",
+      updatedAt: ts(),
+    })
+  );
+  // Other volunteer cannot unarchive either
+  await assertFails(
+    otherDb.collection("animals").doc("unowned_active").update({
+      isArchived: false,
+      updatedByUid: OTHER_IND_UID,
+      updatedByName: "Other Ind Vol",
+      updatedAt: ts(),
+    })
+  );
+  await assertSucceeds(
+    authorDb.collection("animals").doc("unowned_active").update({
+      isArchived: false,
+      updatedByUid: AUTHOR_UID,
+      updatedByName: "Author Vol",
+      updatedAt: ts(),
+    })
+  );
+
+  // Custody claim guards: cannot claim archived unowned card
+  await assertFails(
+    teamADb.collection("animals").doc("unowned_archived").update({
+      teamId: "team_a",
+      updatedByUid: TEAM_A_MEMBER,
+      updatedByName: "Team A Member",
+      updatedAt: ts(),
+    })
+  );
+  // Cannot claim active unowned card with simultaneous isPrivate: true or isArchived: true, or into non-member team
+  await assertFails(
+    teamADb.collection("animals").doc("unowned_active").update({
+      teamId: "team_a",
+      isPrivate: true,
+      updatedByUid: TEAM_A_MEMBER,
+      updatedByName: "Team A Member",
+      updatedAt: ts(),
+    })
+  );
+  await assertFails(
+    teamADb.collection("animals").doc("unowned_active").update({
+      teamId: "team_a",
+      isArchived: true,
+      updatedByUid: TEAM_A_MEMBER,
+      updatedByName: "Team A Member",
+      updatedAt: ts(),
+    })
+  );
+  await assertFails(
+    teamADb.collection("animals").doc("unowned_active").update({
+      teamId: "team_b",
+      updatedByUid: TEAM_A_MEMBER,
+      updatedByName: "Team A Member",
+      updatedAt: ts(),
+    })
+  );
+  // Clean claim into own team_a succeeds
+  await assertSucceeds(
+    teamADb.collection("animals").doc("unowned_active").update({
+      teamId: "team_a",
+      updatedByUid: TEAM_A_MEMBER,
+      updatedByName: "Team A Member",
+      updatedAt: ts(),
+    })
+  );
+
+  // Team-owned card: non-member (team_b_only) fails edits & archive; member archives/unarchives/transfers/releases
+  await assertFails(
+    teamBDb.collection("animals").doc("team_a_card").update({
+      healthNotes: "Unauthorized edit",
+      updatedByUid: TEAM_B_ONLY,
+      updatedByName: "Team B Only",
+      updatedAt: ts(),
+    })
+  );
+  await assertFails(
+    teamBDb.collection("animals").doc("team_a_card").update({
+      isArchived: true,
+      updatedByUid: TEAM_B_ONLY,
+      updatedByName: "Team B Only",
+      updatedAt: ts(),
+    })
+  );
+  await assertSucceeds(
+    teamADb.collection("animals").doc("team_a_card").update({
+      isArchived: true,
+      updatedByUid: TEAM_A_MEMBER,
+      updatedByName: "Team A Member",
+      updatedAt: ts(),
+    })
+  );
+  await assertSucceeds(
+    teamADb.collection("animals").doc("team_a_card").update({
+      isArchived: false,
+      updatedByUid: TEAM_A_MEMBER,
+      updatedByName: "Team A Member",
+      updatedAt: ts(),
+    })
+  );
+  // Member of both team_a and team_b can transfer team_a -> team_b
+  await assertSucceeds(
+    teamABDb.collection("animals").doc("team_a_card").update({
+      teamId: "team_b",
+      updatedByUid: TEAM_AB_MEMBER,
+      updatedByName: "Team AB Member",
+      updatedAt: ts(),
+    })
+  );
+
+  // Physical delete: denied to author, team member, independent volunteer; allowed ONLY to admin
+  await assertFails(authorDb.collection("animals").doc("unowned_archived").delete());
+  await assertFails(teamADb.collection("animals").doc("unowned_active").delete());
+  await assertFails(teamABDb.collection("animals").doc("team_a_card").delete());
+  await assertSucceeds(adminDb.collection("animals").doc("team_a_card").delete());
+});
+
+test("v1 Private subcollection /private/location: role/team isolation, atomic WriteBatch create, pending blind-drop denied, admin-only delete", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 4000);
+  const PENDING_UID = "v1_loc_pending";
+  const BLOCKED_UID = "v1_loc_blocked";
+  const TEAM_A_VOL = "v1_loc_team_a";
+  const TEAM_B_VOL = "v1_loc_team_b";
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(PENDING_UID).set({
+      uid: PENDING_UID,
+      displayName: "Pending",
+      email: "pending.loc@example.com",
+      role: "volunteer",
+      status: "pending",
+      teamIds: [],
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("users").doc(BLOCKED_UID).set({
+      uid: BLOCKED_UID,
+      displayName: "Blocked",
+      email: "blocked.loc@example.com",
+      role: "volunteer",
+      status: "blocked",
+      teamIds: ["team_a"],
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("users").doc(TEAM_A_VOL).set({
+      uid: TEAM_A_VOL,
+      displayName: "Team A",
+      email: "teama.loc@example.com",
+      role: "volunteer",
+      status: "approved",
+      teamIds: ["team_a"],
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("users").doc(TEAM_B_VOL).set({
+      uid: TEAM_B_VOL,
+      displayName: "Team B",
+      email: "teamb.loc@example.com",
+      role: "volunteer",
+      status: "approved",
+      teamIds: ["team_b"],
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await db.collection("animals").doc("pub_loc_pet").set(validAnimalPayload(VOLUNTEER_UID));
+    await db.collection("animals").doc("pub_loc_pet").collection("private").doc("location").set({
+      latitude: 50.450123,
+      longitude: 30.523456,
+      locationLabel: "Exact backyard gate",
+      updatedAt: now,
+    });
+    await db.collection("animals").doc("priv_loc_pet").set(
+      validAnimalPayload(TEAM_A_VOL, { teamId: "team_a", isPrivate: true })
+    );
+    await db.collection("animals").doc("priv_loc_pet").collection("private").doc("location").set({
+      latitude: 50.461111,
+      longitude: 30.512222,
+      locationLabel: "Secret foster yard",
+      updatedAt: now,
+    });
+  });
+
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const pendingDb = testEnv.authenticatedContext(PENDING_UID).firestore();
+  const blockedDb = testEnv.authenticatedContext(BLOCKED_UID).firestore();
+  const viewerDb = testEnv.authenticatedContext(VIEWER_UID).firestore();
+  const volDb = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
+  const teamADb = testEnv.authenticatedContext(TEAM_A_VOL).firestore();
+  const teamBDb = testEnv.authenticatedContext(TEAM_B_VOL).firestore();
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: "punkfranuk@gmail.com", email_verified: true })
+    .firestore();
+
+  // Guest, pending, blocked, and viewer are ALL denied read on private/location (even on public pet)
+  for (const db of [unauthDb, pendingDb, blockedDb, viewerDb]) {
+    await assertFails(db.collection("animals").doc("pub_loc_pet").collection("private").doc("location").get());
+  }
+
+  // Independent approved volunteer reads public pet exact location, denied private team_a exact location
+  await assertSucceeds(volDb.collection("animals").doc("pub_loc_pet").collection("private").doc("location").get());
+  await assertFails(volDb.collection("animals").doc("priv_loc_pet").collection("private").doc("location").get());
+
+  // Team A member reads team_a private location; Team B member denied; Admin reads both
+  await assertSucceeds(teamADb.collection("animals").doc("priv_loc_pet").collection("private").doc("location").get());
+  await assertFails(teamBDb.collection("animals").doc("priv_loc_pet").collection("private").doc("location").get());
+  await assertSucceeds(adminDb.collection("animals").doc("priv_loc_pet").collection("private").doc("location").get());
+
+  // Atomic WriteBatch create of animals/{id} + private/location succeeds for approved volunteer (existsAfter/getAfter)
+  const volBatch = volDb.batch();
+  const batchAnimalRef = volDb.collection("animals").doc("atomic_loc_pet");
+  volBatch.set(batchAnimalRef, validAnimalPayload(VOLUNTEER_UID));
+  volBatch.set(batchAnimalRef.collection("private").doc("location"), {
+    latitude: 50.451234,
+    longitude: 30.524321,
+    locationLabel: "Exact bench #4",
+    updatedAt: new Date(Date.now() - 500),
+  });
+  await assertSucceeds(volBatch.commit());
+
+  // Pending blind-drop MUST NOT write private/location (even inside atomic WriteBatch!)
+  const pendingBatch = pendingDb.batch();
+  const pendingRef = pendingDb.collection("animals").doc("pending_loc_fail");
+  pendingBatch.set(
+    pendingRef,
+    validAnimalPayload(PENDING_UID, { createdByApprovedUser: false, teamId: null, isPrivate: false })
+  );
+  pendingBatch.set(pendingRef.collection("private").doc("location"), {
+    latitude: 50.45,
+    longitude: 30.52,
+    updatedAt: new Date(Date.now() - 500),
+  });
+  await assertFails(pendingBatch.commit());
+
+  // Invalid coords & extra fields rejected
+  await assertFails(
+    volDb.collection("animals").doc("pub_loc_pet").collection("private").doc("location").set({
+      latitude: 999,
+      longitude: 30.52,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    volDb.collection("animals").doc("pub_loc_pet").collection("private").doc("location").set({
+      latitude: 50.45,
+      longitude: 30.52,
+      injected: "nope",
+    })
+  );
+
+  // Non-member cannot overwrite team_a card's private/location
+  await assertFails(
+    teamBDb.collection("animals").doc("priv_loc_pet").collection("private").doc("location").set({
+      latitude: 50.46,
+      longitude: 30.51,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Delete is admin-only
+  await assertFails(volDb.collection("animals").doc("pub_loc_pet").collection("private").doc("location").delete());
+  await assertFails(teamADb.collection("animals").doc("priv_loc_pet").collection("private").doc("location").delete());
+  await assertSucceeds(adminDb.collection("animals").doc("priv_loc_pet").collection("private").doc("location").delete());
+});
+
+test("v1 Private subcollection /private/contacts: strict PII isolation (admin, team members, or unowned creator only)", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 4000);
+  const CREATOR_UID = "v1_contacts_creator";
+  const OTHER_VOL = "v1_contacts_other_vol";
+  const TEAM_A_VOL = "v1_contacts_team_a";
+  const TEAM_B_VOL = "v1_contacts_team_b";
+  const PENDING_UID = "v1_contacts_pending";
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const seeded = [
+      { uid: CREATOR_UID, role: "volunteer", status: "approved", teamIds: [] },
+      { uid: OTHER_VOL, role: "volunteer", status: "approved", teamIds: [] },
+      { uid: TEAM_A_VOL, role: "volunteer", status: "approved", teamIds: ["team_a"] },
+      { uid: TEAM_B_VOL, role: "volunteer", status: "approved", teamIds: ["team_b"] },
+      { uid: PENDING_UID, role: "volunteer", status: "pending", teamIds: [] },
+    ];
+    for (const u of seeded) {
+      await db.collection("users").doc(u.uid).set({
+        uid: u.uid,
+        displayName: u.uid,
+        email: `${u.uid}@example.com`,
+        role: u.role,
+        status: u.status,
+        teamIds: u.teamIds,
+        preferredLanguage: "uk",
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    // Unowned card by CREATOR_UID
+    await db.collection("animals").doc("unowned_pii_pet").set(validAnimalPayload(CREATOR_UID));
+    await db.collection("animals").doc("unowned_pii_pet").collection("private").doc("contacts").set({
+      fosterName: "Iryna Foster",
+      fosterPhone: "+380501112233",
+      fosterAddress: "Lviv, Franka 10",
+      updatedAt: now,
+    });
+    // Team A card (originally created by CREATOR_UID who is NOT in team_a)
+    await db.collection("animals").doc("team_a_pii_pet").set(
+      validAnimalPayload(CREATOR_UID, { teamId: "team_a", isPrivate: false })
+    );
+    await db.collection("animals").doc("team_a_pii_pet").collection("private").doc("contacts").set({
+      adopterName: "Oksana Adopter",
+      adopterPhone: "+380679998877",
+      adopterAddress: "Kyiv, Bandery 5",
+      updatedAt: now,
+    });
+  });
+
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const pendingDb = testEnv.authenticatedContext(PENDING_UID).firestore();
+  const viewerDb = testEnv.authenticatedContext(VIEWER_UID).firestore();
+  const creatorDb = testEnv.authenticatedContext(CREATOR_UID).firestore();
+  const otherVolDb = testEnv.authenticatedContext(OTHER_VOL).firestore();
+  const teamADb = testEnv.authenticatedContext(TEAM_A_VOL).firestore();
+  const teamBDb = testEnv.authenticatedContext(TEAM_B_VOL).firestore();
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: "punkfranuk@gmail.com", email_verified: true })
+    .firestore();
+
+  // On unowned card (teamId == null): ONLY creator and admin can read/write private/contacts
+  await assertSucceeds(creatorDb.collection("animals").doc("unowned_pii_pet").collection("private").doc("contacts").get());
+  await assertSucceeds(adminDb.collection("animals").doc("unowned_pii_pet").collection("private").doc("contacts").get());
+  for (const db of [unauthDb, pendingDb, viewerDb, otherVolDb, teamADb]) {
+    await assertFails(db.collection("animals").doc("unowned_pii_pet").collection("private").doc("contacts").get());
+    await assertFails(
+      db.collection("animals").doc("unowned_pii_pet").collection("private").doc("contacts").set({
+        fosterPhone: "+380000000000",
+        updatedAt: new Date(Date.now() - 500),
+      })
+    );
+  }
+
+  // On team_a card: ONLY team_a members and admin can read/write private/contacts (former non-member creator denied!)
+  await assertSucceeds(teamADb.collection("animals").doc("team_a_pii_pet").collection("private").doc("contacts").get());
+  await assertSucceeds(adminDb.collection("animals").doc("team_a_pii_pet").collection("private").doc("contacts").get());
+  for (const db of [unauthDb, pendingDb, viewerDb, otherVolDb, creatorDb, teamBDb]) {
+    await assertFails(db.collection("animals").doc("team_a_pii_pet").collection("private").doc("contacts").get());
+  }
+
+  // Atomic WriteBatch create animals/{id} + private/contacts succeeds for creator
+  const batch = creatorDb.batch();
+  const newPetRef = creatorDb.collection("animals").doc("atomic_contacts_pet");
+  batch.set(newPetRef, validAnimalPayload(CREATOR_UID));
+  batch.set(newPetRef.collection("private").doc("contacts"), {
+    fosterName: "Petro Foster",
+    fosterPhone: "+380991112233",
+    updatedAt: new Date(Date.now() - 500),
+  });
+  await assertSucceeds(batch.commit());
+
+  // Extra unallowed key rejected
+  await assertFails(
+    creatorDb.collection("animals").doc("unowned_pii_pet").collection("private").doc("contacts").set({
+      fosterName: "Iryna",
+      passportNumber: "AA123456",
+    })
+  );
+
+  // Physical delete is admin-only
+  await assertFails(creatorDb.collection("animals").doc("unowned_pii_pet").collection("private").doc("contacts").delete());
+  await assertFails(teamADb.collection("animals").doc("team_a_pii_pet").collection("private").doc("contacts").delete());
+  await assertSucceeds(adminDb.collection("animals").doc("team_a_pii_pet").collection("private").doc("contacts").delete());
+});
+
+test("v1 Media subcollection: parent privacy and team ownership isolation", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 4000);
+  const TEAM_A_VOL = "v1_media_team_a";
+  const TEAM_B_VOL = "v1_media_team_b";
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(TEAM_A_VOL).set({
+      uid: TEAM_A_VOL,
+      displayName: "Team A Media",
+      email: "teama.m@example.com",
+      role: "volunteer",
+      status: "approved",
+      teamIds: ["team_a"],
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("users").doc(TEAM_B_VOL).set({
+      uid: TEAM_B_VOL,
+      displayName: "Team B Media",
+      email: "teamb.m@example.com",
+      role: "volunteer",
+      status: "approved",
+      teamIds: ["team_b"],
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("animals").doc("priv_media_pet").set(
+      validAnimalPayload(TEAM_A_VOL, { teamId: "team_a", isPrivate: true })
+    );
+    await db.collection("animals").doc("priv_media_pet").collection("media").doc("m_priv").set({
+      animalId: "priv_media_pet",
+      registryScope: "public_rescue",
+      mediaType: "PHOTO",
+      fileName: "priv.jpg",
+      mimeType: "image/jpeg",
+      dataBase64: "iVBORw0KGgo=",
+      uploadedByUid: TEAM_A_VOL,
+      createdAt: now,
+    });
+  });
+
+  const volDb = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
+  const teamADb = testEnv.authenticatedContext(TEAM_A_VOL).firestore();
+  const teamBDb = testEnv.authenticatedContext(TEAM_B_VOL).firestore();
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: "punkfranuk@gmail.com", email_verified: true })
+    .firestore();
+
+  // Independent volunteer and Team B member cannot read or write/delete media of Team A private pet
+  await assertFails(volDb.collection("animals").doc("priv_media_pet").collection("media").doc("m_priv").get());
+  await assertFails(teamBDb.collection("animals").doc("priv_media_pet").collection("media").doc("m_priv").get());
+  await assertFails(
+    teamBDb.collection("animals").doc("priv_media_pet").collection("media").doc("m_b").set({
+      animalId: "priv_media_pet",
+      registryScope: "public_rescue",
+      mediaType: "PHOTO",
+      fileName: "b.jpg",
+      mimeType: "image/jpeg",
+      dataBase64: "iVBORw0KGgo=",
+      uploadedByUid: TEAM_B_VOL,
+      createdAt: now,
+    })
+  );
+  await assertFails(teamBDb.collection("animals").doc("priv_media_pet").collection("media").doc("m_priv").delete());
+
+  // Team A member and admin can read; Team A member can add & delete media
+  await assertSucceeds(teamADb.collection("animals").doc("priv_media_pet").collection("media").doc("m_priv").get());
+  await assertSucceeds(adminDb.collection("animals").doc("priv_media_pet").collection("media").doc("m_priv").get());
+  await assertSucceeds(
+    teamADb.collection("animals").doc("priv_media_pet").collection("media").doc("m_a2").set({
+      animalId: "priv_media_pet",
+      registryScope: "public_rescue",
+      mediaType: "PHOTO",
+      fileName: "a2.jpg",
+      mimeType: "image/jpeg",
+      dataBase64: "iVBORw0KGgo=",
+      uploadedByUid: TEAM_A_VOL,
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(teamADb.collection("animals").doc("priv_media_pet").collection("media").doc("m_a2").delete());
+});
+
+test("v1 Direct animal get(): missing document returns exists=false for approved users while still blocking guests/pending", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 3000);
+  const PENDING_UID = "v1_missing_pending_user";
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(PENDING_UID).set({
+      uid: PENDING_UID,
+      displayName: "Pending User",
+      email: "pending.missing@example.com",
+      role: "volunteer",
+      status: "pending",
+      teamIds: [],
+      preferredLanguage: "uk",
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const pendingDb = testEnv.authenticatedContext(PENDING_UID).firestore();
+  const viewerDb = testEnv.authenticatedContext(VIEWER_UID).firestore();
+  const volDb = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
+
+  // Guest and pending users still cannot probe non-existent animal IDs
+  await assertFails(unauthDb.collection("animals").doc("nonexistent_animal_xyz").get());
+  await assertFails(pendingDb.collection("animals").doc("nonexistent_animal_xyz").get());
+
+  // Approved viewer and volunteer get an empty snapshot (exists === false) so client renders card_not_found
+  const viewerSnap = await assertSucceeds(viewerDb.collection("animals").doc("nonexistent_animal_xyz").get());
+  assert.equal(viewerSnap.exists, false);
+  const volSnap = await assertSucceeds(volDb.collection("animals").doc("nonexistent_animal_xyz").get());
+  assert.equal(volSnap.exists, false);
+});
+
 
 
 

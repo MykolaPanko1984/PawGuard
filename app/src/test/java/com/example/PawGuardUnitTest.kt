@@ -111,7 +111,7 @@ class PawGuardUnitTest {
         assertTrue(PawGuardViewModel.canEditAnimal(UserRole.ADMIN, "u1", otherPlaced))
 
         assertTrue(PawGuardViewModel.canDeleteAnimal(UserRole.ADMIN, "u1", otherPlaced))
-        assertTrue(PawGuardViewModel.canDeleteAnimal(UserRole.VOLUNTEER, "u1", ownStreet))
+        assertFalse(PawGuardViewModel.canDeleteAnimal(UserRole.VOLUNTEER, "u1", ownStreet))
         assertFalse(PawGuardViewModel.canDeleteAnimal(UserRole.VOLUNTEER, "u1", otherPlaced))
 
         assertFalse(PawGuardViewModel.canChangeStatus(UserRole.VIEWER, ownStreet))

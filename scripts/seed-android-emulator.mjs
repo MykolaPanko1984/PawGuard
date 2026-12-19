@@ -158,6 +158,7 @@ async function ensureUserProfile(firestoreOrigin, user, account) {
       email: { stringValue: user.email },
       role: { stringValue: account.role },
       status: { stringValue: account.status },
+      teamIds: { arrayValue: { values: [] } },
       statusUpdatedBy: { stringValue: 'e2e_emulator_seed' },
       statusUpdatedAt: { timestampValue: timestampIso },
       blockReason: { stringValue: account.blockReason ?? '' },

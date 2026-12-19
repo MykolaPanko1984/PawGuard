@@ -19,6 +19,8 @@ import com.example.model.UserStatus
 import com.example.model.WriteOutcome
 import com.example.model.buildNextUpdateHistory
 import com.example.model.isBootstrappedAdminEmail
+import com.example.model.isValidTeamId
+import com.example.model.normalizeEarTagId
 import com.example.model.sanitizeAnimalTags
 import com.example.model.syncSterilizationTags
 import com.google.firebase.Firebase
@@ -55,14 +57,132 @@ data class AnimalsSnapshotResult(
 
 class PawGuardRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth = Firebase.auth,
+    val v1Cache: PawGuardV1Cache = PawGuardV1Cache()
 ) : PawGuardRepositoryContract {
     constructor(context: Context) : this(createConfiguredFirestore(context))
+
+    val v1DataSource: PawGuardV1DataSource = PawGuardV1DataSource(db = db, auth = auth, cache = v1Cache)
+
+    private val authStateListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+        v1Cache.onAuthUidChanged(firebaseAuth.currentUser?.uid)
+    }
+
+    init {
+        auth.addAuthStateListener(authStateListener)
+    }
+
+    override fun syncV1Session(uid: String?, teamIds: List<String>?): Boolean =
+        v1Cache.syncSession(uid, teamIds)
+
+    override fun clearV1Caches() {
+        v1Cache.clearAll()
+    }
+
+    override suspend fun loadTeamsDirectory(
+        userTeamIds: List<String>?,
+        forceRefresh: Boolean
+    ): Result<Map<String, TeamBadgeInfo>> =
+        v1DataSource.loadTeamsDirectory(userTeamIds = userTeamIds, forceRefresh = forceRefresh)
+
+    override suspend fun fetchPublicAnimalsInArea(
+        centerLatitude: Double,
+        centerLongitude: Double,
+        radiusMeters: Double,
+        userTeamIds: List<String>?,
+        forceRefresh: Boolean,
+        respectCooldown: Boolean
+    ): Result<V1AnimalsQueryResult> = v1DataSource.fetchPublicAnimalsInArea(
+        centerLatitude = centerLatitude,
+        centerLongitude = centerLongitude,
+        radiusMeters = radiusMeters,
+        userTeamIds = userTeamIds,
+        forceRefresh = forceRefresh,
+        respectCooldown = respectCooldown
+    )
+
+    override suspend fun fetchMyTeamAnimals(
+        userTeamIds: List<String>,
+        forceRefresh: Boolean
+    ): Result<V1AnimalsQueryResult> =
+        v1DataSource.fetchMyTeamAnimals(userTeamIds = userTeamIds, forceRefresh = forceRefresh)
+
+    override suspend fun getAnimalById(animalId: String): DirectAnimalLookupResult =
+        v1DataSource.getAnimalById(animalId)
+
+    override suspend fun claimAnimalToTeam(
+        animalId: String,
+        teamId: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> =
+        v1DataSource.claimAnimalToTeam(animalId, teamId, actorRole, isOnline)
+
+    override suspend fun releaseAnimalFromTeam(
+        animalId: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> =
+        v1DataSource.releaseAnimalFromTeam(animalId, actorRole, isOnline)
+
+    override suspend fun markDuplicate(
+        animalId: String,
+        animalName: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> =
+        v1DataSource.markDuplicate(animalId, animalName, actorRole, isOnline)
+
+    override suspend fun restoreAnimal(
+        animalId: String,
+        animalName: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> =
+        v1DataSource.restoreAnimal(animalId, animalName, actorRole, isOnline)
+
+    override suspend fun updateUserTeams(
+        targetUser: UserProfile,
+        teamIds: List<String>,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> =
+        v1DataSource.updateUserTeams(targetUser, teamIds, actorRole, isOnline)
+
+    override suspend fun createTeam(
+        teamId: String,
+        name: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> =
+        v1DataSource.createTeam(teamId, name, actorRole, isOnline)
+
+    override suspend fun updateTeam(
+        teamId: String,
+        name: String,
+        isActive: Boolean,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> =
+        v1DataSource.updateTeam(teamId, name, isActive, actorRole, isOnline)
+
+    override suspend fun listArchivedAnimalsForAdmin(
+        pageLimit: Long
+    ): Result<List<AnimalRecord>> =
+        v1DataSource.listArchivedAnimalsForAdmin(pageLimit)
+
+    override suspend fun findUserByExactEmailForAdmin(email: String): Result<UserProfile?> =
+        v1DataSource.findUserByExactEmailForAdmin(email)
+
+    override suspend fun listUsersForAdminBounded(
+        pageLimit: Long
+    ): Result<List<UserProfile>> =
+        v1DataSource.listUsersForAdminBounded(pageLimit)
 
     companion object {
         private const val TAG = "PawGuardRepo"
         private const val ONLINE_WRITE_TIMEOUT_MS = 6_000L
-        private const val MAX_ANIMALS_QUERY_LIMIT = 500L
+        private const val MAX_ANIMALS_QUERY_LIMIT = 50L
         private const val MAX_ACTIVITY_LOGS_QUERY_LIMIT = 60L
 
         fun createConfiguredFirestore(context: Context): FirebaseFirestore {
@@ -207,11 +327,13 @@ class PawGuardRepository(
                     "email" to email,
                     "role" to initialRole,
                     "status" to initialStatus,
+                    "teamIds" to emptyList<String>(),
                     "preferredLanguage" to lang,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 docRef.set(payload).await()
+                v1Cache.syncSession(uid, emptyList())
                 Result.success(
                     UserProfileBootstrapResult(
                         profile = UserProfile(
@@ -221,6 +343,7 @@ class PawGuardRepository(
                             email = email,
                             role = initialRole,
                             status = initialStatus,
+                            teamIds = emptyList(),
                             preferredLanguage = lang
                         ),
                         isNewUser = true
@@ -242,12 +365,14 @@ class PawGuardRepository(
         emitAll(
             docRef.snapshots()
                 .map { snapshot ->
-                    if (snapshot.exists()) {
+                    val parsed = if (snapshot.exists()) {
                         snapshot.toObject(
                             UserProfile::class.java,
                             DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                         )
                     } else null
+                    v1Cache.syncSession(uid, parsed?.teamIds ?: emptyList())
+                    parsed
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -365,15 +490,16 @@ class PawGuardRepository(
         val uid = requireUserId()
         val path = "animals"
         val query = db.collection("animals")
-            .whereEqualTo("registryScope", REGISTRY_SCOPE_PUBLIC)
+            .whereEqualTo("isArchived", false)
+            .whereEqualTo("isPrivate", false)
+            .orderBy("updatedAt", Query.Direction.DESCENDING)
             .limit(MAX_ANIMALS_QUERY_LIMIT)
         emitAll(
             query.snapshots(MetadataChanges.INCLUDE)
                 .map { snapshot ->
-                    val list = snapshot.toObjects(
-                        AnimalRecord::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedByDescending { it.updatedAt?.seconds ?: it.createdAt?.seconds ?: 0L }
+                    val list = snapshot.documents
+                        .mapNotNull { it.toSafeAnimalRecord() }
+                        .sortedByDescending { it.updatedAt?.seconds ?: it.createdAt?.seconds ?: 0L }
                     AnimalsSnapshotResult(
                         animals = list,
                         isFromCache = snapshot.metadata.isFromCache,
@@ -392,10 +518,9 @@ class PawGuardRepository(
                     }
                     if (isQuotaExceededError(error)) {
                         val cached = try {
-                            query.get(Source.CACHE).await().toObjects(
-                                AnimalRecord::class.java,
-                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                            ).sortedByDescending { it.updatedAt?.seconds ?: it.createdAt?.seconds ?: 0L }
+                            query.get(Source.CACHE).await().documents
+                                .mapNotNull { it.toSafeAnimalRecord() }
+                                .sortedByDescending { it.updatedAt?.seconds ?: it.createdAt?.seconds ?: 0L }
                         } catch (_: Exception) {
                             emptyList()
                         }
@@ -527,7 +652,38 @@ class PawGuardRepository(
             val syncedTags = syncSterilizationTags(sanitizeAnimalTags(animal.tags), resolvedSterilization)
             val actorEmail = (auth.currentUser?.email ?: "").trim().lowercase().take(150)
 
-            val payload = buildMap<String, Any> {
+            val exactLat = animal.safeLatitude()
+            val exactLon = animal.safeLongitude()
+            val roundedCoords = roundPublicCoordinates(exactLat, exactLon)
+            val geohash = computePublicGeohash6(exactLat, exactLon)
+            val resolvedTeamId = if (createdByApprovedUser) {
+                animal.teamId?.takeIf { isValidTeamId(it) }
+            } else {
+                null
+            }
+            val resolvedIsPrivate = if (resolvedTeamId != null) animal.isPrivate else false
+            val normalizedTag = normalizeEarTagId(animal.tagNumber)
+
+            val adopterName = if (animal.resolvedStatus() == AnimalStatus.PLACED) {
+                animal.adopterName.trim().take(120)
+            } else ""
+            val adopterPhone = if (animal.resolvedStatus() == AnimalStatus.PLACED) {
+                animal.adopterPhone.trim().take(40)
+            } else ""
+            val adopterAddress = if (animal.resolvedStatus() == AnimalStatus.PLACED) {
+                animal.adopterAddress.trim().take(250)
+            } else ""
+            val fosterName = if (animal.resolvedStatus() == AnimalStatus.IN_FOSTER) {
+                animal.fosterName.trim().take(120)
+            } else ""
+            val fosterPhone = if (animal.resolvedStatus() == AnimalStatus.IN_FOSTER) {
+                animal.fosterPhone.trim().take(40)
+            } else ""
+            val fosterAddress = if (animal.resolvedStatus() == AnimalStatus.IN_FOSTER) {
+                animal.fosterAddress.trim().take(250)
+            } else ""
+
+            val payload = buildMap<String, Any?> {
                 put("registryScope", REGISTRY_SCOPE_PUBLIC)
                 put("name", cleanName)
                 put("species", animal.resolvedSpecies().name)
@@ -540,66 +696,28 @@ class PawGuardRepository(
                         ""
                     }
                 )
-                put(
-                    "adopterName",
-                    if (animal.resolvedStatus() == AnimalStatus.PLACED) {
-                        animal.adopterName.trim().take(120)
-                    } else {
-                        ""
-                    }
-                )
-                put(
-                    "adopterPhone",
-                    if (animal.resolvedStatus() == AnimalStatus.PLACED) {
-                        animal.adopterPhone.trim().take(40)
-                    } else {
-                        ""
-                    }
-                )
-                put(
-                    "adopterAddress",
-                    if (animal.resolvedStatus() == AnimalStatus.PLACED) {
-                        animal.adopterAddress.trim().take(250)
-                    } else {
-                        ""
-                    }
-                )
-                put(
-                    "fosterName",
-                    if (animal.resolvedStatus() == AnimalStatus.IN_FOSTER) {
-                        animal.fosterName.trim().take(120)
-                    } else {
-                        ""
-                    }
-                )
-                put(
-                    "fosterPhone",
-                    if (animal.resolvedStatus() == AnimalStatus.IN_FOSTER) {
-                        animal.fosterPhone.trim().take(40)
-                    } else {
-                        ""
-                    }
-                )
-                put(
-                    "fosterAddress",
-                    if (animal.resolvedStatus() == AnimalStatus.IN_FOSTER) {
-                        animal.fosterAddress.trim().take(250)
-                    } else {
-                        ""
-                    }
-                )
+                put("adopterName", adopterName)
+                put("adopterPhone", adopterPhone)
+                put("adopterAddress", adopterAddress)
+                put("fosterName", fosterName)
+                put("fosterPhone", fosterPhone)
+                put("fosterAddress", fosterAddress)
                 put("age", animal.age.trim().take(40))
                 put("sex", animal.resolvedSex().name)
                 put("sterilizationStatus", resolvedSterilization.wireValue)
-                put("tagNumber", animal.tagNumber.trim().take(60))
+                put("tagNumber", normalizedTag)
                 put("tags", syncedTags)
                 put("healthNotes", animal.healthNotes.trim().take(2000))
                 put("vaccinations", animal.vaccinations.map { it.trim().take(100) }.filter { it.isNotEmpty() }.take(30))
                 put("urgentAdoption", animal.urgentAdoption)
                 put("urgentReason", animal.urgentReason.trim().take(300))
-                put("latitude", animal.safeLatitude())
-                put("longitude", animal.safeLongitude())
+                put("latitude", roundedCoords.latitude)
+                put("longitude", roundedCoords.longitude)
+                put("geohash", geohash)
                 put("locationLabel", animal.locationLabel.trim().take(200))
+                put("teamId", resolvedTeamId)
+                put("isPrivate", resolvedIsPrivate)
+                put("isArchived", false)
                 animal.medicalCardName?.takeIf { it.isNotBlank() }?.let { put("medicalCardName", it.take(150)) }
                 animal.medicalCardMimeType?.takeIf { it.isNotBlank() }?.let { put("medicalCardMimeType", it.take(80)) }
                 animal.medicalCardSummary?.takeIf { it.isNotBlank() }?.let { put("medicalCardSummary", it.take(3000)) }
@@ -621,6 +739,36 @@ class PawGuardRepository(
             val docRef = db.collection("animals").document(docId)
             val batch = db.batch()
             batch.set(docRef, payload)
+
+            // Pending blind-drop users MUST NOT write private/location or private/contacts per firestore.rules.
+            if (createdByApprovedUser) {
+                batch.set(
+                    docRef.collection("private").document("location"),
+                    mapOf<String, Any?>(
+                        "latitude" to exactLat,
+                        "longitude" to exactLon,
+                        "locationLabel" to animal.locationLabel.trim().take(200).ifEmpty { null },
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                val hasPrivateContacts = adopterName.isNotEmpty() || adopterPhone.isNotEmpty() ||
+                    adopterAddress.isNotEmpty() || fosterName.isNotEmpty() ||
+                    fosterPhone.isNotEmpty() || fosterAddress.isNotEmpty()
+                if (hasPrivateContacts) {
+                    batch.set(
+                        docRef.collection("private").document("contacts"),
+                        mapOf<String, Any?>(
+                            "adopterName" to adopterName.ifEmpty { null },
+                            "adopterPhone" to adopterPhone.ifEmpty { null },
+                            "adopterAddress" to adopterAddress.ifEmpty { null },
+                            "fosterName" to fosterName.ifEmpty { null },
+                            "fosterPhone" to fosterPhone.ifEmpty { null },
+                            "fosterAddress" to fosterAddress.ifEmpty { null },
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+            }
 
             for (draft in mediaDrafts) {
                 val mediaPayload = buildMap<String, Any> {
@@ -659,6 +807,7 @@ class PawGuardRepository(
             val outcome = executeOfflineAwareWrite(isOnline) {
                 batch.commit()
             }
+            v1Cache.invalidateAnimalLists()
 
             Result.success(docId to outcome)
         } catch (e: CancellationException) {
@@ -755,15 +904,25 @@ class PawGuardRepository(
                 put("age", animal.age.trim().take(40))
                 put("sex", animal.resolvedSex().name)
                 put("sterilizationStatus", resolvedSterilization.wireValue)
-                put("tagNumber", animal.tagNumber.trim().take(60))
+                val exactLat = animal.safeLatitude()
+                val exactLon = animal.safeLongitude()
+                val roundedCoords = roundPublicCoordinates(exactLat, exactLon)
+                val geohash = computePublicGeohash6(exactLat, exactLon)
+                val resolvedTeamId = animal.teamId?.takeIf { isValidTeamId(it) }
+                val resolvedIsPrivate = if (resolvedTeamId != null) animal.isPrivate else false
+                put("tagNumber", normalizeEarTagId(animal.tagNumber))
                 put("tags", syncedTags)
                 put("healthNotes", animal.healthNotes.trim().take(2000))
                 put("vaccinations", animal.vaccinations.map { it.trim().take(100) }.filter { it.isNotEmpty() }.take(30))
                 put("urgentAdoption", animal.urgentAdoption)
                 put("urgentReason", animal.urgentReason.trim().take(300))
-                put("latitude", animal.safeLatitude())
-                put("longitude", animal.safeLongitude())
+                put("latitude", roundedCoords.latitude)
+                put("longitude", roundedCoords.longitude)
+                put("geohash", geohash)
                 put("locationLabel", animal.locationLabel.trim().take(200))
+                put("teamId", resolvedTeamId)
+                put("isPrivate", resolvedIsPrivate)
+                put("isArchived", animal.isArchived)
                 put("medicalCardName", animal.medicalCardName?.trim()?.takeIf { it.isNotEmpty() }?.take(150))
                 put("medicalCardMimeType", animal.medicalCardMimeType?.trim()?.takeIf { it.isNotEmpty() }?.take(80))
                 put("medicalCardSummary", animal.medicalCardSummary?.trim()?.takeIf { it.isNotEmpty() }?.take(3000))
@@ -790,6 +949,15 @@ class PawGuardRepository(
             val docRef = db.collection("animals").document(animal.id)
             val batch = db.batch()
             batch.update(docRef, updates)
+            batch.set(
+                docRef.collection("private").document("location"),
+                mapOf<String, Any?>(
+                    "latitude" to animal.safeLatitude(),
+                    "longitude" to animal.safeLongitude(),
+                    "locationLabel" to animal.locationLabel.trim().take(200).ifEmpty { null },
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
 
             for (mediaIdToRemove in removedMediaIds.distinct()) {
                 val cleanId = mediaIdToRemove.trim()
@@ -835,6 +1003,7 @@ class PawGuardRepository(
             val outcome = executeOfflineAwareWrite(isOnline) {
                 batch.commit()
             }
+            v1Cache.invalidateAnimalLists()
 
             if (appContext != null) {
                 removedLocalPaths.forEach { localPath ->
@@ -950,6 +1119,7 @@ class PawGuardRepository(
             val outcome = executeOfflineAwareWrite(isOnline) {
                 batch.commit()
             }
+            v1Cache.invalidateAnimalLists()
             Result.success(outcome)
         } catch (e: CancellationException) {
             throw e
@@ -973,6 +1143,8 @@ class PawGuardRepository(
             require(latitude.isFinite() && longitude.isFinite()) { "Coordinates must be finite" }
             val safeLat = latitude.coerceIn(-85.0, 85.0)
             val safeLon = longitude.coerceIn(-180.0, 180.0)
+            val roundedCoords = roundPublicCoordinates(safeLat, safeLon)
+            val geohash = computePublicGeohash6(safeLat, safeLon)
             val actorName = currentDisplayName().take(80)
 
             val docRef = db.collection("animals").document(animal.id)
@@ -980,8 +1152,9 @@ class PawGuardRepository(
             batch.update(
                 docRef,
                 mapOf(
-                    "latitude" to safeLat,
-                    "longitude" to safeLon,
+                    "latitude" to roundedCoords.latitude,
+                    "longitude" to roundedCoords.longitude,
+                    "geohash" to geohash,
                     "updatedByUid" to uid,
                     "updatedByName" to actorName,
                     "updatedAt" to FieldValue.serverTimestamp(),
@@ -990,6 +1163,15 @@ class PawGuardRepository(
                         fallbackActorUid = uid,
                         fallbackActorName = actorName
                     ).map { it.toFirestoreMap() }
+                )
+            )
+            batch.set(
+                docRef.collection("private").document("location"),
+                mapOf<String, Any?>(
+                    "latitude" to safeLat,
+                    "longitude" to safeLon,
+                    "locationLabel" to animal.locationLabel.trim().take(200).ifEmpty { null },
+                    "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
             val logId = "log_${UUID.randomUUID().toString().replace("-", "").take(16)}"
@@ -1002,12 +1184,18 @@ class PawGuardRepository(
                     action = ActivityAction.ANIMAL_UPDATED,
                     targetId = animal.id,
                     targetName = animal.name,
-                    details = String.format(java.util.Locale.US, "Moved map pin to %.5f, %.5f", safeLat, safeLon)
+                    details = String.format(
+                        java.util.Locale.US,
+                        "Moved map pin to ~%.3f, %.3f",
+                        roundedCoords.latitude,
+                        roundedCoords.longitude
+                    )
                 )
             )
             val outcome = executeOfflineAwareWrite(isOnline) {
                 batch.commit()
             }
+            v1Cache.invalidateAnimalLists()
             Result.success(outcome)
         } catch (e: CancellationException) {
             throw e
@@ -1070,6 +1258,7 @@ class PawGuardRepository(
             val outcome = executeOfflineAwareWrite(isOnline) {
                 batch.commit()
             }
+            v1Cache.invalidateAnimalLists()
 
             if (appContext != null) {
                 localPathsToDelete.forEach { localPath ->

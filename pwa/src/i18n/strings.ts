@@ -250,6 +250,68 @@ export interface PwaStrings {
   welcomeVerificationStatusSent: string;
   welcomeVerificationStatusConfirmFirst: string;
   welcomeVerificationStatusFallback: string;
+  // PawGuard v1 teams, geo search, privacy, archive & admin (exact spec keys + supporting labels)
+  filter_all: string;
+  filter_my_team: string;
+  search_this_area: string;
+  map_limit_hint: string;
+  team_none: string;
+  team_only_toggle: string;
+  team_only_hint_off: string;
+  team_only_hint_on: string;
+  team_only_confirm_public: string;
+  private_badge_label: string;
+  private_badge_tooltip: string;
+  private_share_toast: string;
+  private_access_denied: string;
+  card_not_found: string;
+  card_load_offline: string;
+  card_archived_banner: string;
+  claim_team_btn: string;
+  claim_team_tooltip: string;
+  release_team_action: string;
+  mark_duplicate_action: string;
+  mark_duplicate_confirm: string;
+  undo_action: string;
+  my_team_empty: string;
+  admin_teams_helper: string;
+  admin_team_deactivate_action: string;
+  admin_team_reactivate_action: string;
+  admin_team_inactive_badge: string;
+  admin_teams_limit_warning: string;
+  admin_archived_filter: string;
+  admin_restore_action: string;
+  // Supporting UI labels (UK/EN, zero hardcoded text)
+  teamLabel: string;
+  makePublicAction: string;
+  copyLinkAction: string;
+  backToMapAction: string;
+  chooseTeamTitle: string;
+  moreActionsLabel: string;
+  detailsSectionTitle: string;
+  adminTeamsTitle: string;
+  adminCreateTeamAction: string;
+  adminTeamIdLabel: string;
+  adminTeamNameLabel: string;
+  adminRenameAction: string;
+  adminEditTeamsAction: string;
+  adminArchivedEmpty: string;
+  adminEmailLookupPlaceholder: string;
+  adminFindUserAction: string;
+  adminShowAllUsersAction: string;
+  adminSelfDemoteBlocked: string;
+  retryAction: string;
+  confirmAction: string;
+  earTagIdLabel: string;
+  earTagIdPlaceholder: string;
+  teamClaimedSuccess: string;
+  teamReleasedSuccess: string;
+  duplicateArchivedToast: string;
+  cardRestoredToast: string;
+  adminTeamIdInvalidError: string;
+  adminTeamNameInvalidError: string;
+  adminNoTeamsYet: string;
+  adminUserNotFoundByEmail: string;
 }
 
 export const EN_STRINGS: PwaStrings = {
@@ -554,7 +616,67 @@ export const EN_STRINGS: PwaStrings = {
   welcomeVerificationStatusSent: 'Verification email sent',
   welcomeVerificationStatusConfirmFirst: 'Confirm your email link first',
   welcomeVerificationStatusFallback:
-    'If the email does not arrive, write directly to the administrator below'
+    'If the email does not arrive, write directly to the administrator below',
+  filter_all: 'All',
+  filter_my_team: 'My team',
+  search_this_area: 'Search this area',
+  map_limit_hint: 'Not all spots shown — zoom in',
+  team_none: 'No team',
+  team_only_toggle: 'Team only',
+  team_only_hint_off: 'Visible to everyone on the map',
+  team_only_hint_on: 'Only {team} members can see this',
+  team_only_confirm_public: 'This card will become visible to everyone. Make it public?',
+  private_badge_label: 'Team only',
+  private_badge_tooltip: 'Team members only',
+  private_share_toast: 'Link opens for team members only',
+  private_access_denied: 'This card is available to team members only',
+  card_not_found: 'Card not found',
+  card_load_offline: 'No connection. Please try again',
+  card_archived_banner: 'This card was archived as a duplicate',
+  claim_team_btn: 'Take under care',
+  claim_team_tooltip: "Assigns this animal to your team so others know it's being handled",
+  release_team_action: 'Release from team',
+  mark_duplicate_action: 'Mark as duplicate',
+  mark_duplicate_confirm: 'Hide this card from the map as a duplicate?',
+  undo_action: 'Undo',
+  my_team_empty: 'Animals managed by your team will appear here',
+  admin_teams_helper: "Unchecking removes access to the team's private cards. Existing records stay intact.",
+  admin_team_deactivate_action: 'Deactivate',
+  admin_team_reactivate_action: 'Reactivate',
+  admin_team_inactive_badge: 'Inactive',
+  admin_teams_limit_warning: "Reached the v1 limit of 50 teams. Extra entries won't load into the directory.",
+  admin_archived_filter: 'Show archived',
+  admin_restore_action: 'Restore',
+  teamLabel: 'Team',
+  makePublicAction: 'Make public',
+  copyLinkAction: 'Copy link',
+  backToMapAction: 'Back to map',
+  chooseTeamTitle: 'Choose team',
+  moreActionsLabel: 'More actions',
+  detailsSectionTitle: 'Details',
+  adminTeamsTitle: 'Teams',
+  adminCreateTeamAction: 'Create team',
+  adminTeamIdLabel: 'Team ID (a-z, 0-9, _)',
+  adminTeamNameLabel: 'Team name',
+  adminRenameAction: 'Rename',
+  adminEditTeamsAction: 'Edit teams',
+  adminArchivedEmpty: 'No archived cards found',
+  adminEmailLookupPlaceholder: 'Find user by exact email…',
+  adminFindUserAction: 'Find',
+  adminShowAllUsersAction: 'Reset',
+  adminSelfDemoteBlocked: 'You cannot remove your own admin role.',
+  retryAction: 'Retry',
+  confirmAction: 'Confirm',
+  earTagIdLabel: 'Ear tag / microchip',
+  earTagIdPlaceholder: 'e.g. UA-00142',
+  teamClaimedSuccess: 'Card assigned to team',
+  teamReleasedSuccess: 'Card released from team',
+  duplicateArchivedToast: 'Card archived as a duplicate',
+  cardRestoredToast: 'Card restored to catalog',
+  adminTeamIdInvalidError: 'Team ID must be 2–40 lowercase letters, digits, or _',
+  adminTeamNameInvalidError: 'Team name must be 2–80 characters',
+  adminNoTeamsYet: 'No teams created yet.',
+  adminUserNotFoundByEmail: 'No user found with that exact email.'
 };
 
 export const UK_STRINGS: PwaStrings = {
@@ -859,7 +981,67 @@ export const UK_STRINGS: PwaStrings = {
   welcomeVerificationStatusSent: 'Лист надіслано',
   welcomeVerificationStatusConfirmFirst: 'Спочатку підтвердіть пошту за посиланням',
   welcomeVerificationStatusFallback:
-    'Якщо лист не надійде, напишіть напряму адміністратору нижче'
+    'Якщо лист не надійде, напишіть напряму адміністратору нижче',
+  filter_all: 'Усі',
+  filter_my_team: 'Моя команда',
+  search_this_area: 'Шукати в цій зоні',
+  map_limit_hint: 'Показано не всі точки — наблизьте карту',
+  team_none: 'Без команди',
+  team_only_toggle: 'Тільки для команди',
+  team_only_hint_off: 'Видима всім на карті',
+  team_only_hint_on: 'Лише для учасників «{team}»',
+  team_only_confirm_public: 'Картка стане видимою всім користувачам. Зробити публічною?',
+  private_badge_label: 'Тільки для команди',
+  private_badge_tooltip: 'Лише для учасників команди',
+  private_share_toast: 'Посилання відкриється лише учасникам команди',
+  private_access_denied: 'Ця картка доступна лише учасникам команди',
+  card_not_found: 'Картку не знайдено',
+  card_load_offline: 'Немає з’єднання. Спробуйте ще раз',
+  card_archived_banner: 'Цю картку перенесено в архів як дублікат',
+  claim_team_btn: 'Взяти під опіку',
+  claim_team_tooltip: 'Закріпить картку за вашою командою, щоб інші бачили, що ви вже займаєтесь',
+  release_team_action: 'Зняти опіку',
+  mark_duplicate_action: 'Позначити як дублікат',
+  mark_duplicate_confirm: 'Сховати цю картку з карти як повторний запис?',
+  undo_action: 'Скасувати',
+  my_team_empty: 'Тут з’являться тварини під опікою вашої команди',
+  admin_teams_helper: 'Зняття галочки закриє доступ до приватних карток команди. Старі записи залишаться.',
+  admin_team_deactivate_action: 'Деактивувати',
+  admin_team_reactivate_action: 'Активувати',
+  admin_team_inactive_badge: 'Неактивна',
+  admin_teams_limit_warning: 'Досягнуто ліміт v1 у 50 команд. Нові записи не завантажаться в довідник.',
+  admin_archived_filter: 'Показати архівні',
+  admin_restore_action: 'Відновити',
+  teamLabel: 'Команда',
+  makePublicAction: 'Зробити публічною',
+  copyLinkAction: 'Скопіювати посилання',
+  backToMapAction: 'Повернутися до карти',
+  chooseTeamTitle: 'Оберіть команду',
+  moreActionsLabel: 'Більше дій',
+  detailsSectionTitle: 'Деталі',
+  adminTeamsTitle: 'Команди',
+  adminCreateTeamAction: 'Створити команду',
+  adminTeamIdLabel: 'ID команди (a-z, 0-9, _)',
+  adminTeamNameLabel: 'Назва команди',
+  adminRenameAction: 'Перейменувати',
+  adminEditTeamsAction: 'Редагувати команди',
+  adminArchivedEmpty: 'Архівних карток не знайдено',
+  adminEmailLookupPlaceholder: 'Пошук користувача за точним email…',
+  adminFindUserAction: 'Знайти',
+  adminShowAllUsersAction: 'Скинути',
+  adminSelfDemoteBlocked: 'Не можна зняти роль адміністратора з власного акаунта.',
+  retryAction: 'Повторити',
+  confirmAction: 'Підтвердити',
+  earTagIdLabel: 'Бірка / мікрочіп',
+  earTagIdPlaceholder: 'напр. UA-00142',
+  teamClaimedSuccess: 'Картку закріплено за командою',
+  teamReleasedSuccess: 'Картку знято з опіки команди',
+  duplicateArchivedToast: 'Картку заархівовано як дублікат',
+  cardRestoredToast: 'Картку відновлено в каталозі',
+  adminTeamIdInvalidError: 'ID команди має містити 2–40 малих латинських літер, цифр або _',
+  adminTeamNameInvalidError: 'Назва команди має містити 2–80 символів',
+  adminNoTeamsYet: 'Команд ще не створено.',
+  adminUserNotFoundByEmail: 'Користувача з таким email не знайдено.'
 };
 
 export function getStrings(lang: AppLanguage): PwaStrings {

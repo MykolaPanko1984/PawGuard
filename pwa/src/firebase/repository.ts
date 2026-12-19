@@ -48,6 +48,8 @@ import {
   isApprovedVolunteerOrAdmin,
   isBootstrappedAdminEmail,
   isProtectedAdminEmail,
+  isValidTeamId,
+  normalizeEarTagId,
   normalizeRecordHistoryAction,
   resolveInitialSignupRole,
   resolveInitialSignupStatus,
@@ -58,6 +60,8 @@ import {
   sanitizeAnimalTags,
   syncSterilizationTags
 } from '../types/models';
+import { computePublicGeohash6, roundPublicCoordinates } from '../utils/geoV1';
+import { pawGuardV1Cache } from './v1Cache';
 
 export interface AnimalsSnapshotPayload {
   animals: AnimalRecord[];
@@ -88,6 +92,8 @@ export interface AnimalEditorPayload {
   latitude: number;
   longitude: number;
   locationLabel: string;
+  teamId?: string | null;
+  isPrivate?: boolean;
   videoLink?: string | null;
   clearMedicalCard?: boolean;
 }
@@ -123,7 +129,7 @@ function parseTimestamp(value: unknown): Timestamp | null {
   return null;
 }
 
-function parseUserDoc(snap: DocumentSnapshot<DocumentData>): UserProfile {
+export function parseUserDoc(snap: DocumentSnapshot<DocumentData>): UserProfile {
   const d = snap.data({ serverTimestamps: 'estimate' }) ?? {};
   const email = String(d.email ?? '');
   const isProtected = isProtectedAdminEmail(email);
@@ -134,6 +140,9 @@ function parseUserDoc(snap: DocumentSnapshot<DocumentData>): UserProfile {
   const status: UserStatus = resolveUserStatus(d.status, email);
   const lang: AppLanguage = d.preferredLanguage === 'uk' ? 'uk' : 'en';
   const rawDisplayName = typeof d.displayName === 'string' ? d.displayName.trim() : '';
+  const teamIds = Array.isArray(d.teamIds)
+    ? d.teamIds.filter((id): id is string => typeof id === 'string' && isValidTeamId(id))
+    : [];
   return {
     id: snap.id,
     uid: String(d.uid ?? snap.id),
@@ -141,6 +150,7 @@ function parseUserDoc(snap: DocumentSnapshot<DocumentData>): UserProfile {
     email,
     role,
     status,
+    teamIds,
     statusUpdatedBy: typeof d.statusUpdatedBy === 'string' ? d.statusUpdatedBy : null,
     statusUpdatedAt: parseTimestamp(d.statusUpdatedAt),
     blockReason: typeof d.blockReason === 'string' ? d.blockReason : null,
@@ -150,7 +160,7 @@ function parseUserDoc(snap: DocumentSnapshot<DocumentData>): UserProfile {
   };
 }
 
-function parseAnimalDoc(snap: QueryDocumentSnapshot<DocumentData> | DocumentSnapshot<DocumentData>): AnimalRecord {
+export function parseAnimalDoc(snap: QueryDocumentSnapshot<DocumentData> | DocumentSnapshot<DocumentData>): AnimalRecord {
   const d = snap.data({ serverTimestamps: 'estimate' }) ?? {};
   const species: AnimalSpecies = d.species === 'CAT' ? 'CAT' : 'DOG';
   const status: AnimalStatus =
@@ -174,6 +184,7 @@ function parseAnimalDoc(snap: QueryDocumentSnapshot<DocumentData> | DocumentSnap
 
   const tags = Array.isArray(d.tags) ? d.tags.map((t) => String(t)) : [];
   const sterilizationStatus = resolveSterilizationStatus(d.sterilizationStatus, tags);
+  const rawTeamId = typeof d.teamId === 'string' && isValidTeamId(d.teamId) ? d.teamId : null;
 
   return {
     id: snap.id,
@@ -199,7 +210,11 @@ function parseAnimalDoc(snap: QueryDocumentSnapshot<DocumentData> | DocumentSnap
     urgentReason: String(d.urgentReason ?? ''),
     latitude: safeLat(d.latitude),
     longitude: safeLng(d.longitude),
+    geohash: typeof d.geohash === 'string' ? d.geohash : '',
     locationLabel: String(d.locationLabel ?? ''),
+    teamId: rawTeamId,
+    isPrivate: Boolean(d.isPrivate) && rawTeamId !== null,
+    isArchived: Boolean(d.isArchived),
     medicalCardName: typeof d.medicalCardName === 'string' ? d.medicalCardName : null,
     medicalCardMimeType: typeof d.medicalCardMimeType === 'string' ? d.medicalCardMimeType : null,
     medicalCardSummary: typeof d.medicalCardSummary === 'string' ? d.medicalCardSummary : null,
@@ -257,7 +272,7 @@ function parseActivityDoc(snap: QueryDocumentSnapshot<DocumentData>): ActivityLo
   };
 }
 
-const MAX_ANIMALS_QUERY_LIMIT = 500;
+export const MAX_ANIMALS_QUERY_LIMIT = 50;
 const MAX_ACTIVITY_LOGS_QUERY_LIMIT = 60;
 const MAX_USERS_QUERY_LIMIT = 200;
 
@@ -380,10 +395,13 @@ export async function ensureUserProfileWithMeta(
     email,
     role: initialRole,
     status: initialStatus,
+    teamIds: [],
     preferredLanguage: lang,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   });
+
+  pawGuardV1Cache.syncSession(user.uid, []);
 
   return {
     profile: {
@@ -393,6 +411,7 @@ export async function ensureUserProfileWithMeta(
       email,
       role: initialRole,
       status: initialStatus,
+      teamIds: [],
       statusUpdatedBy: null,
       statusUpdatedAt: null,
       blockReason: null,
@@ -422,7 +441,9 @@ export function observeUserProfile(
   return onSnapshot(
     doc(db, 'users', uid),
     (snap) => {
-      onNext(snap.exists() ? parseUserDoc(snap) : null);
+      const parsed = snap.exists() ? parseUserDoc(snap) : null;
+      pawGuardV1Cache.syncSession(uid, parsed?.teamIds ?? []);
+      onNext(parsed);
     },
     (err) => onError(err)
   );
@@ -432,7 +453,9 @@ export async function getCachedAnimals(db: Firestore): Promise<AnimalRecord[]> {
   try {
     const q = query(
       collection(db, 'animals'),
-      where('registryScope', '==', REGISTRY_SCOPE_PUBLIC),
+      where('isArchived', '==', false),
+      where('isPrivate', '==', false),
+      orderBy('updatedAt', 'desc'),
       limit(MAX_ANIMALS_QUERY_LIMIT)
     );
     const snap = await getDocsFromCache(q);
@@ -455,7 +478,9 @@ export function observeAnimals(
 ): Unsubscribe {
   const q = query(
     collection(db, 'animals'),
-    where('registryScope', '==', REGISTRY_SCOPE_PUBLIC),
+    where('isArchived', '==', false),
+    where('isPrivate', '==', false),
+    orderBy('updatedAt', 'desc'),
     limit(MAX_ANIMALS_QUERY_LIMIT)
   );
   return onSnapshot(
@@ -650,6 +675,23 @@ export async function createAnimalWithMedia(
   const actorEmail = (actor.email ?? '').trim().toLowerCase().slice(0, 150);
   const actorName = (actor.displayName ?? '').trim().slice(0, 80) || 'Rescuer';
 
+  const exactLat = safeLat(payload.latitude);
+  const exactLng = safeLng(payload.longitude);
+  const roundedCoords = roundPublicCoordinates(exactLat, exactLng);
+  const geohash = computePublicGeohash6(exactLat, exactLng);
+  const isApprovedActor = actor.status === 'approved';
+  const resolvedTeamId =
+    isApprovedActor && payload.teamId && isValidTeamId(payload.teamId) ? payload.teamId : null;
+  const resolvedIsPrivate = resolvedTeamId !== null ? Boolean(payload.isPrivate) : false;
+  const normalizedTag = normalizeEarTagId(payload.tagNumber);
+
+  const adopterName = payload.status === 'PLACED' ? payload.adopterName.trim().slice(0, 120) : '';
+  const adopterPhone = payload.status === 'PLACED' ? payload.adopterPhone.trim().slice(0, 40) : '';
+  const adopterAddress = payload.status === 'PLACED' ? payload.adopterAddress.trim().slice(0, 250) : '';
+  const fosterName = payload.status === 'IN_FOSTER' ? payload.fosterName.trim().slice(0, 120) : '';
+  const fosterPhone = payload.status === 'IN_FOSTER' ? payload.fosterPhone.trim().slice(0, 40) : '';
+  const fosterAddress = payload.status === 'IN_FOSTER' ? payload.fosterAddress.trim().slice(0, 250) : '';
+
   const batch = writeBatch(db);
   const animalRef = doc(db, 'animals', animalId);
 
@@ -659,24 +701,28 @@ export async function createAnimalWithMedia(
     species: payload.species,
     status: payload.status,
     shelterName: payload.shelterName.trim().slice(0, 150),
-    adopterName: payload.status === 'PLACED' ? payload.adopterName.trim().slice(0, 120) : '',
-    adopterPhone: payload.status === 'PLACED' ? payload.adopterPhone.trim().slice(0, 40) : '',
-    adopterAddress: payload.status === 'PLACED' ? payload.adopterAddress.trim().slice(0, 250) : '',
-    fosterName: payload.status === 'IN_FOSTER' ? payload.fosterName.trim().slice(0, 120) : '',
-    fosterPhone: payload.status === 'IN_FOSTER' ? payload.fosterPhone.trim().slice(0, 40) : '',
-    fosterAddress: payload.status === 'IN_FOSTER' ? payload.fosterAddress.trim().slice(0, 250) : '',
+    adopterName,
+    adopterPhone,
+    adopterAddress,
+    fosterName,
+    fosterPhone,
+    fosterAddress,
     age: payload.age.trim().slice(0, 40),
     sex: payload.sex,
     sterilizationStatus,
-    tagNumber: payload.tagNumber.trim().slice(0, 60),
+    tagNumber: normalizedTag,
     tags: cleanTags,
     healthNotes: payload.healthNotes.trim().slice(0, 2000),
     vaccinations: cleanVaccinations,
     urgentAdoption: Boolean(payload.urgentAdoption),
     urgentReason: payload.urgentReason.trim().slice(0, 300),
-    latitude: safeLat(payload.latitude),
-    longitude: safeLng(payload.longitude),
+    latitude: roundedCoords.latitude,
+    longitude: roundedCoords.longitude,
+    geohash,
     locationLabel: payload.locationLabel.trim().slice(0, 200),
+    teamId: resolvedTeamId,
+    isPrivate: resolvedIsPrivate,
+    isArchived: false,
     coverPhotoBase64: firstCover,
     photoCount: safePhotos.length,
     videoCount: payload.videoLink?.trim() ? 1 : 0,
@@ -684,7 +730,7 @@ export async function createAnimalWithMedia(
     createdByUid: actor.uid,
     createdByName: actorName,
     createdByEmail: actorEmail,
-    createdByApprovedUser: actor.status === 'approved',
+    createdByApprovedUser: isApprovedActor,
     updatedByUid: actor.uid,
     updatedByName: actorName,
     createdAt: serverTimestamp(),
@@ -698,6 +744,30 @@ export async function createAnimalWithMedia(
   }
 
   batch.set(animalRef, animalDoc);
+
+  // Pending blind-drop users MUST NOT write private/location or private/contacts per firestore.rules.
+  if (isApprovedActor) {
+    batch.set(doc(db, 'animals', animalId, 'private', 'location'), {
+      latitude: exactLat,
+      longitude: exactLng,
+      locationLabel: payload.locationLabel.trim().slice(0, 200) || null,
+      updatedAt: serverTimestamp()
+    });
+    const hasPrivateContacts = Boolean(
+      adopterName || adopterPhone || adopterAddress || fosterName || fosterPhone || fosterAddress
+    );
+    if (hasPrivateContacts) {
+      batch.set(doc(db, 'animals', animalId, 'private', 'contacts'), {
+        adopterName: adopterName || null,
+        adopterPhone: adopterPhone || null,
+        adopterAddress: adopterAddress || null,
+        fosterName: fosterName || null,
+        fosterPhone: fosterPhone || null,
+        fosterAddress: fosterAddress || null,
+        updatedAt: serverTimestamp()
+      });
+    }
+  }
 
   for (const photo of safePhotos) {
     if (photo.galleryBase64.length > MAX_MEDIA_BASE64_RULE_CHARS) continue;
@@ -741,6 +811,7 @@ export async function createAnimalWithMedia(
   });
 
   await commitBatchWithOfflineSupport(batch, callbacks);
+  pawGuardV1Cache.invalidateAnimalLists();
   return animalId;
 }
 
@@ -795,6 +866,25 @@ export async function updateAnimalWithMedia(
       ? validCoverOverride ?? fallbackNewCover
       : validExistingCover ?? fallbackNewCover;
 
+  const exactLat = safeLat(payload.latitude);
+  const exactLng = safeLng(payload.longitude);
+  const roundedCoords = roundPublicCoordinates(exactLat, exactLng);
+  const geohash = computePublicGeohash6(exactLat, exactLng);
+  const resolvedTeamId =
+    payload.teamId !== undefined
+      ? payload.teamId && isValidTeamId(payload.teamId)
+        ? payload.teamId
+        : null
+      : existing.teamId && isValidTeamId(existing.teamId)
+        ? existing.teamId
+        : null;
+  const resolvedIsPrivate =
+    resolvedTeamId !== null
+      ? payload.isPrivate !== undefined
+        ? Boolean(payload.isPrivate)
+        : Boolean(existing.isPrivate)
+      : false;
+
   const statusChanged = existing.status !== payload.status;
   const batch = writeBatch(db);
   const animalRef = doc(db, 'animals', existing.id);
@@ -813,15 +903,19 @@ export async function updateAnimalWithMedia(
     age: payload.age.trim().slice(0, 40),
     sex: payload.sex,
     sterilizationStatus,
-    tagNumber: payload.tagNumber.trim().slice(0, 60),
+    tagNumber: normalizeEarTagId(payload.tagNumber),
     tags: cleanTags,
     healthNotes: payload.healthNotes.trim().slice(0, 2000),
     vaccinations: cleanVaccinations,
     urgentAdoption: Boolean(payload.urgentAdoption),
     urgentReason: payload.urgentReason.trim().slice(0, 300),
-    latitude: safeLat(payload.latitude),
-    longitude: safeLng(payload.longitude),
+    latitude: roundedCoords.latitude,
+    longitude: roundedCoords.longitude,
+    geohash,
     locationLabel: payload.locationLabel.trim().slice(0, 200),
+    teamId: resolvedTeamId,
+    isPrivate: resolvedIsPrivate,
+    isArchived: Boolean(existing.isArchived),
     coverPhotoBase64,
     photoCount: Math.min(20, existingPhotoCount + safeNewPhotos.length),
     videoLink: payload.videoLink?.trim() ? payload.videoLink.trim().slice(0, 500) : null,
@@ -849,6 +943,15 @@ export async function updateAnimalWithMedia(
   }
 
   batch.update(animalRef, updatePayload);
+
+  if (actor.status === 'approved') {
+    batch.set(doc(db, 'animals', existing.id, 'private', 'location'), {
+      latitude: exactLat,
+      longitude: exactLng,
+      locationLabel: payload.locationLabel.trim().slice(0, 200) || null,
+      updatedAt: serverTimestamp()
+    });
+  }
 
   const uniqueRemovedIds = Array.from(
     new Set(removedMediaIds.map((id) => id.trim()).filter((id) => id.length > 0 && id !== 'cover'))
@@ -901,6 +1004,7 @@ export async function updateAnimalWithMedia(
   });
 
   await commitBatchWithOfflineSupport(batch, callbacks);
+  pawGuardV1Cache.invalidateAnimalLists();
 }
 
 export interface AdopterInfoInput {
@@ -987,6 +1091,7 @@ export async function updateAnimalStatus(
   });
 
   await commitBatchWithOfflineSupport(batch, callbacks);
+  pawGuardV1Cache.invalidateAnimalLists();
 }
 
 export async function updateAnimalLocation(
@@ -1002,17 +1107,29 @@ export async function updateAnimalLocation(
   }
   const safeLatitude = Math.max(-85, Math.min(85, latitude));
   const safeLongitude = Math.max(-180, Math.min(180, longitude));
+  const roundedCoords = roundPublicCoordinates(safeLatitude, safeLongitude);
+  const geohash = computePublicGeohash6(safeLatitude, safeLongitude);
   const nextHistory = buildNextUpdateHistory(existing, actor.uid, actor.displayName);
 
   const batch = writeBatch(db);
   batch.update(doc(db, 'animals', existing.id), {
-    latitude: safeLatitude,
-    longitude: safeLongitude,
+    latitude: roundedCoords.latitude,
+    longitude: roundedCoords.longitude,
+    geohash,
     updatedByUid: actor.uid,
     updatedByName: actor.displayName.slice(0, 80),
     updatedAt: serverTimestamp(),
     updateHistory: nextHistory
   });
+
+  if (actor.status === 'approved') {
+    batch.set(doc(db, 'animals', existing.id, 'private', 'location'), {
+      latitude: safeLatitude,
+      longitude: safeLongitude,
+      locationLabel: existing.locationLabel.trim().slice(0, 200) || null,
+      updatedAt: serverTimestamp()
+    });
+  }
 
   batch.set(doc(db, 'activity_logs', generateDocId('log')), {
     actorUid: actor.uid,
@@ -1021,11 +1138,15 @@ export async function updateAnimalLocation(
     action: 'ANIMAL_UPDATED',
     targetId: existing.id,
     targetName: existing.name.slice(0, 120),
-    details: `Moved map pin to ${safeLatitude.toFixed(5)}, ${safeLongitude.toFixed(5)}`.slice(0, 500),
+    details: `Moved map pin to ~${roundedCoords.latitude.toFixed(3)}, ${roundedCoords.longitude.toFixed(3)}`.slice(
+      0,
+      500
+    ),
     createdAt: serverTimestamp()
   });
 
   await commitBatchWithOfflineSupport(batch, callbacks);
+  pawGuardV1Cache.invalidateAnimalLists();
 }
 
 export async function deleteAnimalRecord(
@@ -1044,6 +1165,7 @@ export async function deleteAnimalRecord(
     details: 'Deleted animal record via iPhone PWA',
     createdAt: serverTimestamp()
   });
+  pawGuardV1Cache.invalidateAnimalLists();
 }
 
 export async function updateUserLanguage(

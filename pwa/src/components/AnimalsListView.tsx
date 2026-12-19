@@ -3,10 +3,12 @@ import {
   AlertTriangle,
   CalendarClock,
   Hash,
+  Lock,
   MapPin,
   Plus,
   RotateCcw,
-  User as UserIcon
+  User as UserIcon,
+  Users
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
@@ -19,6 +21,7 @@ import { PendingApprovalBanner, UnverifiedSubmissionBadge } from './Banners';
 import { SearchFilterBar } from './SearchFilterBar';
 import { BlobImage } from './BlobImage';
 import { SexSymbolIcon } from './SexSymbolIcon';
+import { InfoTooltip } from './InfoTooltip';
 
 const PAGE_SIZE = 24;
 
@@ -33,11 +36,19 @@ export const AnimalsListView: React.FC<{
     canWrite,
     clearFilters,
     setSelectedAnimalId,
+    teamsMap = new Map(),
+    userTeamIds = [],
+    catalogMode = 'all',
+    setCatalogMode = () => {},
+    myTeamAnimals = [],
+    myTeamLoading = false,
     language,
     strings
   } = useApp();
 
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const isLoading = catalogMode === 'my_team' ? myTeamLoading : animalsLoading;
+  const isMyTeamEmpty = catalogMode === 'my_team' && !myTeamLoading && myTeamAnimals.length === 0;
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
@@ -94,6 +105,46 @@ export const AnimalsListView: React.FC<{
     <div className="flex h-full flex-col overflow-hidden bg-bg">
       <SearchFilterBar searchInputTestId="animals_search_input" />
 
+      {userTeamIds.length >= 1 && (
+        <div className="border-b border-border/60 bg-surface/80 px-4 py-2">
+          <div
+            role="tablist"
+            aria-label={strings.teamLabel}
+            data-testid="catalog_mode_tabs"
+            className="mx-auto flex w-full max-w-xl gap-1.5 rounded-2xl bg-bg p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={catalogMode === 'all'}
+              data-testid="catalog_mode_all"
+              onClick={() => setCatalogMode('all')}
+              className={`min-h-[40px] flex-1 rounded-xl px-3 text-xs font-bold transition ${
+                catalogMode === 'all'
+                  ? 'bg-primary text-on-primary shadow-sm'
+                  : 'text-muted-fg hover:text-fg'
+              }`}
+            >
+              {strings.filter_all}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={catalogMode === 'my_team'}
+              data-testid="catalog_mode_my_team"
+              onClick={() => setCatalogMode('my_team')}
+              className={`min-h-[40px] flex-1 rounded-xl px-3 text-xs font-bold transition ${
+                catalogMode === 'my_team'
+                  ? 'bg-primary text-on-primary shadow-sm'
+                  : 'text-muted-fg hover:text-fg'
+              }`}
+            >
+              {strings.filter_my_team}
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="flex-1 overflow-y-auto px-4 pb-24 pt-3">
         <div className="mx-auto max-w-xl space-y-3">
           {animalsError && (
@@ -105,7 +156,7 @@ export const AnimalsListView: React.FC<{
             </div>
           )}
 
-          {animalsLoading && (
+          {isLoading && (
             <div className="space-y-3">
               {[1, 2, 3, 4].map((i) => (
                 <div
@@ -116,7 +167,19 @@ export const AnimalsListView: React.FC<{
             </div>
           )}
 
-          {!animalsLoading && filteredAnimals.length === 0 && (
+          {!isLoading && isMyTeamEmpty && (
+            <div
+              data-testid="my_team_empty_state"
+              className="flex flex-col items-center rounded-3xl border border-border bg-surface px-6 py-10 text-center"
+            >
+              <Users className="h-9 w-9 text-primary/70" aria-hidden="true" />
+              <p className="mt-3 max-w-sm text-sm font-medium leading-relaxed text-muted-fg">
+                {strings.my_team_empty}
+              </p>
+            </div>
+          )}
+
+          {!isLoading && !isMyTeamEmpty && filteredAnimals.length === 0 && (
             <div
               data-testid="animals_empty_state"
               className="flex flex-col items-center rounded-3xl border border-border bg-surface px-6 py-10 text-center"
@@ -139,14 +202,21 @@ export const AnimalsListView: React.FC<{
             </div>
           )}
 
-          {!animalsLoading &&
+          {!isLoading &&
             visibleAnimals.map((animal) => (
-              <button
+              <div
                 key={animal.id}
-                type="button"
+                role="button"
+                tabIndex={0}
                 data-testid={`animal_card_${animal.id}`}
                 onClick={() => setSelectedAnimalId(animal.id)}
-                className="flex w-full items-start gap-3.5 rounded-2xl border border-border bg-surface p-3.5 text-left shadow-sm transition hover:border-primary/50 active:scale-[0.99]"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedAnimalId(animal.id);
+                  }
+                }}
+                className="flex w-full cursor-pointer items-start gap-3.5 rounded-2xl border border-border bg-surface p-3.5 text-left shadow-sm transition hover:border-primary/50 active:scale-[0.99]"
               >
                 {animal.coverPhotoBase64 ? (
                   <BlobImage
@@ -216,6 +286,35 @@ export const AnimalsListView: React.FC<{
                     </span>
                   </div>
 
+                  {(animal.teamId || animal.isPrivate) && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      {animal.teamId && (
+                        <span
+                          data-testid={`card_team_badge_${animal.id}`}
+                          className="inline-flex items-center gap-1 rounded-full bg-primary-container/80 px-2 py-0.5 text-[11px] font-semibold text-primary"
+                        >
+                          <Users className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>{teamsMap.get(animal.teamId)?.name ?? animal.teamId}</span>
+                        </span>
+                      )}
+                      {animal.isPrivate && (
+                        <InfoTooltip
+                          text={strings.private_badge_tooltip}
+                          triggerLabel={strings.private_badge_label}
+                          triggerTestId={`card_private_badge_${animal.id}`}
+                          tooltipTestId={`card_private_tooltip_${animal.id}`}
+                          align="left"
+                          stopPropagation={true}
+                        >
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200">
+                            <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span>{strings.private_badge_label}</span>
+                          </span>
+                        </InfoTooltip>
+                      )}
+                    </div>
+                  )}
+
                   {!animal.createdByApprovedUser && (
                     <div className="mt-1.5">
                       <UnverifiedSubmissionBadge strings={strings} />
@@ -270,7 +369,7 @@ export const AnimalsListView: React.FC<{
                     )}
                   </div>
                 </div>
-              </button>
+              </div>
             ))}
 
           {visibleCount < filteredAnimals.length && (
