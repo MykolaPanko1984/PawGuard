@@ -18,6 +18,57 @@ function normalizeOrigin(host) {
     : `http://${host.replace(/\/$/, '')}`;
 }
 
+const BASE32 = '0123456789bcdefghjkmnpqrstuvwxyz';
+const PUBLIC_COORD_ROUND_STEP = 0.005;
+const GEOHASH_PRECISION = 6;
+
+function roundCoord005(value) {
+  const stepped = Math.round(value / PUBLIC_COORD_ROUND_STEP) * PUBLIC_COORD_ROUND_STEP;
+  const rounded = Math.round(stepped * 1000) / 1000;
+  return rounded === 0 ? 0 : rounded;
+}
+
+function encodeGeohash6(latitude, longitude) {
+  let latMin = -90.0;
+  let latMax = 90.0;
+  let lngMin = -180.0;
+  let lngMax = 180.0;
+  let isLng = true;
+  let bit = 0;
+  let ch = 0;
+  let hash = '';
+
+  while (hash.length < GEOHASH_PRECISION) {
+    if (isLng) {
+      const mid = (lngMin + lngMax) / 2;
+      if (longitude >= mid) {
+        ch = (ch << 1) | 1;
+        lngMin = mid;
+      } else {
+        ch <<= 1;
+        lngMax = mid;
+      }
+    } else {
+      const mid = (latMin + latMax) / 2;
+      if (latitude >= mid) {
+        ch = (ch << 1) | 1;
+        latMin = mid;
+      } else {
+        ch <<= 1;
+        latMax = mid;
+      }
+    }
+    isLng = !isLng;
+    bit += 1;
+    if (bit === 5) {
+      hash += BASE32[ch];
+      bit = 0;
+      ch = 0;
+    }
+  }
+  return hash;
+}
+
 const SEED_ANIMALS = [
   {
     id: 'appium-seed-dog-male',
@@ -27,7 +78,7 @@ const SEED_ANIMALS = [
     shelterName: '',
     age: '4',
     sex: 'MALE',
-    sterilizationStatus: 'STERILIZED',
+    sterilizationStatus: 'sterilized',
     tagNumber: 'APPIUM-001',
     tags: ['friendly', 'sterilized'],
     healthNotes: 'Seeded male dog for Appium E2E search and filter tests.',
@@ -46,7 +97,7 @@ const SEED_ANIMALS = [
     shelterName: 'Appium Rescue Shelter',
     age: '2',
     sex: 'FEMALE',
-    sterilizationStatus: 'NOT_STERILIZED',
+    sterilizationStatus: 'not_sterilized',
     tagNumber: 'APPIUM-002',
     tags: ['shy'],
     healthNotes: 'Seeded female cat for Appium E2E search and filter tests.',
@@ -65,6 +116,9 @@ async function upsertAnimal(firestoreOrigin, animal) {
     `/databases/${encodeURIComponent(DATABASE_ID)}/documents/animals/${encodeURIComponent(animal.id)}`;
 
   const timestampIso = new Date(Date.now() - 2000).toISOString();
+  const roundedLat = roundCoord005(animal.latitude);
+  const roundedLng = roundCoord005(animal.longitude);
+  const geohash = encodeGeohash6(roundedLat, roundedLng);
   const body = {
     fields: {
       registryScope: { stringValue: 'public_rescue' },
@@ -89,9 +143,13 @@ async function upsertAnimal(firestoreOrigin, animal) {
       },
       urgentAdoption: { booleanValue: animal.urgentAdoption },
       urgentReason: { stringValue: animal.urgentReason },
-      latitude: { doubleValue: animal.latitude },
-      longitude: { doubleValue: animal.longitude },
+      latitude: { doubleValue: roundedLat },
+      longitude: { doubleValue: roundedLng },
+      geohash: { stringValue: geohash },
       locationLabel: { stringValue: animal.locationLabel },
+      teamId: { nullValue: null },
+      isPrivate: { booleanValue: false },
+      isArchived: { booleanValue: false },
       photoCount: { integerValue: '0' },
       videoCount: { integerValue: '0' },
       createdByApprovedUser: { booleanValue: true },
@@ -100,7 +158,8 @@ async function upsertAnimal(firestoreOrigin, animal) {
       updatedByUid: { stringValue: 'appium_e2e_seed' },
       updatedByName: { stringValue: 'E2E Android Volunteer' },
       createdAt: { timestampValue: timestampIso },
-      updatedAt: { timestampValue: timestampIso }
+      updatedAt: { timestampValue: timestampIso },
+      updateHistory: { arrayValue: {} }
     }
   };
 

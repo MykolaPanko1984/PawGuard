@@ -9,9 +9,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,7 +43,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,8 +57,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -90,8 +98,13 @@ import kotlin.math.sinh
 import kotlin.math.tan
 
 private const val TILE_SIZE_DP = 256
+internal const val MIN_MAP_ZOOM = 4
+internal const val MAX_MAP_ZOOM = 17
+private const val PINCH_RELEASE_ZOOM_IN_THRESHOLD = 1.25f
+private const val PINCH_RELEASE_ZOOM_OUT_THRESHOLD = 0.80f
+private const val EMITTED_CENTER_MATCH_EPSILON = 1e-6
 
-private fun latLonToWorld(lat: Double, lon: Double, zoom: Int): Pair<Double, Double> {
+internal fun latLonToWorld(lat: Double, lon: Double, zoom: Int): Pair<Double, Double> {
     val clampedLat = lat.coerceIn(-85.0511, 85.0511)
     val n = 2.0.pow(zoom.toDouble())
     val x = (lon + 180.0) / 360.0 * n
@@ -100,12 +113,182 @@ private fun latLonToWorld(lat: Double, lon: Double, zoom: Int): Pair<Double, Dou
     return x to y
 }
 
-private fun worldToLatLon(x: Double, y: Double, zoom: Int): Pair<Double, Double> {
+internal fun worldToLatLon(x: Double, y: Double, zoom: Int): Pair<Double, Double> {
     val n = 2.0.pow(zoom.toDouble())
     val lon = (x / n) * 360.0 - 180.0
     val latRad = atan(sinh(PI * (1.0 - 2.0 * y / n)))
     val lat = Math.toDegrees(latRad).coerceIn(-85.0, 85.0)
     return lat to lon.coerceIn(-180.0, 180.0)
+}
+
+internal data class PinchStepResult(
+    val lat: Double,
+    val lon: Double,
+    val zoom: Int,
+    val scale: Float,
+    val translation: Offset,
+    val centerChanged: Boolean
+)
+
+internal data class PinchFinalizeResult(
+    val lat: Double,
+    val lon: Double,
+    val zoom: Int
+)
+
+/**
+ * Applies a single multi-touch pinch/pan frame using an exact affine transform
+ * `P_screen = P_unscaled * scale + translation` (with `TransformOrigin(0f, 0f)`).
+ * Whenever `scale` crosses 2.0x or 0.5x, commits a discrete tile zoom step while
+ * keeping the geographic point under the user's fingers pixel-locked.
+ */
+internal fun applyPinchGestureStep(
+    lat: Double,
+    lon: Double,
+    zoom: Int,
+    currentScale: Float,
+    currentTranslation: Offset,
+    zoomChange: Float,
+    panChange: Offset,
+    centroid: Offset,
+    viewportWidthPx: Float,
+    viewportHeightPx: Float,
+    tileSizePx: Float
+): PinchStepResult {
+    val safeZoomChange = if (zoomChange.isFinite() && zoomChange > 0f) zoomChange else 1f
+    val rawNextScale = currentScale * safeZoomChange
+    val clampedScale = when {
+        zoom >= MAX_MAP_ZOOM && rawNextScale > 1f -> 1f
+        zoom <= MIN_MAP_ZOOM && rawNextScale < 1f -> 1f
+        else -> rawNextScale
+    }
+    val appliedZoomChange = if (currentScale > 0f) clampedScale / currentScale else 1f
+
+    var nextLat = lat
+    var nextLon = lon
+    var nextZoom = zoom
+    var nextScale = clampedScale
+    var nextTx = (currentTranslation.x - centroid.x) * appliedZoomChange + centroid.x + panChange.x
+    var nextTy = (currentTranslation.y - centroid.y) * appliedZoomChange + centroid.y + panChange.y
+    var centerChanged = false
+
+    val halfW = viewportWidthPx / 2f
+    val halfH = viewportHeightPx / 2f
+
+    while (nextScale >= 2.0f && nextZoom < MAX_MAP_ZOOM) {
+        val deltaUnscaledX = (halfW - nextTx) / nextScale - halfW
+        val deltaUnscaledY = (halfH - nextTy) / nextScale - halfH
+        val (curX, curY) = latLonToWorld(nextLat, nextLon, nextZoom)
+        val (stepLat, stepLon) = worldToLatLon(
+            curX + deltaUnscaledX / tileSizePx,
+            curY + deltaUnscaledY / tileSizePx,
+            nextZoom
+        )
+        nextLat = stepLat
+        nextLon = stepLon
+        centerChanged = true
+        nextZoom++
+        nextScale /= 2.0f
+        nextTx = halfW * (1f - nextScale)
+        nextTy = halfH * (1f - nextScale)
+    }
+
+    while (nextScale <= 0.5f && nextZoom > MIN_MAP_ZOOM) {
+        val deltaUnscaledX = (halfW - nextTx) / nextScale - halfW
+        val deltaUnscaledY = (halfH - nextTy) / nextScale - halfH
+        val (curX, curY) = latLonToWorld(nextLat, nextLon, nextZoom)
+        val (stepLat, stepLon) = worldToLatLon(
+            curX + deltaUnscaledX / tileSizePx,
+            curY + deltaUnscaledY / tileSizePx,
+            nextZoom
+        )
+        nextLat = stepLat
+        nextLon = stepLon
+        centerChanged = true
+        nextZoom--
+        nextScale *= 2.0f
+        nextTx = halfW * (1f - nextScale)
+        nextTy = halfH * (1f - nextScale)
+    }
+
+    // Re-enforce zoom boundary if stepping reached an extreme
+    if (nextZoom >= MAX_MAP_ZOOM && nextScale > 1f) {
+        val deltaUnscaledX = (halfW - nextTx) / nextScale - halfW
+        val deltaUnscaledY = (halfH - nextTy) / nextScale - halfH
+        val (curX, curY) = latLonToWorld(nextLat, nextLon, nextZoom)
+        val (stepLat, stepLon) = worldToLatLon(
+            curX + deltaUnscaledX / tileSizePx,
+            curY + deltaUnscaledY / tileSizePx,
+            nextZoom
+        )
+        nextLat = stepLat
+        nextLon = stepLon
+        centerChanged = true
+        nextScale = 1f
+        nextTx = 0f
+        nextTy = 0f
+    } else if (nextZoom <= MIN_MAP_ZOOM && nextScale < 1f) {
+        val deltaUnscaledX = (halfW - nextTx) / nextScale - halfW
+        val deltaUnscaledY = (halfH - nextTy) / nextScale - halfH
+        val (curX, curY) = latLonToWorld(nextLat, nextLon, nextZoom)
+        val (stepLat, stepLon) = worldToLatLon(
+            curX + deltaUnscaledX / tileSizePx,
+            curY + deltaUnscaledY / tileSizePx,
+            nextZoom
+        )
+        nextLat = stepLat
+        nextLon = stepLon
+        centerChanged = true
+        nextScale = 1f
+        nextTx = 0f
+        nextTy = 0f
+    }
+
+    return PinchStepResult(
+        lat = nextLat,
+        lon = nextLon,
+        zoom = nextZoom,
+        scale = nextScale,
+        translation = Offset(nextTx, nextTy),
+        centerChanged = centerChanged
+    )
+}
+
+/**
+ * Commits any residual visual pinch transform into the discrete map center and zoom when
+ * the user lifts their fingers.
+ */
+internal fun finalizePinchGesture(
+    lat: Double,
+    lon: Double,
+    zoom: Int,
+    scale: Float,
+    translation: Offset,
+    viewportWidthPx: Float,
+    viewportHeightPx: Float,
+    tileSizePx: Float
+): PinchFinalizeResult {
+    val safeScale = if (scale.isFinite() && scale > 0.05f) scale else 1f
+    val halfW = viewportWidthPx / 2f
+    val halfH = viewportHeightPx / 2f
+    val deltaUnscaledX = (halfW - translation.x) / safeScale - halfW
+    val deltaUnscaledY = (halfH - translation.y) / safeScale - halfH
+    val (curX, curY) = latLonToWorld(lat, lon, zoom)
+    val (finalLat, finalLon) = worldToLatLon(
+        curX + deltaUnscaledX / tileSizePx,
+        curY + deltaUnscaledY / tileSizePx,
+        zoom
+    )
+    val finalZoom = when {
+        safeScale >= PINCH_RELEASE_ZOOM_IN_THRESHOLD && zoom < MAX_MAP_ZOOM -> zoom + 1
+        safeScale <= PINCH_RELEASE_ZOOM_OUT_THRESHOLD && zoom > MIN_MAP_ZOOM -> zoom - 1
+        else -> zoom
+    }
+    return PinchFinalizeResult(
+        lat = finalLat,
+        lon = finalLon,
+        zoom = finalZoom
+    )
 }
 
 internal data class SpreadMapPin(
@@ -329,6 +512,7 @@ fun InteractiveRescueMap(
     onMapTap: (Double, Double) -> Unit = { _, _ -> },
     onRequestMyLocation: (() -> Unit)? = null,
     onMapCenterChange: (Double, Double) -> Unit = { _, _ -> },
+    onZoomChange: ((Int) -> Unit)? = null,
     enablePanGestures: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -343,15 +527,59 @@ fun InteractiveRescueMap(
 
     var mapLat by rememberSaveable { mutableDoubleStateOf(safeMapLatitude(centerLat)) }
     var mapLon by rememberSaveable { mutableDoubleStateOf(safeMapLongitude(centerLon)) }
-    var zoom by rememberSaveable { mutableIntStateOf(initialZoom.coerceIn(4, 17)) }
+    var zoom by rememberSaveable { mutableIntStateOf(initialZoom.coerceIn(MIN_MAP_ZOOM, MAX_MAP_ZOOM)) }
+    var visualScale by remember { mutableFloatStateOf(1f) }
+    var visualTranslation by remember { mutableStateOf(Offset.Zero) }
     val currentOnMapCenterChange by rememberUpdatedState(onMapCenterChange)
+    val currentOnZoomChange by rememberUpdatedState(onZoomChange)
     val currentOnMapTap by rememberUpdatedState(onMapTap)
 
+    val gestureSyncState = remember {
+        object {
+            var isGestureActive = false
+            var hasInitializedCamera = false
+            var lastAppliedCameraNonce = cameraRequestNonce
+            val recentEmittedCenters = ArrayDeque<Pair<Double, Double>>(64)
+        }
+    }
+
+    fun recordEmittedCenter(lat: Double, lon: Double) {
+        if (gestureSyncState.recentEmittedCenters.size >= 64) {
+            gestureSyncState.recentEmittedCenters.removeFirst()
+        }
+        gestureSyncState.recentEmittedCenters.addLast(lat to lon)
+    }
+
+    fun isSelfEmittedCenter(lat: Double, lon: Double): Boolean {
+        return gestureSyncState.recentEmittedCenters.any { (eLat, eLon) ->
+            abs(eLat - lat) <= EMITTED_CENTER_MATCH_EPSILON &&
+                abs(eLon - lon) <= EMITTED_CENTER_MATCH_EPSILON
+        }
+    }
+
     LaunchedEffect(centerLat, centerLon, fitZoom, cameraRequestNonce) {
-        mapLat = safeMapLatitude(centerLat)
-        mapLon = safeMapLongitude(centerLon)
-        if (fitZoom != null) {
-            zoom = fitZoom.coerceIn(4, 17)
+        val safeLat = safeMapLatitude(centerLat)
+        val safeLon = safeMapLongitude(centerLon)
+        val isProgrammaticCameraMove =
+            !gestureSyncState.hasInitializedCamera ||
+                gestureSyncState.lastAppliedCameraNonce != cameraRequestNonce
+
+        if (isProgrammaticCameraMove) {
+            gestureSyncState.hasInitializedCamera = true
+            gestureSyncState.lastAppliedCameraNonce = cameraRequestNonce
+            gestureSyncState.recentEmittedCenters.clear()
+            visualScale = 1f
+            visualTranslation = Offset.Zero
+            mapLat = safeLat
+            mapLon = safeLon
+            if (fitZoom != null) {
+                zoom = fitZoom.coerceIn(MIN_MAP_ZOOM, MAX_MAP_ZOOM)
+            }
+        } else if (!gestureSyncState.isGestureActive && !isSelfEmittedCenter(safeLat, safeLon)) {
+            // External callers (e.g. picker mode / detail mini-map) may update centerLat/centerLon
+            // without incrementing cameraRequestNonce. Never reset user zoom on center-only syncs.
+            mapLat = safeLat
+            mapLon = safeLon
         }
     }
 
@@ -396,55 +624,185 @@ fun InteractiveRescueMap(
             }
         }
 
-        // OpenStreetMap tile layer
-        val tilesHalfX = ceil(widthPx / (2f * tileSizePx)).toInt() + 1
-        val tilesHalfY = ceil(heightPx / (2f * tileSizePx)).toInt() + 1
+        // OpenStreetMap tile layer (prefetch an extra border tile ring when pinching out)
+        val extraTileRing = if (visualScale < 0.98f) 2 else 1
+        val tilesHalfX = ceil(widthPx / (2f * tileSizePx)).toInt() + extraTileRing
+        val tilesHalfY = ceil(heightPx / (2f * tileSizePx)).toInt() + extraTileRing
         val baseTileX = floor(centerWorldX).toInt()
         val baseTileY = floor(centerWorldY).toInt()
         val maxTileIndex = (1 shl zoom)
 
-        val latestMapLat by rememberUpdatedState(mapLat)
-        val latestMapLon by rememberUpdatedState(mapLon)
-        val panModifier = if (enablePanGestures) {
-            Modifier.pointerInput(zoom, widthPx, heightPx) {
-                detectTransformGestures { _, pan, zoomChange, _ ->
-                    val (curX, curY) = latLonToWorld(latestMapLat, latestMapLon, zoom)
-                    val newWorldX = curX - (pan.x / tileSizePx)
-                    val newWorldY = curY - (pan.y / tileSizePx)
-                    val (newLat, newLon) = worldToLatLon(newWorldX, newWorldY, zoom)
-                    mapLat = newLat
-                    mapLon = newLon
-                    currentOnMapCenterChange(newLat, newLon)
-                    if (zoomChange > 1.25f && zoom < 17) {
-                        zoom++
-                    } else if (zoomChange < 0.78f && zoom > 4) {
-                        zoom--
+        val gestureModifier = if (enablePanGestures || pickerMode) {
+            Modifier.pointerInput(enablePanGestures, widthPx, heightPx, tileSizePx) {
+                awaitEachGesture {
+                    val firstDown = awaitFirstDown(requireUnconsumed = false)
+                    var pastTouchSlop = false
+                    var totalPan = Offset.Zero
+                    var totalZoom = 1f
+                    val touchSlop = viewConfiguration.touchSlop
+                    var activeScale = 1f
+                    var activeTranslation = Offset.Zero
+                    var hadPinch = false
+                    var gestureCanceled = firstDown.isConsumed
+                    var lastTapPosition = firstDown.position
+                    var maxPointerCount = 1
+
+                    try {
+                        do {
+                            val event = awaitPointerEvent()
+                            val canceled = event.changes.any { it.isConsumed }
+                            if (canceled) {
+                                gestureCanceled = true
+                                break
+                            }
+                            val pressedCount = event.changes.count { it.pressed }
+                            if (pressedCount > maxPointerCount) {
+                                maxPointerCount = pressedCount
+                            }
+                            if (pressedCount == 1) {
+                                event.changes.firstOrNull { it.pressed }?.let {
+                                    lastTapPosition = it.position
+                                }
+                            }
+
+                            if (enablePanGestures) {
+                                val zoomChange = event.calculateZoom()
+                                val panChange = event.calculatePan()
+                                val centroid = event.calculateCentroid(useCurrent = true)
+
+                                if (!pastTouchSlop) {
+                                    totalZoom *= zoomChange
+                                    totalPan += panChange
+                                    val centroidSize = event.calculateCentroidSize(useCurrent = false)
+                                    val zoomMotion = abs(1f - totalZoom) * centroidSize
+                                    val panMotion = totalPan.getDistance()
+                                    if (pressedCount >= 2 || zoomMotion > touchSlop || panMotion > touchSlop) {
+                                        pastTouchSlop = true
+                                        gestureSyncState.isGestureActive = true
+                                    }
+                                }
+
+                                if (pastTouchSlop) {
+                                    if (pressedCount >= 2 || hadPinch) {
+                                        hadPinch = true
+                                        val currentZoom = zoom
+                                        val pivot = if (centroid != Offset.Unspecified) {
+                                            centroid
+                                        } else {
+                                            Offset(widthPx / 2f, heightPx / 2f)
+                                        }
+                                        val stepResult = applyPinchGestureStep(
+                                            lat = mapLat,
+                                            lon = mapLon,
+                                            zoom = currentZoom,
+                                            currentScale = activeScale,
+                                            currentTranslation = activeTranslation,
+                                            zoomChange = zoomChange,
+                                            panChange = panChange,
+                                            centroid = pivot,
+                                            viewportWidthPx = widthPx,
+                                            viewportHeightPx = heightPx,
+                                            tileSizePx = tileSizePx
+                                        )
+                                        activeScale = stepResult.scale
+                                        activeTranslation = stepResult.translation
+                                        visualScale = activeScale
+                                        visualTranslation = activeTranslation
+                                        if (stepResult.centerChanged) {
+                                            mapLat = stepResult.lat
+                                            mapLon = stepResult.lon
+                                            recordEmittedCenter(stepResult.lat, stepResult.lon)
+                                            currentOnMapCenterChange(stepResult.lat, stepResult.lon)
+                                        }
+                                        if (stepResult.zoom != currentZoom) {
+                                            zoom = stepResult.zoom
+                                            currentOnZoomChange?.invoke(stepResult.zoom)
+                                        }
+                                    } else if (panChange != Offset.Zero) {
+                                        val currentZoom = zoom
+                                        val (curX, curY) = latLonToWorld(mapLat, mapLon, currentZoom)
+                                        val newWorldX = curX - (panChange.x / tileSizePx)
+                                        val newWorldY = curY - (panChange.y / tileSizePx)
+                                        val (newLat, newLon) = worldToLatLon(newWorldX, newWorldY, currentZoom)
+                                        mapLat = newLat
+                                        mapLon = newLon
+                                        recordEmittedCenter(newLat, newLon)
+                                        currentOnMapCenterChange(newLat, newLon)
+                                    }
+
+                                    event.changes.forEach { change ->
+                                        if (change.positionChanged()) {
+                                            change.consume()
+                                        }
+                                    }
+                                }
+                            } else {
+                                totalPan += event.calculatePan()
+                                if (totalPan.getDistance() > touchSlop) {
+                                    pastTouchSlop = true
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
+
+                        if (!gestureCanceled && !pastTouchSlop && !hadPinch && maxPointerCount == 1) {
+                            val currentZoom = zoom
+                            val (curX, curY) = latLonToWorld(mapLat, mapLon, currentZoom)
+                            val tappedWorldX = curX + (lastTapPosition.x - widthPx / 2f) / tileSizePx
+                            val tappedWorldY = curY + (lastTapPosition.y - heightPx / 2f) / tileSizePx
+                            val (lat, lon) = worldToLatLon(tappedWorldX, tappedWorldY, currentZoom)
+                            currentOnMapTap(lat, lon)
+                        }
+                    } finally {
+                        if (hadPinch && (activeScale != 1f || activeTranslation != Offset.Zero)) {
+                            val currentZoom = zoom
+                            val finalized = finalizePinchGesture(
+                                lat = mapLat,
+                                lon = mapLon,
+                                zoom = currentZoom,
+                                scale = activeScale,
+                                translation = activeTranslation,
+                                viewportWidthPx = widthPx,
+                                viewportHeightPx = heightPx,
+                                tileSizePx = tileSizePx
+                            )
+                            visualScale = 1f
+                            visualTranslation = Offset.Zero
+                            mapLat = finalized.lat
+                            mapLon = finalized.lon
+                            recordEmittedCenter(finalized.lat, finalized.lon)
+                            currentOnMapCenterChange(finalized.lat, finalized.lon)
+                            if (finalized.zoom != currentZoom) {
+                                zoom = finalized.zoom
+                                currentOnZoomChange?.invoke(finalized.zoom)
+                            }
+                        } else {
+                            visualScale = 1f
+                            visualTranslation = Offset.Zero
+                        }
+                        gestureSyncState.isGestureActive = false
                     }
                 }
             }
         } else {
             Modifier
         }
-        val tapModifier = if (enablePanGestures || pickerMode) {
-            Modifier.pointerInput(zoom, widthPx, heightPx) {
-                detectTapGestures { tapOffset ->
-                    val (curX, curY) = latLonToWorld(latestMapLat, latestMapLon, zoom)
-                    val tappedWorldX = curX + (tapOffset.x - widthPx / 2f) / tileSizePx
-                    val tappedWorldY = curY + (tapOffset.y - heightPx / 2f) / tileSizePx
-                    val (lat, lon) = worldToLatLon(tappedWorldX, tappedWorldY, zoom)
-                    currentOnMapTap(lat, lon)
-                }
-            }
-        } else {
-            Modifier
-        }
-        val gestureModifier = panModifier.then(tapModifier)
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(gestureModifier)
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = visualScale
+                        scaleY = visualScale
+                        translationX = visualTranslation.x
+                        translationY = visualTranslation.y
+                    }
+            ) {
             for (dy in -tilesHalfY..tilesHalfY) {
                 val ty = baseTileY + dy
                 if (ty < 0 || ty >= maxTileIndex) continue
@@ -621,14 +979,15 @@ fun InteractiveRescueMap(
                         }
                         .size(52.dp)
                         .testTag("map_moving_pin")
-                        .pointerInput(movingAnimalId, zoom, tileSizePx) {
+                        .pointerInput(movingAnimalId, tileSizePx) {
                             detectDragGestures { change, dragAmount ->
                                 change.consume()
-                                val (curWx, curWy) = latLonToWorld(latestMovingLat, latestMovingLon, zoom)
+                                val currentZoom = zoom
+                                val (curWx, curWy) = latLonToWorld(latestMovingLat, latestMovingLon, currentZoom)
                                 val (newLat, newLon) = worldToLatLon(
                                     curWx + (dragAmount.x / tileSizePx),
                                     curWy + (dragAmount.y / tileSizePx),
-                                    zoom
+                                    currentZoom
                                 )
                                 latestOnMovingPinDrag?.invoke(newLat, newLon)
                             }
@@ -710,6 +1069,7 @@ fun InteractiveRescueMap(
                     }
                 }
             }
+            }
         }
 
         // Map zoom & GPS controls (BottomEnd above FAB in full-screen mode to stay clear of top search overlay; CenterEnd in compact picker mode)
@@ -730,9 +1090,14 @@ fun InteractiveRescueMap(
             ) {
                 Column {
                     IconButton(
-                        onClick = { if (zoom < 17) zoom++ },
+                        onClick = {
+                            if (zoom < MAX_MAP_ZOOM) {
+                                zoom++
+                                currentOnZoomChange?.invoke(zoom)
+                            }
+                        },
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .testTag("map_zoom_in")
                     ) {
                         Icon(
@@ -742,9 +1107,14 @@ fun InteractiveRescueMap(
                         )
                     }
                     IconButton(
-                        onClick = { if (zoom > 4) zoom-- },
+                        onClick = {
+                            if (zoom > MIN_MAP_ZOOM) {
+                                zoom--
+                                currentOnZoomChange?.invoke(zoom)
+                            }
+                        },
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .testTag("map_zoom_out")
                     ) {
                         Icon(
@@ -765,7 +1135,7 @@ fun InteractiveRescueMap(
                     IconButton(
                         onClick = onRequestMyLocation,
                         modifier = Modifier
-                            .size(46.dp)
+                            .size(48.dp)
                             .testTag("map_my_location")
                     ) {
                         Icon(

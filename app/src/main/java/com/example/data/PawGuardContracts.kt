@@ -136,6 +136,100 @@ interface PawGuardRepositoryContract {
     )
 
     suspend fun flushPendingWrites() {}
+
+    fun syncV1Session(uid: String?, teamIds: List<String>? = null): Boolean = false
+
+    fun clearV1Caches() {}
+
+    suspend fun loadTeamsDirectory(
+        userTeamIds: List<String>? = null,
+        forceRefresh: Boolean = false
+    ): Result<Map<String, TeamBadgeInfo>> = Result.success(emptyMap())
+
+    suspend fun fetchPublicAnimalsInArea(
+        centerLatitude: Double,
+        centerLongitude: Double,
+        radiusMeters: Double,
+        userTeamIds: List<String>? = null,
+        forceRefresh: Boolean = false,
+        respectCooldown: Boolean = true
+    ): Result<V1AnimalsQueryResult> = Result.success(
+        V1AnimalsQueryResult(animals = emptyList(), isTruncated = false, fromCache = false)
+    )
+
+    suspend fun fetchMyTeamAnimals(
+        userTeamIds: List<String>,
+        forceRefresh: Boolean = false
+    ): Result<V1AnimalsQueryResult> = Result.success(
+        V1AnimalsQueryResult(animals = emptyList(), isTruncated = false, fromCache = false)
+    )
+
+    suspend fun getAnimalById(animalId: String): DirectAnimalLookupResult =
+        DirectAnimalLookupResult.NotFound("Not implemented in fake")
+
+    suspend fun claimAnimalToTeam(
+        animalId: String,
+        teamId: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> = Result.success(WriteOutcome.SYNCED_CLOUD)
+
+    suspend fun releaseAnimalFromTeam(
+        animalId: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> = Result.success(WriteOutcome.SYNCED_CLOUD)
+
+    suspend fun markDuplicate(
+        animalId: String,
+        animalName: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> = Result.success(WriteOutcome.SYNCED_CLOUD)
+
+    suspend fun restoreAnimal(
+        animalId: String,
+        animalName: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> = Result.success(WriteOutcome.SYNCED_CLOUD)
+
+    suspend fun updateUserTeams(
+        targetUser: UserProfile,
+        teamIds: List<String>,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> = Result.success(WriteOutcome.SYNCED_CLOUD)
+
+    suspend fun createTeam(
+        teamId: String,
+        name: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> = Result.success(WriteOutcome.SYNCED_CLOUD)
+
+    suspend fun updateTeam(
+        teamId: String,
+        name: String,
+        isActive: Boolean,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> = Result.success(WriteOutcome.SYNCED_CLOUD)
+
+    suspend fun listArchivedAnimalsForAdmin(
+        pageLimit: Long = MAP_QUERY_PAGE_LIMIT.toLong()
+    ): Result<List<AnimalRecord>> = Result.success(emptyList())
+
+    suspend fun findUserByExactEmailForAdmin(email: String): Result<UserProfile?> =
+        Result.success(null)
+
+    suspend fun listUsersForAdminBounded(
+        pageLimit: Long = ADMIN_BOUNDED_PAGE_LIMIT
+    ): Result<List<UserProfile>> = Result.success(emptyList())
+
+    suspend fun migrateLegacyV0AnimalsForAdmin(
+        maxPages: Int = 20
+    ): Result<LegacyMigrationReport> = Result.success(LegacyMigrationReport())
 }
 
 /**

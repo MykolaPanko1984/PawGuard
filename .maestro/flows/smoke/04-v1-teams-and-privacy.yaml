@@ -1,0 +1,122 @@
+appId: com.aistudio.pawguard.kxtrzm
+name: "04 - PawGuard v1 Collapsible Details, Explicit Area Search & Independent Volunteer Guard"
+---
+- runFlow:
+    file: ../shared/login-emulator.yaml
+    env:
+      LOGIN_EMAIL: "${E2E_ANDROID_EMAIL}"
+      LOGIN_PASSWORD: "${E2E_ANDROID_PASSWORD}"
+
+# Independent volunteer (teamIds: []) sees clean UI without My Team tab
+- extendedWaitUntil:
+    visible:
+      id: "nav_tab_map"
+    timeout: 30000
+- assertNotVisible:
+    id: "catalog_mode_my_team"
+
+# Zoom change reveals explicit "Search this area" button without firing queries automatically
+- extendedWaitUntil:
+    visible:
+      id: "map_zoom_in"
+    timeout: 15000
+- tapOn:
+    id: "map_zoom_in"
+- extendedWaitUntil:
+    visible:
+      id: "map_search_area_btn"
+    timeout: 10000
+- tapOn:
+    id: "map_search_area_btn"
+- assertNotVisible:
+    id: "map_search_area_btn"
+
+# Create card: ear tag lives inside collapsible Details section; Team Only toggle is absent for 0-team user
+- tapOn:
+    id: "nav_tab_animals"
+- extendedWaitUntil:
+    visible:
+      id: "list_add_animal_fab"
+    timeout: 20000
+- tapOn:
+    id: "list_add_animal_fab"
+- extendedWaitUntil:
+    visible:
+      id: "animal_editor_view"
+    timeout: 20000
+- assertNotVisible:
+    id: "editor_team_only_toggle"
+
+- scrollUntilVisible:
+    element:
+      id: "editor_details_toggle"
+    direction: DOWN
+    centerElement: true
+    timeout: 15000
+    speed: 50
+- assertNotVisible:
+    id: "editor_microchip_input"
+- tapOn:
+    id: "editor_details_toggle"
+- extendedWaitUntil:
+    visible:
+      id: "editor_microchip_input"
+    timeout: 10000
+- tapOn:
+    id: "editor_microchip_input"
+- inputText: "UA-V1-42"
+- hideKeyboard
+
+- scrollUntilVisible:
+    element:
+      id: "editor_name_input"
+    direction: UP
+    centerElement: true
+    timeout: 15000
+    speed: 50
+- tapOn:
+    id: "editor_name_input"
+- inputText: "Maestro V1 Smoke"
+- hideKeyboard
+
+- scrollUntilVisible:
+    element:
+      id: "editor_save_button"
+    direction: DOWN
+    centerElement: true
+    timeout: 25000
+    speed: 60
+- tapOn:
+    id: "editor_save_button"
+
+- extendedWaitUntil:
+    visible:
+      id: "animal_detail_view"
+    timeout: 30000
+- assertVisible: "Maestro V1 Smoke"
+- assertNotVisible:
+    id: "detail_claim_team_btn"
+
+# Mark duplicate via overflow menu -> confirm -> Undo banner
+- tapOn:
+    id: "detail_more_menu_btn"
+- extendedWaitUntil:
+    visible:
+      id: "detail_mark_duplicate_action"
+    timeout: 10000
+- tapOn:
+    id: "detail_mark_duplicate_action"
+- extendedWaitUntil:
+    visible:
+      id: "detail_duplicate_confirm_btn"
+    timeout: 10000
+- tapOn:
+    id: "detail_duplicate_confirm_btn"
+- extendedWaitUntil:
+    visible:
+      id: "undo_archive_banner"
+    timeout: 20000
+- tapOn:
+    id: "undo_archive_action"
+- assertNotVisible:
+    id: "undo_archive_banner"

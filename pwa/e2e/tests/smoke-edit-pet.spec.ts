@@ -67,8 +67,8 @@ test.describe('PawGuard Smoke — Edit Pet Profile @smoke', () => {
     await expect(pages.petDetail.root).toContainText(shelterName);
     await expect(pages.petDetail.tagChip(editedTag)).toBeVisible();
 
-    // 5. Clean up test record
-    await pages.petDetail.deleteAndConfirm();
+    // 5. Clean up test record via v1 volunteer soft-archive
+    await pages.petDetail.archiveAsDuplicate();
     await pages.dashboard.searchAnimals(updatedName);
     await expect(pages.dashboard.emptyState).toBeVisible({ timeout: 15_000 });
   });

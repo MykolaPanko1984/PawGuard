@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-const MAX_DIFF_CHARS = 60_000;
+const MAX_DIFF_CHARS = 150_000;
 const REVIEW_MARKER = '<!-- pawguard-ai-review -->';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
@@ -19,19 +19,21 @@ function extractReviewRules(markdown) {
     ''
   );
   const lines = withoutFrontmatter.split(/\r?\n/);
-  const gateStart = lines.findIndex((line) =>
-    /^##\s+Pre-PR Local Test Gate\b/i.test(line)
-  );
-
-  if (gateStart !== -1) {
-    let gateEnd = lines.length;
-    for (let index = gateStart + 1; index < lines.length; index += 1) {
-      if (/^##\s+/.test(lines[index])) {
-        gateEnd = index;
-        break;
+  for (const headingPattern of [
+    /^##\s+Pre-PR Local Test Gate\b/i,
+    /^##\s+Defect Logging on Review Rejection\b/i
+  ]) {
+    const sectionStart = lines.findIndex((line) => headingPattern.test(line));
+    if (sectionStart !== -1) {
+      let sectionEnd = lines.length;
+      for (let index = sectionStart + 1; index < lines.length; index += 1) {
+        if (/^##\s+/.test(lines[index])) {
+          sectionEnd = index;
+          break;
+        }
       }
+      lines.splice(sectionStart, sectionEnd - sectionStart);
     }
-    lines.splice(gateStart, gateEnd - gateStart);
   }
 
   return lines.join('\n').trim();
@@ -93,6 +95,32 @@ function isExcludedDiffPath(filePath) {
   ]).has(extension);
 }
 
+function isSecurityPriorityPath(filePath) {
+  const normalizedPath = filePath.replaceAll('\\', '/');
+  return (
+    normalizedPath === 'firestore.rules' ||
+    normalizedPath === 'firestore.indexes.json' ||
+    normalizedPath === 'firestore.test.js' ||
+    normalizedPath === 'storage.rules' ||
+    normalizedPath.startsWith('.github/workflows/') ||
+    normalizedPath.startsWith('scripts/')
+  );
+}
+
+function diffForPaths(paths) {
+  if (paths.length === 0) return '';
+  const pathspecs = paths.map((filePath) => `:(literal)${filePath}`);
+  return runGit([
+    'diff',
+    '--no-ext-diff',
+    '--no-textconv',
+    '--unified=3',
+    'origin/main...HEAD',
+    '--',
+    ...pathspecs
+  ]).trimEnd();
+}
+
 function collectDiff() {
   const changedPaths = runGit([
     'diff',
@@ -108,16 +136,11 @@ function collectDiff() {
     return { files: [], text: '(No reviewable changed files.)' };
   }
 
-  const pathspecs = changedPaths.map((filePath) => `:(literal)${filePath}`);
-  const fullDiff = runGit([
-    'diff',
-    '--no-ext-diff',
-    '--no-textconv',
-    '--unified=3',
-    'origin/main...HEAD',
-    '--',
-    ...pathspecs
-  ]);
+  const priorityPaths = changedPaths.filter(isSecurityPriorityPath);
+  const otherPaths = changedPaths.filter((p) => !isSecurityPriorityPath(p));
+  const fullDiff = [diffForPaths(priorityPaths), diffForPaths(otherPaths)]
+    .filter(Boolean)
+    .join('\n');
   const truncated = fullDiff.length > MAX_DIFF_CHARS;
   const text = truncated
     ? `${fullDiff.slice(0, MAX_DIFF_CHARS)}\n\n[Diff truncated at ${MAX_DIFF_CHARS} characters.]`
@@ -132,6 +155,7 @@ function buildReviewPrompt(rules, diff) {
     'Return exactly four Markdown sections named Summary, Detailed Findings, What\'s Good, and Verdict.',
     'In Detailed Findings, use the exact severity labels from the rules and include file/line evidence where available.',
     'In Verdict, choose exactly APPROVE, COMMENT, or REQUEST CHANGES. Use REQUEST CHANGES only when a 🔴 [BLOCKER] or 🟠 [MAJOR] finding exists.',
+    'If the Git Diff section is truncated, do NOT emit a 🔴 [BLOCKER] or 🟠 [MAJOR] solely because a file listed in Changed Files was omitted by truncation; only report concrete defects evidenced in the visible diff.',
     'Do not claim tests were run; CI statuses are reported separately.',
     '',
     '## Review Rules',

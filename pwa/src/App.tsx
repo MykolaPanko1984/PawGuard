@@ -6,9 +6,13 @@ import {
   CloudOff,
   CloudUpload,
   List,
+  Lock,
   LogOut,
   Map as MapIcon,
-  Shield
+  RefreshCw,
+  SearchX,
+  Shield,
+  WifiOff
 } from 'lucide-react';
 import { AppProvider, AppTab, useApp } from './context/AppContext';
 import { AnimalMedia, AnimalRecord } from './types/models';
@@ -51,6 +55,11 @@ const PawGuardShell: React.FC = () => {
     animals,
     selectedAnimalId,
     setSelectedAnimalId,
+    directAnimalState,
+    retryDirectAnimalLookup,
+    userTeamIds,
+    refreshMyTeamAnimals,
+    clearAreaSearch,
     isOnline,
     isFromCache,
     hasPendingWrites,
@@ -61,7 +70,9 @@ const PawGuardShell: React.FC = () => {
     setLanguage,
     strings,
     toastMessage,
+    toastAction,
     showToast,
+    dismissToast,
     welcomeVerificationModal,
     dismissWelcomeVerificationModal
   } = useApp();
@@ -77,11 +88,6 @@ const PawGuardShell: React.FC = () => {
 
   const [editorSession, setEditorSession] = useState<EditorSession | null>(null);
   const [showAboutModal, setShowAboutModal] = useState(false);
-
-  const selectedAnimal = useMemo(
-    () => (selectedAnimalId ? animals.find((a) => a.id === selectedAnimalId) ?? null : null),
-    [animals, selectedAnimalId]
-  );
 
   const urgentCount = useMemo(
     () => animals.filter((a) => a.urgentAdoption && a.status !== 'PLACED').length,
@@ -388,15 +394,113 @@ const PawGuardShell: React.FC = () => {
         </nav>
       </div>
 
-      {/* Animal Detail Overlay (approved users only) */}
-      {!isPending && selectedAnimal && !editorSession && (
-        <AnimalDetailView
-          animal={selectedAnimal}
-          onClose={() => setSelectedAnimalId(null)}
-          onEdit={(animal, existingPhotos) =>
-            setEditorSession({ animal, existingPhotos })
-          }
-        />
+      {/* Animal Detail Overlay (approved users only — ALWAYS backed by fresh server lookup) */}
+      {!isPending && selectedAnimalId && !editorSession && (
+        <>
+          {directAnimalState.status === 'loading' && (
+            <div
+              data-testid="direct_lookup_loading"
+              className="fixed inset-0 z-[1000] flex items-center justify-center bg-bg/95 backdrop-blur-sm app-shell-dvh"
+            >
+              <div className="flex flex-col items-center gap-3">
+                <RefreshCw className="h-7 w-7 animate-spin text-primary" aria-hidden="true" />
+                <p className="text-sm font-semibold text-fg">{strings.appName}</p>
+              </div>
+            </div>
+          )}
+
+          {directAnimalState.status === 'permission-denied' && (
+            <div
+              data-testid="direct_lookup_permission_denied"
+              className="fixed inset-0 z-[1000] flex items-center justify-center bg-bg p-6 app-shell-dvh"
+            >
+              <div className="w-full max-w-sm space-y-4 rounded-3xl border border-border bg-surface p-6 text-center shadow-xl">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                  <Lock className="h-6 w-6" aria-hidden="true" />
+                </div>
+                <p className="text-sm font-semibold leading-relaxed text-fg">
+                  {strings.private_access_denied}
+                </p>
+                <button
+                  type="button"
+                  data-testid="direct_lookup_back_button"
+                  onClick={() => setSelectedAnimalId(null)}
+                  className="min-h-[48px] w-full rounded-2xl bg-primary px-4 text-sm font-bold text-on-primary"
+                >
+                  {strings.backToMapAction}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {directAnimalState.status === 'not-found' && (
+            <div
+              data-testid="direct_lookup_not_found"
+              className="fixed inset-0 z-[1000] flex items-center justify-center bg-bg p-6 app-shell-dvh"
+            >
+              <div className="w-full max-w-sm space-y-4 rounded-3xl border border-border bg-surface p-6 text-center shadow-xl">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-variant text-muted-fg">
+                  <SearchX className="h-6 w-6" aria-hidden="true" />
+                </div>
+                <p className="text-sm font-semibold leading-relaxed text-fg">
+                  {strings.card_not_found}
+                </p>
+                <button
+                  type="button"
+                  data-testid="direct_lookup_back_button"
+                  onClick={() => setSelectedAnimalId(null)}
+                  className="min-h-[48px] w-full rounded-2xl bg-primary px-4 text-sm font-bold text-on-primary"
+                >
+                  {strings.backToMapAction}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {directAnimalState.status === 'unavailable' && (
+            <div
+              data-testid="direct_lookup_offline"
+              className="fixed inset-0 z-[1000] flex items-center justify-center bg-bg p-6 app-shell-dvh"
+            >
+              <div className="w-full max-w-sm space-y-4 rounded-3xl border border-border bg-surface p-6 text-center shadow-xl">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                  <WifiOff className="h-6 w-6" aria-hidden="true" />
+                </div>
+                <p className="text-sm font-semibold leading-relaxed text-fg">
+                  {strings.card_load_offline}
+                </p>
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    data-testid="direct_lookup_retry_button"
+                    onClick={retryDirectAnimalLookup}
+                    className="min-h-[48px] w-full rounded-2xl bg-primary px-4 text-sm font-bold text-on-primary"
+                  >
+                    {strings.retryAction}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="direct_lookup_back_button"
+                    onClick={() => setSelectedAnimalId(null)}
+                    className="min-h-[48px] w-full rounded-2xl border border-border bg-bg px-4 text-sm font-semibold text-fg"
+                  >
+                    {strings.backToMapAction}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {directAnimalState.status === 'ok' && (
+            <AnimalDetailView
+              animal={directAnimalState.animal}
+              onClose={() => setSelectedAnimalId(null)}
+              onEdit={(animal, existingPhotos) =>
+                setEditorSession({ animal, existingPhotos })
+              }
+            />
+          )}
+        </>
       )}
 
       {/* Animal Editor Modal */}
@@ -409,11 +513,16 @@ const PawGuardShell: React.FC = () => {
           onClose={() => setEditorSession(null)}
           onSaved={(savedId) => {
             setEditorSession(null);
+            clearAreaSearch();
+            if (userTeamIds.length > 0) {
+              void refreshMyTeamAnimals(true);
+            }
             if (isPending) {
               setSelectedAnimalId(null);
               showToast(strings.pendingDropSavedMessage);
             } else {
               setSelectedAnimalId(savedId);
+              retryDirectAnimalLookup();
               showToast(isOnline ? strings.savedSyncedMessage : strings.savedOfflineMessage);
             }
           }}
@@ -434,14 +543,28 @@ const PawGuardShell: React.FC = () => {
         strings={strings}
       />
 
-      {/* Toast */}
+      {/* Toast (with optional Undo action) */}
       {toastMessage && (
         <div
           role="status"
           data-testid="app_toast"
-          className="fixed bottom-24 left-1/2 z-[1200] -translate-x-1/2 rounded-full bg-fg px-4 py-2.5 text-xs font-semibold text-bg shadow-xl md:bottom-6"
+          className="fixed bottom-24 left-1/2 z-[1200] flex max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-full bg-fg px-4 py-2.5 text-xs font-semibold text-bg shadow-xl md:bottom-6"
         >
-          {toastMessage}
+          <span>{toastMessage}</span>
+          {toastAction && (
+            <button
+              type="button"
+              data-testid="app_toast_action"
+              onClick={() => {
+                const action = toastAction;
+                dismissToast();
+                void action.onClick();
+              }}
+              className="rounded-full bg-primary px-3 py-1 text-xs font-bold text-on-primary transition hover:opacity-90"
+            >
+              {toastAction.label}
+            </button>
+          )}
         </div>
       )}
     </div>

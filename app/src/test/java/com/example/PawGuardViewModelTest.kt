@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AuthUserIdentity
 import com.example.data.DeepLinkParser
+import com.example.data.LegacyMigrationReport
 import com.example.data.NotificationHelper
 import com.example.fakes.FakeAuthIdentityProvider
 import com.example.fakes.FakeConnectivitySource
@@ -275,12 +276,18 @@ class PawGuardViewModelTest {
         assertFalse("isSaving must reset after failure", vm.isSaving.value)
         assertEquals("Backend rejected write", snackbars.last())
 
-        // 5. Delete own animal removes it from repository & state
+        // 5. Volunteer cannot physically delete own animal (admin-only per v1 rules), and soft-archives instead
         var deletedFired = false
         vm.deleteAnimal(inFoster) { deletedFired = true }
         advanceUntilIdle()
-        assertTrue("onDeleted should fire for creator", deletedFired)
-        assertFalse(repo.currentAnimals().any { it.id == createdId })
+        assertFalse("Physical delete must be blocked for non-admin volunteers", deletedFired)
+        assertTrue(repo.currentAnimals().any { it.id == createdId })
+
+        var archivedFired = false
+        vm.markAnimalAsDuplicate(inFoster) { archivedFired = true }
+        advanceUntilIdle()
+        assertTrue("onArchived should fire for volunteer soft-archive", archivedFired)
+        assertTrue(repo.currentAnimals().first { it.id == createdId }.isArchived)
     }
 
     @Test
@@ -532,5 +539,121 @@ class PawGuardViewModelTest {
         // Going back clears editorSaveError cleanly
         vm.closeSubScreen()
         assertNull("Closing editor after error must clear editorSaveError", vm.editorSaveError.value)
+    }
+
+    @Test
+    fun `legacy v0 animal migration runs once for active admin, refreshes catalog, and never runs for non-admins`() = runTest(testDispatcher) {
+        val prefs = context.getSharedPreferences(PawGuardViewModel.MIGRATION_PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        // 1. Non-admin approved volunteer must NEVER trigger legacy migration
+        val volRepo = FakePawGuardRepository(initialAnimals = emptyList())
+        val volVm = createViewModel(volRepo)
+        val volSnackbars = mutableListOf<String>()
+        activateViewModelStreams(volVm, volSnackbars)
+        assertEquals(0, volRepo.legacyMigrationCalls)
+        assertFalse(prefs.getBoolean(PawGuardViewModel.KEY_V1_LEGACY_ANIMALS_MIGRATED, false))
+
+        // 2. Active Admin automatically runs migration once and reveals migrated animals
+        val adminProfile = UserProfile(
+            id = "admin_1",
+            uid = "admin_1",
+            displayName = "Admin Lead",
+            email = BOOTSTRAPPED_ADMIN_EMAIL,
+            role = UserRole.ADMIN.wireValue,
+            preferredLanguage = "en"
+        )
+        val adminRepo = FakePawGuardRepository(
+            actorUid = "admin_1",
+            actorName = "Admin Lead",
+            initialProfile = adminProfile,
+            initialAnimals = emptyList()
+        )
+        adminRepo.legacyMigrationHandler = {
+            adminRepo.emitAnimals(listOf(ownStreetAnimal, otherVolunteerAnimal))
+            Result.success(LegacyMigrationReport(scannedCount = 2, migratedCount = 2, failedCount = 0))
+        }
+        val adminAuth = FakeAuthIdentityProvider(
+            AuthUserIdentity(
+                uid = "admin_1",
+                email = BOOTSTRAPPED_ADMIN_EMAIL,
+                isEmailVerified = true
+            )
+        )
+        val adminVm = createViewModel(adminRepo, authProvider = adminAuth, uid = "admin_1")
+        val adminSnackbars = mutableListOf<String>()
+        activateViewModelStreams(adminVm, adminSnackbars)
+
+        assertEquals(1, adminRepo.legacyMigrationCalls)
+        assertTrue(prefs.getBoolean(PawGuardViewModel.KEY_V1_LEGACY_ANIMALS_MIGRATED, false))
+        val success = adminVm.animalsState.value as? UiState.Success
+        assertNotNull(success)
+        assertEquals(listOf("anm_own_1", "anm_other_2"), success?.data?.map { it.id })
+
+        // 3. Subsequent app launch as Admin skips migration (0 extra reads) because prefs flag is persisted
+        val secondRepo = FakePawGuardRepository(
+            actorUid = "admin_1",
+            actorName = "Admin Lead",
+            initialProfile = adminProfile,
+            initialAnimals = listOf(ownStreetAnimal, otherVolunteerAnimal)
+        )
+        val secondVm = createViewModel(secondRepo, authProvider = adminAuth, uid = "admin_1")
+        activateViewModelStreams(secondVm, mutableListOf())
+        assertEquals(0, secondRepo.legacyMigrationCalls)
+    }
+
+    @Test
+    fun `createTeam normalizes Ukrainian and hyphenated IDs, surfaces validation errors, and updates teamsList`() = runTest(testDispatcher) {
+        val adminProfile = UserProfile(
+            id = "admin_1",
+            uid = "admin_1",
+            displayName = "Admin Lead",
+            email = BOOTSTRAPPED_ADMIN_EMAIL,
+            role = UserRole.ADMIN.wireValue,
+            preferredLanguage = "en"
+        )
+        val repo = FakePawGuardRepository(
+            actorUid = "admin_1",
+            actorName = "Admin Lead",
+            initialProfile = adminProfile,
+            initialAnimals = emptyList()
+        )
+        val adminAuth = FakeAuthIdentityProvider(
+            AuthUserIdentity(
+                uid = "admin_1",
+                email = BOOTSTRAPPED_ADMIN_EMAIL,
+                isEmailVerified = true
+            )
+        )
+        val vm = createViewModel(repo, authProvider = adminAuth, uid = "admin_1")
+        val snackbars = mutableListOf<String>()
+        activateViewModelStreams(vm, snackbars)
+
+        // 1. Short name fails with explicit snackbar (never silent)
+        var shortResult: Boolean? = null
+        vm.createTeam("kyiv_north", "A") { shortResult = it }
+        assertEquals(false, shortResult)
+        assertEquals(EnStrings.adminTeamNameInvalidError, snackbars.last())
+
+        // 2. Invalid 1-char ID fails with explicit snackbar
+        var badIdResult: Boolean? = null
+        vm.createTeam("x", "Kyiv North") { badIdResult = it }
+        assertEquals(false, badIdResult)
+        assertEquals(EnStrings.adminTeamIdInvalidError, snackbars.last())
+
+        // 3. Ukrainian name with blank ID auto-transliterates and creates team cleanly
+        var createdOk: Boolean? = null
+        vm.createTeam("", "Івано-Франківськ") { createdOk = it }
+        advanceUntilIdle()
+        assertEquals(true, createdOk)
+        assertEquals(EnStrings.savedSyncedMessage, snackbars.last())
+        assertTrue(vm.teamsMap.value.containsKey("ivano_frankivsk"))
+        assertEquals("Івано-Франківськ", vm.teamsMap.value["ivano_frankivsk"]?.name)
+
+        // 4. Duplicate team ID fails with explicit duplicate snackbar
+        var dupResult: Boolean? = null
+        vm.createTeam("ivano-frankivsk", "Duplicate Team") { dupResult = it }
+        assertEquals(false, dupResult)
+        assertEquals(EnStrings.adminTeamAlreadyExistsError, snackbars.last())
     }
 }

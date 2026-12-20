@@ -18,9 +18,16 @@
 .cxx
 local.properties
 .env
+.env.*
+!.env.example
+*service-account*.json
+*firebase-admin*.json
+*adminsdk*.json
+*.pem
 debug.keystore
 *.jks
 *-debug.log
+/scripts/node_modules/
 /pwa/node_modules/
 /pwa/dist/
 /pwa/.env
@@ -44,8 +51,10 @@ QA_TEST_EXECUTION_REPORT_*.html
 
 # Google AI Studio local session artifacts
 .aistudio/
+/public/assets/aistudio/
 
 # Local untracked QA bug reports
 issues/
 # Local untracked PM/BA task files
 tasks/
+

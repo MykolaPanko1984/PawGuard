@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -85,8 +87,24 @@ import com.example.model.UserRole
 import com.example.model.UserStatus
 import com.example.ui.components.AccountStatusPill
 import com.example.ui.components.accentColor
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import com.example.data.TeamBadgeInfo
+import com.example.model.MAX_TEAMS_LIMIT
+import com.example.model.isValidTeamId
+import com.example.model.normalizeTeamIdForSubmit
+import com.example.model.sanitizeTeamIdInput
+import com.example.model.suggestTeamIdFromName
+import com.example.ui.components.resolveTeamDisplayName
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.StatusPlacedGreen
+import com.example.ui.theme.StatusShelterBg
+import com.example.ui.theme.StatusShelterYellow
 import com.example.ui.theme.StatusStreetRed
 import com.example.ui.theme.Terracotta
 import java.text.SimpleDateFormat
@@ -105,7 +123,21 @@ fun AdminDashboardScreen(
     onExportCsv: () -> Unit,
     onApproveUser: (UserProfile) -> Unit = {},
     onBlockUser: (UserProfile, String) -> Unit = { _, _ -> },
-    onUnblockUser: (UserProfile) -> Unit = {}
+    onUnblockUser: (UserProfile) -> Unit = {},
+    teams: List<TeamBadgeInfo> = emptyList(),
+    archivedAnimals: List<AnimalRecord> = emptyList(),
+    archivedLoading: Boolean = false,
+    showArchived: Boolean = false,
+    emailLookupResult: UserProfile? = null,
+    emailLookupPerformed: Boolean = false,
+    onCreateTeam: ((String, String) -> Unit)? = null,
+    onCreateTeamWithResult: ((String, String, (Boolean) -> Unit) -> Unit)? = null,
+    onUpdateTeam: ((String, String, Boolean) -> Unit)? = null,
+    onUpdateUserTeams: ((UserProfile, List<String>) -> Unit)? = null,
+    onToggleShowArchived: (() -> Unit)? = null,
+    onRestoreArchivedAnimal: ((AnimalRecord) -> Unit)? = null,
+    onLookupUserByEmail: ((String) -> Unit)? = null,
+    onClearEmailLookup: (() -> Unit)? = null
 ) {
     val strings = LocalAppStrings.current
     val total = animals.size
@@ -115,10 +147,20 @@ fun AdminDashboardScreen(
     val dogsCount = animals.count { it.resolvedSpecies() == AnimalSpecies.DOG }
     val catsCount = animals.count { it.resolvedSpecies() == AnimalSpecies.CAT }
 
+    val teamsMap = remember(teams) { teams.associateBy { it.id } }
     var userSearchQuery by remember { mutableStateOf("") }
     var userStatusFilter by remember { mutableStateOf<UserStatus?>(null) }
     var pendingBlockUser by remember { mutableStateOf<UserProfile?>(null) }
     var blockReasonDraft by remember { mutableStateOf("") }
+    var newTeamIdDraft by remember { mutableStateOf("") }
+    var newTeamIdManuallyEdited by remember { mutableStateOf(false) }
+    var newTeamNameDraft by remember { mutableStateOf("") }
+    var isCreatingTeam by remember { mutableStateOf(false) }
+    var renamingTeam by remember { mutableStateOf<TeamBadgeInfo?>(null) }
+    var renameTeamNameDraft by remember { mutableStateOf("") }
+    var editingTeamsUser by remember { mutableStateOf<UserProfile?>(null) }
+    var editingTeamsSelection by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val teamLimitReached = teams.size >= MAX_TEAMS_LIMIT
 
     val pendingUsersCount = remember(users) { users.count { it.resolvedStatus() == UserStatus.PENDING } }
     val approvedUsersCount = remember(users) { users.count { it.resolvedStatus() == UserStatus.APPROVED } }
@@ -403,6 +445,256 @@ fun AdminDashboardScreen(
             }
         }
 
+        // PawGuard v1 Teams Management Section (Admin only)
+        if (currentUserRole == UserRole.ADMIN) {
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(20.dp),
+                    tonalElevation = 1.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_teams_section")
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Groups,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Text(strings.adminTeamsTitle, style = MaterialTheme.typography.titleMedium)
+                            }
+                            Text(
+                                text = "${teams.size}/$MAX_TEAMS_LIMIT",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (teamLimitReached) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        if (teamLimitReached) {
+                            Surface(
+                                color = StatusShelterBg,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, StatusShelterYellow.copy(alpha = 0.5f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("admin_teams_limit_warning")
+                            ) {
+                                Text(
+                                    text = strings.adminTeamsLimitWarning,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = StatusShelterYellow,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+
+                        if (onCreateTeam != null || onCreateTeamWithResult != null) {
+                            val trimmedName = newTeamNameDraft.trim()
+                            val resolvedTeamId = normalizeTeamIdForSubmit(newTeamIdDraft)
+                            val nameTooShort = newTeamNameDraft.isNotBlank() && trimmedName.length < 2
+                            val idInvalid = newTeamIdDraft.isNotBlank() && !isValidTeamId(resolvedTeamId)
+                            val idDuplicate = resolvedTeamId.isNotEmpty() && teamsMap.containsKey(resolvedTeamId)
+                            val canSubmitNewTeam = !teamLimitReached &&
+                                !isCreatingTeam &&
+                                trimmedName.length in 2..80 &&
+                                isValidTeamId(resolvedTeamId) &&
+                                !idDuplicate
+
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = newTeamNameDraft,
+                                    onValueChange = { updated ->
+                                        newTeamNameDraft = updated.take(80)
+                                        if (!newTeamIdManuallyEdited) {
+                                            newTeamIdDraft = suggestTeamIdFromName(newTeamNameDraft)
+                                        }
+                                    },
+                                    label = { Text(strings.adminTeamNameLabel) },
+                                    singleLine = true,
+                                    enabled = !teamLimitReached && !isCreatingTeam,
+                                    isError = nameTooShort,
+                                    supportingText = if (nameTooShort) {
+                                        { Text(strings.adminTeamNameInvalidError) }
+                                    } else {
+                                        null
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("admin_new_team_name_input")
+                                )
+                                OutlinedTextField(
+                                    value = newTeamIdDraft,
+                                    onValueChange = { updated ->
+                                        val sanitized = sanitizeTeamIdInput(updated)
+                                        newTeamIdDraft = sanitized
+                                        newTeamIdManuallyEdited = sanitized.isNotEmpty()
+                                    },
+                                    label = { Text(strings.adminTeamIdLabel) },
+                                    singleLine = true,
+                                    enabled = !teamLimitReached && !isCreatingTeam,
+                                    isError = idInvalid || idDuplicate,
+                                    supportingText = {
+                                        Text(
+                                            when {
+                                                idDuplicate -> strings.adminTeamAlreadyExistsError
+                                                idInvalid -> strings.adminTeamIdInvalidError
+                                                else -> strings.adminTeamIdHelper
+                                            }
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("admin_new_team_id_input")
+                                )
+                                Button(
+                                    onClick = {
+                                        if (canSubmitNewTeam) {
+                                            val submitId = resolvedTeamId
+                                            val submitName = trimmedName
+                                            if (onCreateTeamWithResult != null) {
+                                                isCreatingTeam = true
+                                                onCreateTeamWithResult(submitId, submitName) { succeeded ->
+                                                    isCreatingTeam = false
+                                                    if (succeeded) {
+                                                        newTeamNameDraft = ""
+                                                        newTeamIdDraft = ""
+                                                        newTeamIdManuallyEdited = false
+                                                    }
+                                                }
+                                            } else {
+                                                onCreateTeam?.invoke(submitId, submitName)
+                                                newTeamNameDraft = ""
+                                                newTeamIdDraft = ""
+                                                newTeamIdManuallyEdited = false
+                                            }
+                                        }
+                                    },
+                                    enabled = canSubmitNewTeam,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("admin_create_team_btn")
+                                ) {
+                                    if (isCreatingTeam) {
+                                        CircularProgressIndicator(
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(18.dp),
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    } else {
+                                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(strings.adminCreateTeamAction)
+                                }
+                            }
+                        }
+
+                        if (teams.isEmpty()) {
+                            Text(
+                                text = strings.teamNone,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            teams.forEach { team ->
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("admin_team_row_${team.id}")
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = team.name,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (!team.isActive) {
+                                                    Surface(
+                                                        color = MaterialTheme.colorScheme.errorContainer,
+                                                        shape = RoundedCornerShape(50)
+                                                    ) {
+                                                        Text(
+                                                            text = strings.adminTeamInactiveBadge,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Text(
+                                                text = team.id,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        if (onUpdateTeam != null) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                IconButton(
+                                                    onClick = {
+                                                        renamingTeam = team
+                                                        renameTeamNameDraft = team.name
+                                                    },
+                                                    modifier = Modifier.testTag("admin_rename_team_${team.id}")
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.Edit,
+                                                        contentDescription = strings.adminRenameAction,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                                TextButton(
+                                                    onClick = {
+                                                        onUpdateTeam(team.id, team.name, !team.isActive)
+                                                    },
+                                                    modifier = Modifier.testTag("admin_toggle_team_${team.id}")
+                                                ) {
+                                                    Text(
+                                                        text = if (team.isActive) strings.adminTeamDeactivateAction else strings.adminTeamReactivateAction,
+                                                        style = MaterialTheme.typography.labelSmall
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // User Directory & Moderation Section (Admin only)
         item {
             Surface(
@@ -438,7 +730,12 @@ fun AdminDashboardScreen(
                     } else {
                         OutlinedTextField(
                             value = userSearchQuery,
-                            onValueChange = { userSearchQuery = it },
+                            onValueChange = {
+                                userSearchQuery = it
+                                if (it.isBlank() && emailLookupPerformed) {
+                                    onClearEmailLookup?.invoke()
+                                }
+                            },
                             placeholder = {
                                 Text(
                                     text = strings.searchUsersPlaceholder,
@@ -449,7 +746,12 @@ fun AdminDashboardScreen(
                             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                             trailingIcon = {
                                 if (userSearchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { userSearchQuery = "" }) {
+                                    IconButton(
+                                        onClick = {
+                                            userSearchQuery = ""
+                                            onClearEmailLookup?.invoke()
+                                        }
+                                    ) {
                                         Icon(Icons.Default.Close, contentDescription = strings.cancel)
                                     }
                                 }
@@ -460,6 +762,38 @@ fun AdminDashboardScreen(
                                 .fillMaxWidth()
                                 .testTag("admin_user_search_input")
                         )
+
+                        if (onLookupUserByEmail != null) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = { onLookupUserByEmail(userSearchQuery) },
+                                    enabled = userSearchQuery.trim().contains("@"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.testTag("admin_email_lookup_btn")
+                                ) {
+                                    Text(strings.adminFindUserAction)
+                                }
+                                if (emailLookupPerformed) {
+                                    TextButton(
+                                        onClick = { onClearEmailLookup?.invoke() },
+                                        modifier = Modifier.testTag("admin_email_lookup_reset_btn")
+                                    ) {
+                                        Text(strings.adminShowAllUsersAction)
+                                    }
+                                }
+                            }
+                            if (emailLookupPerformed && emailLookupResult == null) {
+                                Text(
+                                    text = strings.noUsersMatchFilter,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("admin_email_lookup_empty")
+                                )
+                            }
+                        }
 
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -499,17 +833,24 @@ fun AdminDashboardScreen(
                             )
                         }
 
-                        if (filteredUsers.isEmpty()) {
+                        val displayedUsers = if (emailLookupPerformed) {
+                            listOfNotNull(emailLookupResult)
+                        } else {
+                            filteredUsers
+                        }
+
+                        if (displayedUsers.isEmpty()) {
                             Text(
                                 text = strings.noUsersMatchFilter,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         } else {
-                            filteredUsers.forEach { user ->
+                            displayedUsers.forEach { user ->
                                 UserModerationRow(
                                     user = user,
                                     isSelf = user.uid == currentUserId,
+                                    teamsMap = teamsMap,
                                     dateFormatter = dateFormatter,
                                     onRoleSelected = { newRole -> onUpdateUserRole(user, newRole) },
                                     onApprove = { onApproveUser(user) },
@@ -517,8 +858,128 @@ fun AdminDashboardScreen(
                                         pendingBlockUser = user
                                         blockReasonDraft = ""
                                     },
-                                    onUnblock = { onUnblockUser(user) }
+                                    onUnblock = { onUnblockUser(user) },
+                                    onEditTeams = if (onUpdateUserTeams != null) {
+                                        {
+                                            editingTeamsUser = user
+                                            editingTeamsSelection = user.teamIds.toSet()
+                                        }
+                                    } else null
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // PawGuard v1 Archived Animals Section (Admin only)
+        if (currentUserRole == UserRole.ADMIN && onToggleShowArchived != null) {
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(20.dp),
+                    tonalElevation = 1.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_archived_section")
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Archive,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Text(strings.adminArchivedFilter, style = MaterialTheme.typography.titleMedium)
+                            }
+                            FilterChip(
+                                selected = showArchived,
+                                onClick = onToggleShowArchived,
+                                label = { Text(strings.adminArchivedFilter) },
+                                modifier = Modifier.testTag("admin_archived_filter_toggle")
+                            )
+                        }
+
+                        if (showArchived) {
+                            if (archivedLoading) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(strings.loadingData, style = MaterialTheme.typography.bodySmall)
+                                }
+                            } else if (archivedAnimals.isEmpty()) {
+                                Text(
+                                    text = strings.adminArchivedEmpty,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("admin_archived_empty")
+                                )
+                            } else {
+                                archivedAnimals.forEach { archived ->
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("admin_archived_card_${archived.id}")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.padding(12.dp)
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = archived.name,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                val teamLabel = archived.teamId?.let { resolveTeamDisplayName(it, teamsMap) }
+                                                    ?: strings.teamNone
+                                                Text(
+                                                    text = "${archived.resolvedSpecies().label(strings)} • $teamLabel",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            if (onRestoreArchivedAnimal != null) {
+                                                OutlinedButton(
+                                                    onClick = { onRestoreArchivedAnimal(archived) },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.testTag("admin_restore_animal_${archived.id}")
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.Restore,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text(strings.adminRestoreAction)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -653,6 +1114,143 @@ fun AdminDashboardScreen(
             }
         )
     }
+
+    renamingTeam?.let { target ->
+        @OptIn(ExperimentalComposeUiApi::class)
+        AlertDialog(
+            onDismissRequest = { renamingTeam = null },
+            modifier = Modifier
+                .semantics { testTagsAsResourceId = true }
+                .testTag("admin_rename_team_dialog"),
+            title = { Text(strings.adminRenameAction) },
+            text = {
+                OutlinedTextField(
+                    value = renameTeamNameDraft,
+                    onValueChange = { renameTeamNameDraft = it.take(80) },
+                    label = { Text(strings.adminTeamNameLabel) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_rename_team_input")
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val cleanName = renameTeamNameDraft.trim()
+                        if (cleanName.isNotEmpty()) {
+                            onUpdateTeam?.invoke(target.id, cleanName, target.isActive)
+                            renamingTeam = null
+                        }
+                    },
+                    enabled = renameTeamNameDraft.isNotBlank(),
+                    modifier = Modifier.testTag("admin_rename_team_save_btn")
+                ) {
+                    Text(strings.save)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingTeam = null }) {
+                    Text(strings.cancel)
+                }
+            }
+        )
+    }
+
+    editingTeamsUser?.let { target ->
+        val selectableTeams = remember(teams, target.teamIds) {
+            val active = teams.filter { it.isActive }
+            val assignedInactive = target.teamIds.mapNotNull { id ->
+                teamsMap[id]?.takeIf { !it.isActive }
+            }
+            (active + assignedInactive).distinctBy { it.id }
+        }
+        @OptIn(ExperimentalComposeUiApi::class)
+        AlertDialog(
+            onDismissRequest = { editingTeamsUser = null },
+            modifier = Modifier
+                .semantics { testTagsAsResourceId = true }
+                .testTag("admin_edit_teams_modal"),
+            title = { Text(strings.adminEditTeamsAction) },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .heightIn(max = 240.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = "${target.displayName.ifBlank { target.email }} (${target.email})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = strings.adminTeamsHelper,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("admin_teams_helper_text")
+                    )
+                    if (selectableTeams.isEmpty()) {
+                        Text(
+                            text = strings.teamNone,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        selectableTeams.forEach { team ->
+                            val checked = team.id in editingTeamsSelection
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .clickable {
+                                        editingTeamsSelection = if (checked) {
+                                            editingTeamsSelection - team.id
+                                        } else {
+                                            editingTeamsSelection + team.id
+                                        }
+                                    }
+                                    .testTag("admin_team_checkbox_${team.id}")
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { wantChecked ->
+                                        editingTeamsSelection = if (wantChecked) {
+                                            editingTeamsSelection + team.id
+                                        } else {
+                                            editingTeamsSelection - team.id
+                                        }
+                                    }
+                                )
+                                Text(
+                                    text = if (team.isActive) team.name else "${team.name} (${strings.adminTeamInactiveBadge})",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val updated = editingTeamsSelection.toList().sorted()
+                        editingTeamsUser = null
+                        onUpdateUserTeams?.invoke(target, updated)
+                    },
+                    modifier = Modifier.testTag("admin_save_user_teams_btn")
+                ) {
+                    Text(strings.save)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingTeamsUser = null }) {
+                    Text(strings.cancel)
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -696,11 +1294,13 @@ private fun KpiCard(
 private fun UserModerationRow(
     user: UserProfile,
     isSelf: Boolean,
+    teamsMap: Map<String, TeamBadgeInfo> = emptyMap(),
     dateFormatter: SimpleDateFormat,
     onRoleSelected: (UserRole) -> Unit,
     onApprove: () -> Unit,
     onRequestBlock: () -> Unit,
-    onUnblock: () -> Unit
+    onUnblock: () -> Unit,
+    onEditTeams: (() -> Unit)? = null
 ) {
     val strings = LocalAppStrings.current
     var expanded by remember { mutableStateOf(false) }
@@ -803,6 +1403,29 @@ private fun UserModerationRow(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            if (user.teamIds.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.testTag("admin_user_teams_${user.uid}")
+                ) {
+                    user.teamIds.forEach { tid ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = resolveTeamDisplayName(tid, teamsMap),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             FlowRow(
@@ -927,6 +1550,21 @@ private fun UserModerationRow(
                         Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(strings.unblockAction, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+
+                if (onEditTeams != null) {
+                    OutlinedButton(
+                        onClick = onEditTeams,
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("admin_edit_teams_btn_${user.uid}")
+                    ) {
+                        Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.adminEditTeamsAction, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }

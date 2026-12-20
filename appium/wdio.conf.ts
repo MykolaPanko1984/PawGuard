@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -109,10 +109,22 @@ export const config: WebdriverIO.Config = {
         .replace(/[^a-zA-Z0-9_-]+/g, '_')
         .slice(0, 120);
       const screenshotPath = path.join(screenshotsDir, `FAIL_${safeName}.png`);
+      const xmlPath = path.join(logsDir, `FAIL_${safeName}.xml`);
       try {
         await browser.saveScreenshot(screenshotPath);
       } catch {
         // Ignore screenshot failures if the driver session already terminated
+      }
+      try {
+        const xml = await driver.getPageSource();
+        writeFileSync(xmlPath, xml, 'utf8');
+        const entries = Array.from(
+          xml.matchAll(/(?:resource-id="([^"]+)"|text="([^"]+)")/g),
+          (m) => (m[1] ? `id=${m[1]}` : `text="${m[2]}"`)
+        ).slice(0, 60);
+        console.error(`[afterTest] UI hierarchy summary (${safeName}): ${entries.join(' | ')}`);
+      } catch {
+        // Ignore page source failures if the driver session already terminated
       }
     }
   }

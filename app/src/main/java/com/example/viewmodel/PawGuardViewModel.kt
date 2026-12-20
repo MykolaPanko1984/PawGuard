@@ -9,6 +9,7 @@ import com.example.data.AuthIdentityProvider
 import com.example.data.ConnectivitySource
 import com.example.data.DeepLinkParser
 import com.example.data.DefaultReportExportContract
+import com.example.data.DirectAnimalLookupResult
 import com.example.data.FirebaseAuthIdentityProvider
 import com.example.data.LanguagePreferencesContract
 import com.example.data.MediaProcessor
@@ -17,6 +18,7 @@ import com.example.data.NotificationHelper
 import com.example.data.HttpWelcomeEmailGateway
 import com.example.data.PawGuardRepositoryContract
 import com.example.data.ReportExportContract
+import com.example.data.TeamBadgeInfo
 import com.example.data.WelcomeEmailDispatchStatus
 import com.example.data.WelcomeEmailGateway
 import com.example.data.WelcomeVerificationModalState
@@ -36,6 +38,7 @@ import com.example.model.AnimalSpecies
 import com.example.model.AnimalStatus
 import com.example.model.InAppNotification
 import com.example.model.MAX_PET_PHOTOS
+import com.example.model.MAX_TEAMS_LIMIT
 import com.example.model.MediaType
 import com.example.model.ParsedMedicalCard
 import com.example.model.ParsedVoiceIntake
@@ -51,6 +54,8 @@ import com.example.model.WriteOutcome
 import com.example.model.formatVolunteerDisplay
 import com.example.model.isBootstrappedAdminEmail
 import com.example.model.isPermanentAdminEmail
+import com.example.model.isValidTeamId
+import com.example.model.normalizeTeamIdForSubmit
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -71,6 +76,14 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 enum class PawGuardTab { MAP, ANIMALS, ADMIN, ALERTS }
+
+enum class CatalogMode { ALL, MY_TEAM }
+
+data class UndoArchiveBanner(
+    val animalId: String,
+    val animalName: String,
+    val message: String
+)
 
 sealed interface PawGuardSubScreen {
     data object None : PawGuardSubScreen
@@ -415,14 +428,94 @@ class PawGuardViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
-    val filteredAnimals: StateFlow<List<AnimalRecord>> = combine(
+    // PawGuard v1 teams, catalog mode, explicit area search, fresh direct lookup & admin states
+    private val _teamsMap = MutableStateFlow<Map<String, TeamBadgeInfo>>(emptyMap())
+    val teamsMap: StateFlow<Map<String, TeamBadgeInfo>> = _teamsMap.asStateFlow()
+
+    val teamsList: StateFlow<List<TeamBadgeInfo>> = _teamsMap
+        .map { map -> map.values.sortedBy { it.name.lowercase(Locale.ROOT) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val activeTeams: StateFlow<List<TeamBadgeInfo>> = teamsList
+        .map { list -> list.filter { it.isActive } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val userTeamIds: StateFlow<List<String>> = userProfile
+        .map { profile -> profile?.teamIds.orEmpty().filter { isValidTeamId(it) }.distinct() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val userActiveTeams: StateFlow<List<TeamBadgeInfo>> = combine(
+        userTeamIds,
+        teamsMap
+    ) { ids, map ->
+        ids.mapNotNull { id -> map[id]?.takeIf { it.isActive } }
+            .sortedBy { it.name.lowercase(Locale.ROOT) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    private val _catalogMode = MutableStateFlow(CatalogMode.ALL)
+    val catalogMode: StateFlow<CatalogMode> = _catalogMode.asStateFlow()
+
+    private val _myTeamAnimals = MutableStateFlow<List<AnimalRecord>>(emptyList())
+    val myTeamAnimals: StateFlow<List<AnimalRecord>> = _myTeamAnimals.asStateFlow()
+
+    private val _myTeamLoading = MutableStateFlow(false)
+    val myTeamLoading: StateFlow<Boolean> = _myTeamLoading.asStateFlow()
+
+    private val _areaAnimals = MutableStateFlow<List<AnimalRecord>?>(null)
+    val areaAnimals: StateFlow<List<AnimalRecord>?> = _areaAnimals.asStateFlow()
+
+    private val _isAreaTruncated = MutableStateFlow(false)
+    val isAreaTruncated: StateFlow<Boolean> = _isAreaTruncated.asStateFlow()
+
+    private val _areaSearchLoading = MutableStateFlow(false)
+    val areaSearchLoading: StateFlow<Boolean> = _areaSearchLoading.asStateFlow()
+
+    private val _areaSearchCooldownUntilMs = MutableStateFlow(0L)
+    val areaSearchCooldownUntilMs: StateFlow<Long> = _areaSearchCooldownUntilMs.asStateFlow()
+
+    private val _directAnimalState = MutableStateFlow<DirectAnimalLookupResult?>(null)
+    val directAnimalState: StateFlow<DirectAnimalLookupResult?> = _directAnimalState.asStateFlow()
+
+    private val _directAnimalLoading = MutableStateFlow(false)
+    val directAnimalLoading: StateFlow<Boolean> = _directAnimalLoading.asStateFlow()
+
+    private val _archivedAnimalsForAdmin = MutableStateFlow<List<AnimalRecord>>(emptyList())
+    val archivedAnimalsForAdmin: StateFlow<List<AnimalRecord>> = _archivedAnimalsForAdmin.asStateFlow()
+
+    private val _archivedLoading = MutableStateFlow(false)
+    val archivedLoading: StateFlow<Boolean> = _archivedLoading.asStateFlow()
+
+    private val _showArchivedInAdmin = MutableStateFlow(false)
+    val showArchivedInAdmin: StateFlow<Boolean> = _showArchivedInAdmin.asStateFlow()
+
+    private val _adminEmailLookupResult = MutableStateFlow<UserProfile?>(null)
+    val adminEmailLookupResult: StateFlow<UserProfile?> = _adminEmailLookupResult.asStateFlow()
+
+    private val _adminEmailLookupPerformed = MutableStateFlow(false)
+    val adminEmailLookupPerformed: StateFlow<Boolean> = _adminEmailLookupPerformed.asStateFlow()
+
+    private val _undoArchiveBanner = MutableStateFlow<UndoArchiveBanner?>(null)
+    val undoArchiveBanner: StateFlow<UndoArchiveBanner?> = _undoArchiveBanner.asStateFlow()
+
+    val displayedBaseAnimals: StateFlow<List<AnimalRecord>> = combine(
         animalsState,
+        catalogMode,
+        myTeamAnimals,
+        areaAnimals
+    ) { state, mode, teamList, areaList ->
+        when (mode) {
+            CatalogMode.MY_TEAM -> teamList
+            CatalogMode.ALL -> areaList ?: ((state as? UiState.Success)?.data ?: emptyList())
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val filteredAnimals: StateFlow<List<AnimalRecord>> = combine(
+        displayedBaseAnimals,
         filters,
         availableVolunteers
-    ) { state, filter, volunteers ->
-        val all = (state as? UiState.Success)?.data ?: emptyList()
+    ) { base, filter, volunteers ->
         val volunteerLookup = volunteers.associateBy { it.uid }
-        filterAndSortAnimals(all, filter, currentUserId, volunteerLookup)
+        filterAndSortAnimals(base, filter, currentUserId, volunteerLookup)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
     val availableTags: StateFlow<List<String>> = animalsState
@@ -488,9 +581,57 @@ class PawGuardViewModel(
             accountStatus.collect { status ->
                 if (status == AccountAccessState.BLOCKED) {
                     clearSessionState()
+                } else if (status == AccountAccessState.APPROVED) {
+                    refreshTeamsDirectory(forceRefresh = false)
                 }
             }
         }
+        viewModelScope.launch {
+            combine(accountStatus, userTeamIds) { status, teams -> status to teams }
+                .collect { (status, teams) ->
+                    if (status == AccountAccessState.APPROVED) {
+                        val cleared = repository.syncV1Session(currentUserId, teams)
+                        if (teams.isEmpty()) {
+                            _catalogMode.value = CatalogMode.ALL
+                            _myTeamAnimals.value = emptyList()
+                        } else if (cleared && _catalogMode.value == CatalogMode.MY_TEAM) {
+                            refreshMyTeamAnimals(forceRefresh = true)
+                        }
+                    }
+                }
+        }
+        viewModelScope.launch {
+            isActiveAdmin.collect { activeAdmin ->
+                if (activeAdmin) {
+                    runLegacyAnimalsMigrationIfNeeded()
+                }
+            }
+        }
+    }
+
+    private var legacyMigrationCheckedThisSession = false
+
+    private suspend fun runLegacyAnimalsMigrationIfNeeded() {
+        if (legacyMigrationCheckedThisSession) return
+        val prefs = appContext.getSharedPreferences(MIGRATION_PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_V1_LEGACY_ANIMALS_MIGRATED, false)) {
+            legacyMigrationCheckedThisSession = true
+            return
+        }
+        legacyMigrationCheckedThisSession = true
+        repository.migrateLegacyV0AnimalsForAdmin()
+            .onSuccess { report ->
+                if (report.failedCount == 0 && (report.scannedCount > 0 || report.migratedCount > 0)) {
+                    prefs.edit().putBoolean(KEY_V1_LEGACY_ANIMALS_MIGRATED, true).apply()
+                }
+                if (report.migratedCount > 0) {
+                    _retryTrigger.value += 1
+                }
+            }
+            .onFailure { err ->
+                legacyMigrationCheckedThisSession = false
+                Log.w(TAG, "Legacy v0 animals migration check failed", err)
+            }
     }
 
     private suspend fun handlePostProfileBootstrap(
@@ -571,10 +712,28 @@ class PawGuardViewModel(
         _pendingDeepLinkAnimalId.value = null
         _quotaExceeded.value = false
         _activityLogsRequested.value = false
+        _teamsMap.value = emptyMap()
+        _catalogMode.value = CatalogMode.ALL
+        _myTeamAnimals.value = emptyList()
+        _myTeamLoading.value = false
+        _areaAnimals.value = null
+        _isAreaTruncated.value = false
+        _areaSearchLoading.value = false
+        _areaSearchCooldownUntilMs.value = 0L
+        _directAnimalState.value = null
+        _directAnimalLoading.value = false
+        _archivedAnimalsForAdmin.value = emptyList()
+        _archivedLoading.value = false
+        _showArchivedInAdmin.value = false
+        _adminEmailLookupResult.value = null
+        _adminEmailLookupPerformed.value = false
+        _undoArchiveBanner.value = null
+        repository.clearV1Caches()
         lastKnownAnimals = emptyList()
         knownAnimalIds.clear()
         initialSnapshotLoaded = false
         _initialSnapshotLoaded.value = false
+        legacyMigrationCheckedThisSession = false
     }
 
     fun selectTab(tab: PawGuardTab) {
@@ -582,12 +741,434 @@ class PawGuardViewModel(
         if (tab == PawGuardTab.ADMIN || tab == PawGuardTab.ALERTS) {
             _activityLogsRequested.value = true
         }
+        if (tab == PawGuardTab.ADMIN && hasActiveAdminAccess()) {
+            refreshTeamsDirectory(forceRefresh = false)
+        }
     }
 
     fun openDetail(animalId: String) {
         _editorSaveError.value = null
         _selectedAnimalId.value = animalId
         _subScreen.value = PawGuardSubScreen.Detail(animalId)
+        fetchDirectAnimal(animalId)
+    }
+
+    fun fetchDirectAnimal(animalId: String) {
+        val cleanId = animalId.trim()
+        if (cleanId.isEmpty() || accountStatus.value != AccountAccessState.APPROVED) return
+        viewModelScope.launch {
+            _directAnimalLoading.value = true
+            try {
+                val result = repository.getAnimalById(cleanId)
+                if ((_subScreen.value as? PawGuardSubScreen.Detail)?.animalId == cleanId) {
+                    _directAnimalState.value = result
+                }
+            } finally {
+                _directAnimalLoading.value = false
+            }
+        }
+    }
+
+    fun retryDirectAnimalLookup() {
+        val currentDetail = _subScreen.value as? PawGuardSubScreen.Detail ?: return
+        fetchDirectAnimal(currentDetail.animalId)
+    }
+
+    fun setCatalogMode(mode: CatalogMode) {
+        if (mode == CatalogMode.MY_TEAM && userTeamIds.value.isEmpty()) {
+            _catalogMode.value = CatalogMode.ALL
+            return
+        }
+        _catalogMode.value = mode
+        if (mode == CatalogMode.MY_TEAM) {
+            refreshMyTeamAnimals(forceRefresh = false)
+        }
+    }
+
+    fun refreshTeamsDirectory(forceRefresh: Boolean = false) {
+        if (accountStatus.value != AccountAccessState.APPROVED) return
+        viewModelScope.launch {
+            repository.loadTeamsDirectory(
+                userTeamIds = userTeamIds.value,
+                forceRefresh = forceRefresh
+            ).onSuccess { map ->
+                _teamsMap.value = map
+            }
+        }
+    }
+
+    fun refreshMyTeamAnimals(forceRefresh: Boolean = false) {
+        val ids = userTeamIds.value
+        if (accountStatus.value != AccountAccessState.APPROVED || ids.isEmpty()) {
+            _myTeamAnimals.value = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            _myTeamLoading.value = true
+            try {
+                repository.fetchMyTeamAnimals(ids, forceRefresh = forceRefresh)
+                    .onSuccess { result ->
+                        _myTeamAnimals.value = result.animals
+                    }
+                    .onFailure { err ->
+                        Log.w(TAG, "Failed to load My Team animals", err)
+                    }
+            } finally {
+                _myTeamLoading.value = false
+            }
+        }
+    }
+
+    fun searchPublicArea(centerLat: Double, centerLng: Double, radiusMeters: Double) {
+        if (accountStatus.value != AccountAccessState.APPROVED) return
+        viewModelScope.launch {
+            _areaSearchLoading.value = true
+            try {
+                repository.fetchPublicAnimalsInArea(
+                    centerLatitude = centerLat,
+                    centerLongitude = centerLng,
+                    radiusMeters = radiusMeters,
+                    userTeamIds = userTeamIds.value,
+                    forceRefresh = false,
+                    respectCooldown = true
+                ).onSuccess { res ->
+                    if (res.throttled) {
+                        _areaSearchCooldownUntilMs.value = System.currentTimeMillis() + res.retryAfterMs
+                    } else {
+                        _areaAnimals.value = res.animals
+                        _isAreaTruncated.value = res.isTruncated
+                        if (!res.fromCache) {
+                            _areaSearchCooldownUntilMs.value = System.currentTimeMillis() + 2_500L
+                        }
+                    }
+                }.onFailure { err ->
+                    Log.w(TAG, "Area search failed", err)
+                }
+            } finally {
+                _areaSearchLoading.value = false
+            }
+        }
+    }
+
+    fun clearAreaSearch() {
+        _areaAnimals.value = null
+        _isAreaTruncated.value = false
+    }
+
+    fun claimAnimalToTeam(animalId: String, teamId: String) {
+        val strings = stringsFor(language.value)
+        if (accountStatus.value != AccountAccessState.APPROVED || !currentUserRole.value.canWrite()) {
+            _snackbarMessages.tryEmit(strings.viewerReadOnlyNotice)
+            return
+        }
+        viewModelScope.launch {
+            repository.claimAnimalToTeam(
+                animalId = animalId,
+                teamId = teamId,
+                actorRole = currentUserRole.value,
+                isOnline = isOnline.value
+            ).fold(
+                onSuccess = { outcome ->
+                    _snackbarMessages.tryEmit(
+                        if (outcome == WriteOutcome.QUEUED_OFFLINE) strings.savedOfflineMessage else strings.savedSyncedMessage
+                    )
+                    fetchDirectAnimal(animalId)
+                    if (_catalogMode.value == CatalogMode.MY_TEAM) refreshMyTeamAnimals(forceRefresh = true)
+                },
+                onFailure = { e ->
+                    _snackbarMessages.tryEmit(formatSaveError(e, strings))
+                }
+            )
+        }
+    }
+
+    fun releaseAnimalFromTeam(animalId: String) {
+        val strings = stringsFor(language.value)
+        if (accountStatus.value != AccountAccessState.APPROVED || !currentUserRole.value.canWrite()) {
+            _snackbarMessages.tryEmit(strings.viewerReadOnlyNotice)
+            return
+        }
+        viewModelScope.launch {
+            repository.releaseAnimalFromTeam(
+                animalId = animalId,
+                actorRole = currentUserRole.value,
+                isOnline = isOnline.value
+            ).fold(
+                onSuccess = { outcome ->
+                    _snackbarMessages.tryEmit(
+                        if (outcome == WriteOutcome.QUEUED_OFFLINE) strings.savedOfflineMessage else strings.savedSyncedMessage
+                    )
+                    fetchDirectAnimal(animalId)
+                    if (_catalogMode.value == CatalogMode.MY_TEAM) refreshMyTeamAnimals(forceRefresh = true)
+                },
+                onFailure = { e ->
+                    _snackbarMessages.tryEmit(formatSaveError(e, strings))
+                }
+            )
+        }
+    }
+
+    fun markAnimalAsDuplicate(animal: AnimalRecord, onArchived: () -> Unit = {}) {
+        val strings = stringsFor(language.value)
+        if (accountStatus.value != AccountAccessState.APPROVED || !currentUserRole.value.canWrite()) {
+            _snackbarMessages.tryEmit(strings.viewerReadOnlyNotice)
+            return
+        }
+        viewModelScope.launch {
+            repository.markDuplicate(
+                animalId = animal.id,
+                animalName = animal.name,
+                actorRole = currentUserRole.value,
+                isOnline = isOnline.value
+            ).fold(
+                onSuccess = {
+                    _undoArchiveBanner.value = UndoArchiveBanner(
+                        animalId = animal.id,
+                        animalName = animal.name,
+                        message = strings.cardArchivedBanner
+                    )
+                    if (_catalogMode.value == CatalogMode.MY_TEAM) refreshMyTeamAnimals(forceRefresh = true)
+                    if (_areaAnimals.value != null) {
+                        _areaAnimals.value = _areaAnimals.value?.filterNot { it.id == animal.id }
+                    }
+                    onArchived()
+                },
+                onFailure = { e ->
+                    _snackbarMessages.tryEmit(formatSaveError(e, strings))
+                }
+            )
+        }
+    }
+
+    fun undoMarkDuplicate() {
+        val banner = _undoArchiveBanner.value ?: return
+        _undoArchiveBanner.value = null
+        val strings = stringsFor(language.value)
+        viewModelScope.launch {
+            repository.restoreAnimal(
+                animalId = banner.animalId,
+                animalName = banner.animalName,
+                actorRole = currentUserRole.value,
+                isOnline = isOnline.value
+            ).fold(
+                onSuccess = {
+                    _snackbarMessages.tryEmit(strings.savedSyncedMessage)
+                    if (_catalogMode.value == CatalogMode.MY_TEAM) refreshMyTeamAnimals(forceRefresh = true)
+                    if (_showArchivedInAdmin.value) loadArchivedAnimalsForAdmin()
+                },
+                onFailure = { e ->
+                    _snackbarMessages.tryEmit(formatSaveError(e, strings))
+                }
+            )
+        }
+    }
+
+    fun dismissUndoArchiveBanner() {
+        _undoArchiveBanner.value = null
+    }
+
+    fun emitSnackbarMessage(message: String) {
+        _snackbarMessages.tryEmit(message)
+    }
+
+    fun createTeam(teamId: String, name: String, onResult: (Boolean) -> Unit = {}) {
+        val strings = stringsFor(language.value)
+        if (!hasActiveAdminAccess()) {
+            _snackbarMessages.tryEmit(strings.viewerReadOnlyNotice)
+            onResult(false)
+            return
+        }
+        if (teamsList.value.size >= MAX_TEAMS_LIMIT) {
+            _snackbarMessages.tryEmit(strings.adminTeamsLimitWarning)
+            onResult(false)
+            return
+        }
+        val cleanName = name.trim()
+        if (cleanName.length !in 2..80) {
+            _snackbarMessages.tryEmit(strings.adminTeamNameInvalidError)
+            onResult(false)
+            return
+        }
+        val cleanId = normalizeTeamIdForSubmit(teamId.ifBlank { cleanName })
+        if (!isValidTeamId(cleanId)) {
+            _snackbarMessages.tryEmit(strings.adminTeamIdInvalidError)
+            onResult(false)
+            return
+        }
+        if (_teamsMap.value.containsKey(cleanId)) {
+            _snackbarMessages.tryEmit(strings.adminTeamAlreadyExistsError)
+            onResult(false)
+            return
+        }
+        viewModelScope.launch {
+            repository.createTeam(
+                teamId = cleanId,
+                name = cleanName,
+                actorRole = currentUserRole.value,
+                isOnline = isOnline.value
+            ).fold(
+                onSuccess = { outcome ->
+                    _teamsMap.value = _teamsMap.value + (
+                        cleanId to TeamBadgeInfo(id = cleanId, name = cleanName, isActive = true)
+                    )
+                    val msg = if (outcome == WriteOutcome.QUEUED_OFFLINE) {
+                        strings.savedOfflineMessage
+                    } else {
+                        strings.savedSyncedMessage
+                    }
+                    _snackbarMessages.tryEmit(msg)
+                    refreshTeamsDirectory(forceRefresh = true)
+                    onResult(true)
+                },
+                onFailure = { e ->
+                    Log.w(TAG, "Failed to create team $cleanId", e)
+                    _snackbarMessages.tryEmit(formatSaveError(e, strings))
+                    onResult(false)
+                }
+            )
+        }
+    }
+
+    fun updateTeam(teamId: String, name: String, isActive: Boolean, onResult: (Boolean) -> Unit = {}) {
+        val strings = stringsFor(language.value)
+        if (!hasActiveAdminAccess()) {
+            _snackbarMessages.tryEmit(strings.viewerReadOnlyNotice)
+            onResult(false)
+            return
+        }
+        val cleanName = name.trim()
+        if (!isValidTeamId(teamId)) {
+            _snackbarMessages.tryEmit(strings.adminTeamIdInvalidError)
+            onResult(false)
+            return
+        }
+        if (cleanName.length !in 2..80) {
+            _snackbarMessages.tryEmit(strings.adminTeamNameInvalidError)
+            onResult(false)
+            return
+        }
+        viewModelScope.launch {
+            repository.updateTeam(
+                teamId = teamId,
+                name = cleanName,
+                isActive = isActive,
+                actorRole = currentUserRole.value,
+                isOnline = isOnline.value
+            ).fold(
+                onSuccess = { outcome ->
+                    _teamsMap.value = _teamsMap.value + (
+                        teamId to TeamBadgeInfo(id = teamId, name = cleanName, isActive = isActive)
+                    )
+                    val msg = if (outcome == WriteOutcome.QUEUED_OFFLINE) {
+                        strings.savedOfflineMessage
+                    } else {
+                        strings.savedSyncedMessage
+                    }
+                    _snackbarMessages.tryEmit(msg)
+                    refreshTeamsDirectory(forceRefresh = true)
+                    onResult(true)
+                },
+                onFailure = { e ->
+                    Log.w(TAG, "Failed to update team $teamId", e)
+                    _snackbarMessages.tryEmit(formatSaveError(e, strings))
+                    onResult(false)
+                }
+            )
+        }
+    }
+
+    fun updateUserTeams(targetUser: UserProfile, teamIds: List<String>, onResult: (Boolean) -> Unit = {}) {
+        if (!hasActiveAdminAccess()) {
+            onResult(false)
+            return
+        }
+        val strings = stringsFor(language.value)
+        viewModelScope.launch {
+            repository.updateUserTeams(
+                targetUser = targetUser,
+                teamIds = teamIds,
+                actorRole = currentUserRole.value,
+                isOnline = isOnline.value
+            ).fold(
+                onSuccess = {
+                    _snackbarMessages.tryEmit(strings.savedSyncedMessage)
+                    onResult(true)
+                },
+                onFailure = { e ->
+                    _snackbarMessages.tryEmit(formatSaveError(e, strings))
+                    onResult(false)
+                }
+            )
+        }
+    }
+
+    fun toggleAdminArchivedView() {
+        if (!hasActiveAdminAccess()) return
+        val next = !_showArchivedInAdmin.value
+        _showArchivedInAdmin.value = next
+        if (next) {
+            loadArchivedAnimalsForAdmin()
+        }
+    }
+
+    fun loadArchivedAnimalsForAdmin() {
+        if (!hasActiveAdminAccess()) return
+        viewModelScope.launch {
+            _archivedLoading.value = true
+            try {
+                repository.listArchivedAnimalsForAdmin()
+                    .onSuccess { _archivedAnimalsForAdmin.value = it }
+                    .onFailure { Log.w(TAG, "Failed to load archived animals", it) }
+            } finally {
+                _archivedLoading.value = false
+            }
+        }
+    }
+
+    fun restoreArchivedAnimal(animal: AnimalRecord) {
+        if (!hasActiveAdminAccess()) return
+        val strings = stringsFor(language.value)
+        viewModelScope.launch {
+            repository.restoreAnimal(
+                animalId = animal.id,
+                animalName = animal.name,
+                actorRole = currentUserRole.value,
+                isOnline = isOnline.value
+            ).fold(
+                onSuccess = {
+                    _archivedAnimalsForAdmin.value = _archivedAnimalsForAdmin.value.filterNot { it.id == animal.id }
+                    _snackbarMessages.tryEmit(strings.savedSyncedMessage)
+                },
+                onFailure = { e ->
+                    _snackbarMessages.tryEmit(formatSaveError(e, strings))
+                }
+            )
+        }
+    }
+
+    fun lookupUserByExactEmail(email: String) {
+        if (!hasActiveAdminAccess()) return
+        val clean = email.trim().lowercase(Locale.ROOT)
+        if (clean.isEmpty()) {
+            clearAdminEmailLookup()
+            return
+        }
+        viewModelScope.launch {
+            repository.findUserByExactEmailForAdmin(clean)
+                .onSuccess { found ->
+                    _adminEmailLookupResult.value = found
+                    _adminEmailLookupPerformed.value = true
+                }
+                .onFailure {
+                    _adminEmailLookupResult.value = null
+                    _adminEmailLookupPerformed.value = true
+                }
+        }
+    }
+
+    fun clearAdminEmailLookup() {
+        _adminEmailLookupResult.value = null
+        _adminEmailLookupPerformed.value = false
     }
 
     fun clearEditorSaveError() {
@@ -654,8 +1235,10 @@ class PawGuardViewModel(
         if (returnToDetailId != null) {
             _selectedAnimalId.value = returnToDetailId
             _subScreen.value = PawGuardSubScreen.Detail(returnToDetailId)
+            fetchDirectAnimal(returnToDetailId)
         } else {
             _selectedAnimalId.value = null
+            _directAnimalState.value = null
             _subScreen.value = PawGuardSubScreen.None
         }
     }
@@ -728,7 +1311,7 @@ class PawGuardViewModel(
             if (currentState.data.any { it.id == cleanId }) {
                 openDetail(cleanId)
             } else {
-                _snackbarMessages.tryEmit(stringsFor(language.value).deepLinkAnimalNotFound)
+                resolveDeepLinkViaFreshServerLookup(cleanId)
             }
         } else {
             _pendingDeepLinkAnimalId.value = cleanId
@@ -741,7 +1324,29 @@ class PawGuardViewModel(
         if (animals.any { it.id == pending }) {
             openDetail(pending)
         } else {
-            _snackbarMessages.tryEmit(stringsFor(language.value).deepLinkAnimalNotFound)
+            resolveDeepLinkViaFreshServerLookup(pending)
+        }
+    }
+
+    private fun resolveDeepLinkViaFreshServerLookup(cleanId: String) {
+        viewModelScope.launch {
+            _directAnimalLoading.value = true
+            try {
+                when (val result = repository.getAnimalById(cleanId)) {
+                    is DirectAnimalLookupResult.Ok,
+                    is DirectAnimalLookupResult.PermissionDenied,
+                    is DirectAnimalLookupResult.Unavailable -> {
+                        _selectedAnimalId.value = cleanId
+                        _directAnimalState.value = result
+                        _subScreen.value = PawGuardSubScreen.Detail(cleanId)
+                    }
+                    is DirectAnimalLookupResult.NotFound -> {
+                        _snackbarMessages.tryEmit(stringsFor(language.value).deepLinkAnimalNotFound)
+                    }
+                }
+            } finally {
+                _directAnimalLoading.value = false
+            }
         }
     }
 
@@ -1057,6 +1662,9 @@ class PawGuardViewModel(
                                     strings.savedSyncedMessage
                             }
                             _snackbarMessages.tryEmit(msg)
+                            if (_catalogMode.value == CatalogMode.MY_TEAM) {
+                                refreshMyTeamAnimals(forceRefresh = true)
+                            }
                             onComplete(id)
                         },
                         onFailure = { e ->
@@ -1100,6 +1708,9 @@ class PawGuardViewModel(
                                 strings.savedSyncedMessage
                             }
                             _snackbarMessages.tryEmit(msg)
+                            if (_catalogMode.value == CatalogMode.MY_TEAM) {
+                                refreshMyTeamAnimals(forceRefresh = true)
+                            }
                             onComplete(existingAnimal.id)
                         },
                         onFailure = { e ->
@@ -1313,7 +1924,7 @@ class PawGuardViewModel(
             return
         }
         val role = currentUserRole.value
-        if (role != UserRole.ADMIN && !(role.canWrite() && animal.createdByUid == currentUserId)) {
+        if (role != UserRole.ADMIN) {
             _snackbarMessages.tryEmit(strings.viewerReadOnlyNotice)
             return
         }
@@ -1506,6 +2117,8 @@ class PawGuardViewModel(
 
     companion object {
         private const val TAG = "PawGuardVM"
+        internal const val MIGRATION_PREFS_NAME = "pawguard_v1_migration_prefs"
+        internal const val KEY_V1_LEGACY_ANIMALS_MIGRATED = "v1_legacy_animals_migrated"
 
         internal fun collectPopularTags(allAnimals: List<AnimalRecord>, limit: Int = 20): List<String> {
             val counts = linkedMapOf<String, Int>()
@@ -1705,7 +2318,8 @@ class PawGuardViewModel(
                         SearchScope.ALL -> matchesName || matchesTag || matchesLocation || matchesNotes || matchesAdopter
                     }
                 }
-                matchesStatus &&
+                !animal.isArchived &&
+                    matchesStatus &&
                     matchesSpecies &&
                     matchesSex &&
                     matchesUrgent &&
@@ -1788,9 +2402,7 @@ class PawGuardViewModel(
                 )
 
         internal fun canDeleteAnimal(role: UserRole, currentUserId: String, animal: AnimalRecord): Boolean =
-            role == UserRole.ADMIN || (
-                role == UserRole.VOLUNTEER && animal.createdByUid == currentUserId
-            )
+            role == UserRole.ADMIN
 
         internal fun canChangeStatus(role: UserRole, animal: AnimalRecord): Boolean =
             role.canWrite() && (animal.resolvedStatus() != AnimalStatus.PLACED || role == UserRole.ADMIN)

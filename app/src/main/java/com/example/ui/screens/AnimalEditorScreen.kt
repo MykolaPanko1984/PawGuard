@@ -99,6 +99,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.data.MediaProcessor
+import com.example.data.PreciseLocationHelper
 import com.example.localization.LocalAppStrings
 import com.example.model.AnimalMedia
 import com.example.model.AnimalRecord
@@ -126,11 +127,21 @@ import com.example.ui.components.isValidWebUrl
 import com.example.ui.theme.StatusPlacedGreen
 import com.example.ui.theme.adopterSectionColors
 import com.example.ui.theme.fosterSectionColors
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import com.example.data.TeamBadgeInfo
+import com.example.model.AnimalTeamPrivacyState
+import com.example.model.MAX_TAG_NUMBER_LENGTH
+import com.example.model.normalizeEarTagId
+import com.example.model.resolveInitialTeamId
+import com.example.ui.components.resolveTeamDisplayName
 import com.example.viewmodel.AiParseState
 import com.example.viewmodel.VoiceParseState
 import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
-import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -160,7 +171,10 @@ fun AnimalEditorScreen(
     userRole: UserRole = UserRole.VOLUNTEER,
     currentUserId: String = "",
     saveError: String? = null,
-    snackbarHostState: SnackbarHostState? = null
+    snackbarHostState: SnackbarHostState? = null,
+    isPendingUser: Boolean = false,
+    userTeamIds: List<String> = emptyList(),
+    teamsMap: Map<String, TeamBadgeInfo> = emptyMap()
 ) {
     BackHandler(enabled = !isSaving, onBack = onBack)
 
@@ -229,6 +243,71 @@ fun AnimalEditorScreen(
     var voiceAppliedSuccess by rememberSaveable { mutableStateOf(false) }
     var viewerPages by remember { mutableStateOf<List<FullScreenMediaPage>?>(null) }
     var viewerInitialIndex by remember { mutableStateOf(0) }
+
+    // PawGuard v1 team & privacy state
+    val userActiveTeams = remember(userTeamIds, teamsMap) {
+        userTeamIds.mapNotNull { id -> teamsMap[id]?.takeIf { it.isActive } }
+            .sortedBy { it.name.lowercase(Locale.ROOT) }
+    }
+    val initialTeamId = remember(existingAnimal?.id, userTeamIds, userActiveTeams, isPendingUser) {
+        if (isPendingUser) {
+            null
+        } else {
+            resolveInitialTeamId(
+                userTeamIds = userTeamIds,
+                activeTeamIds = userActiveTeams.map { it.id },
+                selectedTeamId = existingAnimal?.teamId,
+                hasExplicitSelection = existingAnimal != null
+            )
+        }
+    }
+    var selectedTeamId by rememberSaveable(existingAnimal?.id) {
+        mutableStateOf(initialTeamId)
+    }
+    var isPrivate by rememberSaveable(existingAnimal?.id) {
+        mutableStateOf(if (initialTeamId != null) existingAnimal?.isPrivate == true else false)
+    }
+    var didInitializeAutoTeam by rememberSaveable(existingAnimal?.id) {
+        mutableStateOf(existingAnimal != null || initialTeamId != null)
+    }
+    LaunchedEffect(initialTeamId, existingAnimal?.id, isPendingUser) {
+        if (isPendingUser) {
+            selectedTeamId = null
+            isPrivate = false
+        } else if (existingAnimal == null && !didInitializeAutoTeam && initialTeamId != null) {
+            selectedTeamId = initialTeamId
+            didInitializeAutoTeam = true
+        }
+    }
+    var showMakePublicConfirm by remember { mutableStateOf(false) }
+    var detailsExpanded by rememberSaveable(existingAnimal?.id) {
+        mutableStateOf(tagNumber.isNotBlank())
+    }
+
+    val teamPrivacyState = AnimalTeamPrivacyState(
+        teamId = selectedTeamId,
+        isPrivate = if (selectedTeamId == null) false else isPrivate
+    )
+    val updateTeamSelection: (String?) -> Unit = { nextTeamId ->
+        val next = teamPrivacyState.withTeamId(nextTeamId)
+        selectedTeamId = next.teamId
+        isPrivate = next.isPrivate
+    }
+    val selectableEditTeams = remember(userActiveTeams, existingAnimal?.teamId, userTeamIds, teamsMap) {
+        val list = userActiveTeams.toMutableList()
+        val existingTeam = existingAnimal?.teamId?.takeIf { it.isNotBlank() }
+        if (existingTeam != null && existingTeam in userTeamIds && list.none { it.id == existingTeam }) {
+            val badge = teamsMap[existingTeam] ?: TeamBadgeInfo(existingTeam, existingTeam, isActive = false)
+            list.add(0, badge)
+        }
+        list.toList()
+    }
+    val isSingleActiveTeamCreate = !isPendingUser && existingAnimal == null && userActiveTeams.size == 1
+    val showMainTeamSelector = !isPendingUser && userTeamIds.isNotEmpty() && (
+        (existingAnimal == null && userActiveTeams.size >= 2) ||
+            (existingAnimal != null && selectableEditTeams.isNotEmpty())
+        )
+    val showTeamOnlyToggle = !isPendingUser && userTeamIds.isNotEmpty() && teamPrivacyState.teamId != null
 
     val removedExistingMediaIds = rememberSaveable(
         saver = listSaver(
@@ -358,7 +437,10 @@ fun AnimalEditorScreen(
             if (parsed.species != null) speciesName = parsed.species.name
             if (parsed.age.isNotBlank()) age = parsed.age
             if (parsed.sex != AnimalSex.UNKNOWN) sexName = parsed.sex.name
-            if (parsed.tagNumber.isNotBlank()) tagNumber = parsed.tagNumber
+            if (parsed.tagNumber.isNotBlank()) {
+                tagNumber = parsed.tagNumber
+                detailsExpanded = true
+            }
             if (parsed.healthNotes.isNotBlank()) {
                 healthNotes = if (healthNotes.isBlank()) parsed.healthNotes
                 else "$healthNotes\n${parsed.healthNotes}"
@@ -381,7 +463,10 @@ fun AnimalEditorScreen(
             if (parsed.species != null) speciesName = parsed.species.name
             if (parsed.age.isNotBlank()) age = parsed.age
             if (parsed.sex != AnimalSex.UNKNOWN) sexName = parsed.sex.name
-            if (parsed.tagNumber.isNotBlank()) tagNumber = parsed.tagNumber
+            if (parsed.tagNumber.isNotBlank()) {
+                tagNumber = parsed.tagNumber
+                detailsExpanded = true
+            }
             if (parsed.healthNotes.isNotBlank()) {
                 healthNotes = if (healthNotes.isBlank()) parsed.healthNotes
                 else "$healthNotes\n${parsed.healthNotes}"
@@ -493,41 +578,30 @@ fun AnimalEditorScreen(
 
     fun fetchEditorGps() {
         locatingGps = true
-        fusedLocationClient.lastLocation
-            .addOnSuccessListener { loc ->
-                if (loc != null) {
-                    locatingGps = false
-                    latitude = loc.latitude
-                    longitude = loc.longitude
-                } else {
-                    val tokenSource = CancellationTokenSource()
-                    fusedLocationClient.getCurrentLocation(
-                        Priority.PRIORITY_BALANCED_POWER_ACCURACY,
-                        tokenSource.token
-                    ).addOnSuccessListener { fresh ->
-                        locatingGps = false
-                        if (fresh != null) {
-                            latitude = fresh.latitude
-                            longitude = fresh.longitude
-                        } else {
-                            onShowMessage(strings.locationUnavailable)
-                        }
-                    }.addOnFailureListener {
-                        locatingGps = false
-                        onShowMessage(strings.locationUnavailable)
-                    }
-                }
-            }
-            .addOnFailureListener {
+        PreciseLocationHelper.fetchAccurateLocation(
+            context = context,
+            fusedLocationClient = fusedLocationClient,
+            onSuccess = { lat, lon ->
+                locatingGps = false
+                latitude = lat
+                longitude = lon
+            },
+            onUnavailable = {
                 locatingGps = false
                 onShowMessage(strings.locationUnavailable)
             }
+        )
     }
 
+    var requestedFineLocationUpgrade by rememberSaveable { mutableStateOf(false) }
+
     val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val grantedAny = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+            PreciseLocationHelper.hasAnyLocationPermission(context)
+        if (grantedAny) {
             fetchEditorGps()
         } else {
             onShowMessage(strings.locationPermissionDenied)
@@ -535,14 +609,15 @@ fun AnimalEditorScreen(
     }
 
     fun requestCurrentGps() {
-        val granted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            fetchEditorGps()
-        } else {
-            locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        val hasFine = PreciseLocationHelper.hasFineLocationPermission(context)
+        val hasAny = PreciseLocationHelper.hasAnyLocationPermission(context)
+        when {
+            hasFine -> fetchEditorGps()
+            hasAny && requestedFineLocationUpgrade -> fetchEditorGps()
+            else -> {
+                requestedFineLocationUpgrade = true
+                locationPermissionLauncher.launch(PreciseLocationHelper.LOCATION_PERMISSIONS)
+            }
         }
     }
 
@@ -1268,21 +1343,213 @@ fun AnimalEditorScreen(
                         .fillMaxWidth()
                         .testTag("editor_age_input")
                 )
-                OutlinedTextField(
-                    value = tagNumber,
-                    onValueChange = { tagNumber = it },
-                    label = {
-                        Text(
-                            text = strings.fieldTagNumber,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("editor_microchip_input")
-                )
+
+                // PawGuard v1 Team selector (for 2+ active teams in create mode, or edit mode)
+                if (showMainTeamSelector) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("editor_team_selector")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Groups,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = strings.teamLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilterChip(
+                                selected = teamPrivacyState.teamId == null,
+                                onClick = { updateTeamSelection(null) },
+                                label = { Text(strings.teamNone) },
+                                modifier = Modifier.testTag("editor_team_option_none")
+                            )
+                            selectableEditTeams.forEach { team ->
+                                FilterChip(
+                                    selected = teamPrivacyState.teamId == team.id,
+                                    onClick = { updateTeamSelection(team.id) },
+                                    label = {
+                                        Text(
+                                            text = if (team.isActive) team.name else "${team.name} (${strings.adminTeamInactiveBadge})",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("editor_team_option_${team.id}")
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // PawGuard v1 "Team only" toggle (strictly omitted when 0 teams, pending, or teamId == null)
+                if (showTeamOnlyToggle) {
+                    val activeTeamName = teamPrivacyState.teamId?.let { resolveTeamDisplayName(it, teamsMap) }.orEmpty()
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("editor_team_only_section")
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = strings.teamOnlyToggle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Switch(
+                                    checked = teamPrivacyState.isPrivate,
+                                    onCheckedChange = { wantPrivate ->
+                                        if (teamPrivacyState.isPrivate && !wantPrivate) {
+                                            showMakePublicConfirm = true
+                                        } else {
+                                            isPrivate = teamPrivacyState.withPrivacy(wantPrivate).isPrivate
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("editor_team_only_toggle")
+                                )
+                            }
+                            Text(
+                                text = if (teamPrivacyState.isPrivate) {
+                                    strings.teamOnlyHintOn.replace("{team}", activeTeamName)
+                                } else {
+                                    strings.teamOnlyHintOff
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("editor_team_only_hint")
+                            )
+                        }
+                    }
+                }
+
+                // PawGuard v1 collapsible "Details" section (ear tag max 32 chars + optional No team override for 1-team create)
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .clickable { detailsExpanded = !detailsExpanded }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .testTag("editor_details_toggle")
+                        ) {
+                            Text(
+                                text = strings.detailsSectionTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Icon(
+                                imageVector = if (detailsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = strings.detailsSectionTitle,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (detailsExpanded) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = tagNumber,
+                                    onValueChange = { tagNumber = it.take(MAX_TAG_NUMBER_LENGTH) },
+                                    label = {
+                                        Text(
+                                            text = strings.fieldTagNumber,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    placeholder = {
+                                        Text(
+                                            text = "${strings.tagPrefix} UA-00142",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("editor_microchip_input")
+                                )
+                                if (isSingleActiveTeamCreate) {
+                                    val onlyTeam = userActiveTeams.first()
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.testTag("editor_single_team_override")
+                                    ) {
+                                        Text(
+                                            text = strings.teamLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            FilterChip(
+                                                selected = teamPrivacyState.teamId == onlyTeam.id,
+                                                onClick = { updateTeamSelection(onlyTeam.id) },
+                                                label = { Text(onlyTeam.name) },
+                                                modifier = Modifier.testTag("editor_team_option_${onlyTeam.id}")
+                                            )
+                                            FilterChip(
+                                                selected = teamPrivacyState.teamId == null,
+                                                onClick = { updateTeamSelection(null) },
+                                                label = { Text(strings.teamNone) },
+                                                modifier = Modifier.testTag("editor_team_option_none")
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
                 // Multi-value custom tags section
                 val commitTagInput: (String) -> Unit = { raw ->
@@ -2069,7 +2336,7 @@ fun AnimalEditorScreen(
                         age = age.trim(),
                         sex = sex.name,
                         sterilizationStatus = sterilizationStatus.wireValue,
-                        tagNumber = tagNumber.trim(),
+                        tagNumber = normalizeEarTagId(tagNumber).orEmpty(),
                         tags = finalTags,
                         healthNotes = healthNotes.trim(),
                         vaccinations = vaccinations.toList(),
@@ -2078,6 +2345,9 @@ fun AnimalEditorScreen(
                         latitude = latitude,
                         longitude = longitude,
                         locationLabel = locationLabel.trim(),
+                        teamId = if (isPendingUser) null else teamPrivacyState.teamId,
+                        isPrivate = if (isPendingUser || teamPrivacyState.teamId == null) false else teamPrivacyState.isPrivate,
+                        isArchived = existingAnimal?.isArchived ?: false,
                         medicalCardName = medicalCardName,
                         medicalCardMimeType = medicalCardMimeType,
                         medicalCardSummary = medicalCardSummary,
@@ -2153,6 +2423,34 @@ fun AnimalEditorScreen(
             initialPage = viewerInitialIndex,
             onDismiss = { viewerPages = null },
             onShowMessage = onShowMessage
+        )
+    }
+
+    if (showMakePublicConfirm) {
+        AlertDialog(
+            onDismissRequest = { showMakePublicConfirm = false },
+            modifier = Modifier.testTag("editor_public_confirm_dialog"),
+            title = { Text(strings.teamOnlyToggle) },
+            text = { Text(strings.teamOnlyConfirmPublic) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showMakePublicConfirm = false
+                        isPrivate = false
+                    },
+                    modifier = Modifier.testTag("editor_public_confirm_btn")
+                ) {
+                    Text(strings.makePublicAction)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showMakePublicConfirm = false },
+                    modifier = Modifier.testTag("editor_public_cancel_btn")
+                ) {
+                    Text(strings.cancel)
+                }
+            }
         )
     }
 }

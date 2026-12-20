@@ -33,6 +33,8 @@ jobs:
               - 'pwa/**'
               - 'firebase.json'
               - 'firestore.rules'
+              - 'firestore.indexes.json'
+              - 'scripts/**'
               - 'package*.json'
             android:
               - 'app/**'
@@ -78,8 +80,10 @@ jobs:
       - name: Run PWA unit & iPhone safeguard tests
         run: npm --prefix pwa run test
 
-      - name: Run Firestore security rules tests
-        run: npm run test:rules
+      - name: Run Firestore security rules & backfill tests
+        run: |
+          npm run test:rules
+          npm run test:backfill
 
       - name: Cache Playwright browsers (Chromium & WebKit)
         id: playwright-cache

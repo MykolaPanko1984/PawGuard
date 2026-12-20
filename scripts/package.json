@@ -1,0 +1,18 @@
+{
+  "name": "pawguard-admin-scripts",
+  "private": true,
+  "type": "module",
+  "description": "Isolated Firebase Admin maintenance and backfill scripts for PawGuard (excluded from Web PWA bundle)",
+  "scripts": {
+    "backfill:dry-run": "node backfill-v1.ts --dry-run",
+    "backfill:apply": "node backfill-v1.ts --apply",
+    "test": "node --test backfill-v1.test.ts"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  }
+}

@@ -1,14 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Camera,
+  ChevronDown,
+  ChevronUp,
   Crosshair,
   FileText,
   Hash,
   Home,
+  Lock,
   Mic,
   Plus,
   Sparkles,
   Square,
+  Users,
   X
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -21,12 +25,16 @@ import {
   DEFAULT_LAT,
   DEFAULT_LNG,
   MAX_ANIMAL_TAGS,
+  MAX_TAG_NUMBER_LENGTH,
   MAX_MEDICAL_CARD_IMAGES,
   MAX_PET_PHOTOS,
   PRESET_TAGS,
   PendingPhotoDraft,
   SterilizationStatus,
+  applyTeamIdToPrivacyState,
+  normalizeEarTagId,
   parseTagInputBatch,
+  resolveInitialTeamId,
   resolveSterilizationStatus,
   sanitizeAnimalTags,
   syncSterilizationTags
@@ -75,6 +83,8 @@ interface EditorDraftState {
   latitude: number;
   longitude: number;
   locationLabel: string;
+  teamId: string | null;
+  isPrivate: boolean;
 }
 
 export const AnimalEditorModal: React.FC<{
@@ -85,8 +95,28 @@ export const AnimalEditorModal: React.FC<{
   onClose: () => void;
   onSaved: (animalId: string) => void;
 }> = ({ existingAnimal, existingPhotos, initialLat, initialLng, onClose, onSaved }) => {
-  const { firebase, user, profile, isAdmin, canWrite, strings, showToast } = useApp();
+  const {
+    firebase,
+    user,
+    profile,
+    isPending,
+    isAdmin,
+    canWrite,
+    teamsMap = new Map(),
+    userTeamIds = [],
+    userActiveTeams = [],
+    strings,
+    showToast
+  } = useApp();
   const draftKey = existingAnimal ? `edit_${existingAnimal.id}` : 'create_new';
+  const activeTeamIdsSet = new Set(userActiveTeams.map((t) => t.id));
+  const computedInitialTeamId = isPending
+    ? null
+    : resolveInitialTeamId(
+        userTeamIds,
+        activeTeamIdsSet,
+        existingAnimal ? existingAnimal.teamId : undefined
+      );
 
   const [form, setForm] = useState<EditorDraftState>(() => {
     const savedMapCenter = readSavedMapCenter(mapCenterStorageKey(user?.uid));
@@ -95,6 +125,15 @@ export const AnimalEditorModal: React.FC<{
     const savedDraft = loadEditorDraft<Partial<EditorDraftState>>(draftKey);
     if (savedDraft && typeof savedDraft.name === 'string') {
       const restoredTags = Array.isArray(savedDraft.tags) ? savedDraft.tags : [];
+      const restoredTeamId = isPending
+        ? null
+        : savedDraft.teamId !== undefined
+          ? savedDraft.teamId
+          : computedInitialTeamId;
+      const privacyState = applyTeamIdToPrivacyState(
+        { teamId: restoredTeamId ?? null, isPrivate: Boolean(savedDraft.isPrivate) },
+        restoredTeamId ?? null
+      );
       return {
         name: savedDraft.name ?? '',
         species: savedDraft.species ?? 'DOG',
@@ -117,10 +156,16 @@ export const AnimalEditorModal: React.FC<{
         urgentReason: savedDraft.urgentReason ?? '',
         latitude: initialLat ?? savedDraft.latitude ?? fallbackLat,
         longitude: initialLng ?? savedDraft.longitude ?? fallbackLng,
-        locationLabel: savedDraft.locationLabel ?? ''
+        locationLabel: savedDraft.locationLabel ?? '',
+        teamId: privacyState.teamId,
+        isPrivate: privacyState.isPrivate
       };
     }
     if (existingAnimal) {
+      const privacyState = applyTeamIdToPrivacyState(
+        { teamId: existingAnimal.teamId ?? null, isPrivate: Boolean(existingAnimal.isPrivate) },
+        existingAnimal.teamId ?? null
+      );
       return {
         name: existingAnimal.name,
         species: existingAnimal.species,
@@ -146,7 +191,9 @@ export const AnimalEditorModal: React.FC<{
         urgentReason: existingAnimal.urgentReason,
         latitude: existingAnimal.latitude,
         longitude: existingAnimal.longitude,
-        locationLabel: existingAnimal.locationLabel
+        locationLabel: existingAnimal.locationLabel,
+        teamId: privacyState.teamId,
+        isPrivate: privacyState.isPrivate
       };
     }
     return {
@@ -171,9 +218,29 @@ export const AnimalEditorModal: React.FC<{
       urgentReason: '',
       latitude: fallbackLat,
       longitude: fallbackLng,
-      locationLabel: ''
+      locationLabel: '',
+      teamId: computedInitialTeamId,
+      isPrivate: false
     };
   });
+
+  const [detailsExpanded, setDetailsExpanded] = useState<boolean>(
+    () => Boolean(existingAnimal?.tagNumber)
+  );
+  const [confirmMakePublicOpen, setConfirmMakePublicOpen] = useState(false);
+
+  // If teams directory finishes loading after modal mount on a 1-team create, auto-select once
+  const autoAppliedTeamRef = useRef(false);
+  useEffect(() => {
+    if (autoAppliedTeamRef.current || existingAnimal || isPending) return;
+    if (form.teamId === null && userActiveTeams.length === 1) {
+      const next = resolveInitialTeamId(userTeamIds, new Set(userActiveTeams.map((t) => t.id)));
+      if (next) {
+        autoAppliedTeamRef.current = true;
+        setForm((prev) => (prev.teamId === null ? { ...prev, teamId: next } : prev));
+      }
+    }
+  }, [existingAnimal, isPending, form.teamId, userTeamIds, userActiveTeams]);
 
   const [draftRestoredNotice] = useState(() => loadEditorDraft<EditorDraftState>(draftKey) !== null);
   const [tagInput, setTagInput] = useState('');
@@ -470,7 +537,7 @@ export const AnimalEditorModal: React.FC<{
         age: form.age,
         sex: form.sex,
         sterilizationStatus: form.sterilizationStatus,
-        tagNumber: form.tagNumber,
+        tagNumber: normalizeEarTagId(form.tagNumber) ?? '',
         tags: syncSterilizationTags(sanitizeAnimalTags(form.tags), form.sterilizationStatus),
         healthNotes: form.healthNotes,
         vaccinations: form.vaccinationsText
@@ -482,6 +549,8 @@ export const AnimalEditorModal: React.FC<{
         latitude: form.latitude,
         longitude: form.longitude,
         locationLabel: form.locationLabel,
+        teamId: isPending ? null : form.teamId,
+        isPrivate: !isPending && form.teamId !== null ? form.isPrivate : false,
         clearMedicalCard: medicalCardCleared && newMedicalDocs.length === 0
       };
 
@@ -928,20 +997,196 @@ export const AnimalEditorModal: React.FC<{
             </div>
           )}
 
-          {/* ID Tag + Multi-Value Custom Tags */}
+          {/* Team & Privacy (strictly hidden for pending / teamIds: [] volunteers) */}
+          {(() => {
+            const existingDeactivatedTeam =
+              existingAnimal?.teamId &&
+              !userActiveTeams.some((t) => t.id === existingAnimal.teamId)
+                ? {
+                    id: existingAnimal.teamId,
+                    name: teamsMap.get(existingAnimal.teamId)?.name ?? existingAnimal.teamId,
+                    isActive: false
+                  }
+                : null;
+            const selectableTeams = existingDeactivatedTeam
+              ? [...userActiveTeams, existingDeactivatedTeam]
+              : userActiveTeams;
+            const showPrimaryTeamPicker =
+              !isPending &&
+              (userActiveTeams.length >= 2 ||
+                (Boolean(existingAnimal) && selectableTeams.length >= 1));
+            const showPrivateToggle =
+              !isPending && userTeamIds.length >= 1 && form.teamId !== null;
+            const selectedTeamName = form.teamId
+              ? teamsMap.get(form.teamId)?.name ?? form.teamId
+              : '';
+
+            if (!showPrimaryTeamPicker && !showPrivateToggle) return null;
+
+            const handleTeamChange = (rawVal: string) => {
+              const nextTeamId = rawVal === '' ? null : rawVal;
+              setForm((prev) => {
+                const nextPrivacy = applyTeamIdToPrivacyState(
+                  { teamId: prev.teamId, isPrivate: prev.isPrivate },
+                  nextTeamId
+                );
+                return {
+                  ...prev,
+                  teamId: nextPrivacy.teamId,
+                  isPrivate: nextPrivacy.isPrivate
+                };
+              });
+            };
+
+            const handlePrivacyToggle = (checked: boolean) => {
+              if (!checked && form.isPrivate) {
+                setConfirmMakePublicOpen(true);
+                return;
+              }
+              setForm((prev) => ({ ...prev, isPrivate: checked }));
+            };
+
+            return (
+              <div
+                data-testid="editor_team_privacy_section"
+                className="space-y-3 rounded-2xl border border-border bg-surface p-3.5"
+              >
+                {showPrimaryTeamPicker && (
+                  <div>
+                    <label
+                      htmlFor="editor-team-select"
+                      className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-fg"
+                    >
+                      <Users className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                      <span>{strings.teamLabel}</span>
+                    </label>
+                    <select
+                      id="editor-team-select"
+                      value={form.teamId ?? ''}
+                      data-testid="editor_team_select"
+                      onChange={(e) => handleTeamChange(e.target.value)}
+                      className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-bg px-3 text-base text-fg"
+                    >
+                      <option value="">{strings.team_none}</option>
+                      {selectableTeams.map((team) => (
+                        <option key={team.id} value={team.id}>
+                          {team.name}
+                          {!team.isActive ? ` (${strings.admin_team_inactive_badge})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {showPrivateToggle && (
+                  <div
+                    data-testid="editor_team_only_block"
+                    className="space-y-1.5 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3"
+                  >
+                    <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3">
+                      <span className="flex items-center gap-2 text-sm font-semibold text-fg">
+                        <Lock className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                        <span>{strings.team_only_toggle}</span>
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={form.isPrivate}
+                        data-testid="editor_team_only_toggle"
+                        onChange={(e) => handlePrivacyToggle(e.target.checked)}
+                        className="h-5 w-5 accent-primary"
+                      />
+                    </label>
+                    <p
+                      data-testid="editor_team_only_hint"
+                      className="text-xs leading-relaxed text-muted-fg"
+                    >
+                      {form.isPrivate
+                        ? strings.team_only_hint_on.replace('{team}', selectedTeamName)
+                        : strings.team_only_hint_off}
+                    </p>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* Collapsible Details (earTagId <= 32 chars + single-team switcher to team_none on create) + Custom Tags */}
           <div className="space-y-3 rounded-2xl border border-border bg-surface p-3.5">
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
-                {strings.idTagLabel}
-              </label>
-              <input
-                type="text"
-                maxLength={60}
-                value={form.tagNumber}
-                data-testid="editor_microchip_input"
-                onChange={(e) => setForm((prev) => ({ ...prev, tagNumber: e.target.value }))}
-                className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-bg px-3.5 text-base text-fg"
-              />
+            <div className="rounded-xl border border-border/80 bg-bg/60">
+              <button
+                type="button"
+                data-testid="editor_details_toggle"
+                aria-expanded={detailsExpanded}
+                onClick={() => setDetailsExpanded((v) => !v)}
+                className="flex min-h-[44px] w-full items-center justify-between px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted-fg"
+              >
+                <span>{strings.detailsSectionTitle}</span>
+                {detailsExpanded ? (
+                  <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+
+              {detailsExpanded && (
+                <div
+                  data-testid="editor_details_content"
+                  className="space-y-3 border-t border-border/60 p-3"
+                >
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wide text-muted-fg">
+                      {strings.earTagIdLabel}
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={MAX_TAG_NUMBER_LENGTH}
+                      value={form.tagNumber}
+                      data-testid="editor_microchip_input"
+                      placeholder={strings.earTagIdPlaceholder}
+                      onChange={(e) => setForm((prev) => ({ ...prev, tagNumber: e.target.value }))}
+                      className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-surface px-3.5 text-base text-fg"
+                    />
+                  </div>
+
+                  {!isPending && !existingAnimal && userActiveTeams.length === 1 && (
+                    <div>
+                      <label
+                        htmlFor="editor-details-team-select"
+                        className="block text-xs font-semibold uppercase tracking-wide text-muted-fg"
+                      >
+                        {strings.teamLabel}
+                      </label>
+                      <select
+                        id="editor-details-team-select"
+                        value={form.teamId ?? ''}
+                        data-testid="editor_team_select"
+                        onChange={(e) => {
+                          const nextTeamId = e.target.value === '' ? null : e.target.value;
+                          setForm((prev) => {
+                            const nextPrivacy = applyTeamIdToPrivacyState(
+                              { teamId: prev.teamId, isPrivate: prev.isPrivate },
+                              nextTeamId
+                            );
+                            return {
+                              ...prev,
+                              teamId: nextPrivacy.teamId,
+                              isPrivate: nextPrivacy.isPrivate
+                            };
+                          });
+                        }}
+                        className="mt-1 min-h-[48px] w-full rounded-xl border border-border bg-surface px-3 text-base text-fg"
+                      >
+                        <option value="">{strings.team_none}</option>
+                        {userActiveTeams.map((team) => (
+                          <option key={team.id} value={team.id}>
+                            {team.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div>
@@ -1379,6 +1624,42 @@ export const AnimalEditorModal: React.FC<{
           </div>
         </div>
       </form>
+      {/* Confirmation dialog when switching isPrivate true -> false */}
+      {confirmMakePublicOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="editor_public_confirm_dialog"
+          className="fixed inset-0 z-[1150] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-border bg-surface p-5 shadow-2xl">
+            <p className="text-sm font-semibold leading-relaxed text-fg">
+              {strings.team_only_confirm_public}
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                data-testid="editor_public_confirm_cancel"
+                onClick={() => setConfirmMakePublicOpen(false)}
+                className="min-h-[44px] rounded-xl border border-border bg-bg px-4 text-xs font-semibold text-fg"
+              >
+                {strings.cancel}
+              </button>
+              <button
+                type="button"
+                data-testid="editor_public_confirm_accept"
+                onClick={() => {
+                  setConfirmMakePublicOpen(false);
+                  setForm((prev) => ({ ...prev, isPrivate: false }));
+                }}
+                className="min-h-[44px] rounded-xl bg-primary px-4 text-xs font-bold text-on-primary"
+              >
+                {strings.confirmAction}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -362,11 +362,67 @@ interface AppStrings {
     val welcomeVerificationStatusConfirmFirst: String
     val welcomeVerificationStatusFallback: String
 
+    // PawGuard v1 teams, geo search, privacy, archive & admin
+    val filterAll: String
+    val filterMyTeam: String
+    val searchThisArea: String
+    val mapLimitHint: String
+    val teamLabel: String
+    val teamNone: String
+    val teamOnlyToggle: String
+    val teamOnlyHintOff: String
+    val teamOnlyHintOn: String
+    val teamOnlyConfirmPublic: String
+    val makePublicAction: String
+    val privateBadgeLabel: String
+    val privateBadgeTooltip: String
+    val privateShareToast: String
+    val copyLinkAction: String
+    val privateAccessDenied: String
+    val cardNotFound: String
+    val cardLoadOffline: String
+    val backToMapAction: String
+    val cardArchivedBanner: String
+    val claimTeamBtn: String
+    val claimTeamTooltip: String
+    val chooseTeamTitle: String
+    val releaseTeamAction: String
+    val markDuplicateAction: String
+    val markDuplicateConfirm: String
+    val moreActionsLabel: String
+    val undoAction: String
+    val myTeamEmpty: String
+    val detailsSectionTitle: String
+    val adminTeamsTitle: String
+    val adminCreateTeamAction: String
+    val adminTeamIdLabel: String
+    val adminTeamNameLabel: String
+    val adminTeamIdHelper: String
+    val adminTeamIdInvalidError: String
+    val adminTeamNameInvalidError: String
+    val adminTeamAlreadyExistsError: String
+    val adminRenameAction: String
+    val adminEditTeamsAction: String
+    val adminTeamsHelper: String
+    val adminTeamDeactivateAction: String
+    val adminTeamReactivateAction: String
+    val adminTeamInactiveBadge: String
+    val adminTeamsLimitWarning: String
+    val adminArchivedFilter: String
+    val adminRestoreAction: String
+    val adminArchivedEmpty: String
+    val adminEmailLookupPlaceholder: String
+    val adminFindUserAction: String
+    val adminShowAllUsersAction: String
+    val adminSelfDemoteBlocked: String
+
     fun actionLabel(rawAction: String): String = when (rawAction.uppercase()) {
         "ANIMAL_CREATED" -> actionAnimalCreated
         "ANIMAL_UPDATED" -> actionAnimalUpdated
         "STATUS_CHANGED" -> actionStatusChanged
         "ANIMAL_DELETED" -> actionAnimalDeleted
+        "ANIMAL_ARCHIVED" -> markDuplicateAction
+        "ANIMAL_UNARCHIVED" -> adminRestoreAction
         "MEDICAL_PARSED" -> actionMedicalParsed
         "MEDIA_ADDED" -> actionMediaAdded
         "ROLE_UPDATED" -> actionRoleUpdated
@@ -374,6 +430,9 @@ interface AppStrings {
         "USER_APPROVED" -> actionUserApproved
         "USER_BLOCKED" -> actionUserBlocked
         "USER_UNBLOCKED" -> actionUserUnblocked
+        "TEAM_CREATED" -> adminCreateTeamAction
+        "TEAM_UPDATED" -> adminTeamsTitle
+        "USER_TEAMS_UPDATED" -> adminEditTeamsAction
         else -> rawAction.replace('_', ' ')
     }
 }
@@ -723,6 +782,58 @@ object EnStrings : AppStrings {
     override val welcomeVerificationStatusConfirmFirst = "Confirm your email link first"
     override val welcomeVerificationStatusFallback =
         "If the email does not arrive, write directly to the administrator below"
+    override val filterAll = "All"
+    override val filterMyTeam = "My team"
+    override val searchThisArea = "Search this area"
+    override val mapLimitHint = "Not all spots shown — zoom in"
+    override val teamLabel = "Team"
+    override val teamNone = "No team"
+    override val teamOnlyToggle = "Team only"
+    override val teamOnlyHintOff = "Visible to everyone on the map"
+    override val teamOnlyHintOn = "Only {team} members can see this"
+    override val teamOnlyConfirmPublic = "This card will become visible to everyone. Make it public?"
+    override val makePublicAction = "Make public"
+    override val privateBadgeLabel = "Team only"
+    override val privateBadgeTooltip = "Team members only"
+    override val privateShareToast = "Link opens for team members only"
+    override val copyLinkAction = "Copy link"
+    override val privateAccessDenied = "This card is available to team members only"
+    override val cardNotFound = "Card not found"
+    override val cardLoadOffline = "No connection. Please try again"
+    override val backToMapAction = "Back to map"
+    override val cardArchivedBanner = "This card was archived as a duplicate"
+    override val claimTeamBtn = "Take under care"
+    override val claimTeamTooltip = "Assigns this animal to your team so others know it's being handled"
+    override val chooseTeamTitle = "Choose team"
+    override val releaseTeamAction = "Release from team"
+    override val markDuplicateAction = "Mark as duplicate"
+    override val markDuplicateConfirm = "Hide this card from the map as a duplicate?"
+    override val moreActionsLabel = "More actions"
+    override val undoAction = "Undo"
+    override val myTeamEmpty = "Animals managed by your team will appear here"
+    override val detailsSectionTitle = "Details"
+    override val adminTeamsTitle = "Teams"
+    override val adminCreateTeamAction = "Create team"
+    override val adminTeamIdLabel = "Team ID (a-z, 0-9, _)"
+    override val adminTeamNameLabel = "Team name"
+    override val adminTeamIdHelper = "2–40 lowercase letters, numbers, or _ (auto-filled from name)"
+    override val adminTeamIdInvalidError = "Team ID must be 2–40 lowercase letters, numbers, or _ (e.g. kyiv_north)."
+    override val adminTeamNameInvalidError = "Team name must be between 2 and 80 characters."
+    override val adminTeamAlreadyExistsError = "A team with this ID already exists."
+    override val adminRenameAction = "Rename"
+    override val adminEditTeamsAction = "Edit teams"
+    override val adminTeamsHelper = "Unchecking removes access to the team's private cards. Existing records stay intact."
+    override val adminTeamDeactivateAction = "Deactivate"
+    override val adminTeamReactivateAction = "Reactivate"
+    override val adminTeamInactiveBadge = "Inactive"
+    override val adminTeamsLimitWarning = "Reached the v1 limit of 50 teams. Extra entries won't load into the directory."
+    override val adminArchivedFilter = "Show archived"
+    override val adminRestoreAction = "Restore"
+    override val adminArchivedEmpty = "No archived cards found"
+    override val adminEmailLookupPlaceholder = "Find user by exact email..."
+    override val adminFindUserAction = "Find"
+    override val adminShowAllUsersAction = "Reset"
+    override val adminSelfDemoteBlocked = "You cannot remove your own admin role."
 }
 
 @Immutable
@@ -1070,6 +1181,58 @@ object UkStrings : AppStrings {
     override val welcomeVerificationStatusConfirmFirst = "Спочатку підтвердіть пошту за посиланням"
     override val welcomeVerificationStatusFallback =
         "Якщо лист не надійде, напишіть напряму адміністратору нижче"
+    override val filterAll = "Усі"
+    override val filterMyTeam = "Моя команда"
+    override val searchThisArea = "Шукати в цій зоні"
+    override val mapLimitHint = "Показано не всі точки — наблизьте карту"
+    override val teamLabel = "Команда"
+    override val teamNone = "Без команди"
+    override val teamOnlyToggle = "Тільки для команди"
+    override val teamOnlyHintOff = "Видима всім на карті"
+    override val teamOnlyHintOn = "Лише для учасників «{team}»"
+    override val teamOnlyConfirmPublic = "Картка стане видимою всім користувачам. Зробити публічною?"
+    override val makePublicAction = "Зробити публічною"
+    override val privateBadgeLabel = "Тільки для команди"
+    override val privateBadgeTooltip = "Лише для учасників команди"
+    override val privateShareToast = "Посилання відкриється лише учасникам команди"
+    override val copyLinkAction = "Скопіювати посилання"
+    override val privateAccessDenied = "Ця картка доступна лише учасникам команди"
+    override val cardNotFound = "Картку не знайдено"
+    override val cardLoadOffline = "Немає з’єднання. Спробуйте ще раз"
+    override val backToMapAction = "Повернутися до карти"
+    override val cardArchivedBanner = "Цю картку перенесено в архів як дублікат"
+    override val claimTeamBtn = "Взяти під опіку"
+    override val claimTeamTooltip = "Закріпить картку за вашою командою, щоб інші бачили, що ви вже займаєтесь"
+    override val chooseTeamTitle = "Оберіть команду"
+    override val releaseTeamAction = "Зняти опіку"
+    override val markDuplicateAction = "Позначити як дублікат"
+    override val markDuplicateConfirm = "Сховати цю картку з карти як повторний запис?"
+    override val moreActionsLabel = "Більше дій"
+    override val undoAction = "Скасувати"
+    override val myTeamEmpty = "Тут з’являться тварини під опікою вашої команди"
+    override val detailsSectionTitle = "Деталі"
+    override val adminTeamsTitle = "Команди"
+    override val adminCreateTeamAction = "Створити команду"
+    override val adminTeamIdLabel = "ID команди (a-z, 0-9, _)"
+    override val adminTeamNameLabel = "Назва команди"
+    override val adminTeamIdHelper = "2–40 латинських літер, цифр або _ (заповнюється з назви)"
+    override val adminTeamIdInvalidError = "ID команди має містити 2–40 латинських літер, цифр або _ (напр. kyiv_north)."
+    override val adminTeamNameInvalidError = "Назва команди має містити від 2 до 80 символів."
+    override val adminTeamAlreadyExistsError = "Команда з таким ID вже існує."
+    override val adminRenameAction = "Перейменувати"
+    override val adminEditTeamsAction = "Редагувати команди"
+    override val adminTeamsHelper = "Зняття галочки закриє доступ до приватних карток команди. Старі записи залишаться."
+    override val adminTeamDeactivateAction = "Деактивувати"
+    override val adminTeamReactivateAction = "Активувати"
+    override val adminTeamInactiveBadge = "Неактивна"
+    override val adminTeamsLimitWarning = "Досягнуто ліміт v1 у 50 команд. Нові записи не завантажаться в довідник."
+    override val adminArchivedFilter = "Показати архівні"
+    override val adminRestoreAction = "Відновити"
+    override val adminArchivedEmpty = "Архівних карток не знайдено"
+    override val adminEmailLookupPlaceholder = "Пошук користувача за точним email..."
+    override val adminFindUserAction = "Знайти"
+    override val adminShowAllUsersAction = "Скинути"
+    override val adminSelfDemoteBlocked = "Не можна зняти роль адміністратора з власного акаунта."
 }
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

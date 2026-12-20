@@ -157,6 +157,8 @@ class PawGuardCrudJourneyRobolectricTest {
         composeTestRule.onNodeWithTag("editor_species_dog").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("editor_sex_male").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("editor_age_input").performScrollTo().performTextInput("3 years")
+        composeTestRule.onNodeWithTag("editor_details_toggle").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("editor_microchip_input").performScrollTo().performTextInput("UA-7788")
         composeTestRule.onNodeWithTag("editor_urgent_switch").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -275,14 +277,16 @@ class PawGuardCrudJourneyRobolectricTest {
         assertEquals("Iryna Melnyk", repo.currentAnimals().single().fosterName)
         assertEquals("+380509876543", repo.currentAnimals().single().fosterPhone)
 
-        // 9. Delete record and verify it is removed from Detail, List, and Map
-        composeTestRule.onNodeWithTag("detail_delete_button").performClick()
+        // 9. Physical delete is admin-only; volunteer soft-archives via overflow menu and card leaves Detail, List, and Map
+        composeTestRule.onNodeWithTag("detail_delete_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("detail_more_menu_btn").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText(EnStrings.deleteConfirmTitle).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("detail_delete_confirm_button").performClick()
+        composeTestRule.onNodeWithTag("detail_mark_duplicate_action").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("detail_duplicate_confirm_btn").performClick()
         composeTestRule.waitForIdle()
 
-        assertTrue("Animal must be deleted from repository", repo.currentAnimals().isEmpty())
+        assertTrue("Animal must be soft-archived in repository", repo.currentAnimals().single().isArchived)
         assertEquals(PawGuardSubScreen.None, vm.subScreen.value)
         composeTestRule.onNodeWithTag("animal_card_$savedId").assertDoesNotExist()
 

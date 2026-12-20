@@ -121,16 +121,25 @@ name: "02 - Create, Validate, Edit & Delete Pet Record"
       id: "animal_detail_view"
     timeout: 30000
 
-# Delete created test record so emulator state stays clean
-- tapOn:
+# Soft-archive created test record (v1 volunteers archive duplicates; physical delete is admin-only)
+- assertNotVisible:
     id: "detail_delete_button"
+- tapOn:
+    id: "detail_more_menu_btn"
 - extendedWaitUntil:
     visible:
-      id: "detail_delete_confirm_button"
+      id: "detail_mark_duplicate_action"
     timeout: 10000
 - tapOn:
-    id: "detail_delete_confirm_button"
+    id: "detail_mark_duplicate_action"
+- extendedWaitUntil:
+    visible:
+      id: "detail_duplicate_confirm_btn"
+    timeout: 10000
+- tapOn:
+    id: "detail_duplicate_confirm_btn"
 - extendedWaitUntil:
     visible:
       id: "animals_search_input"
     timeout: 25000
+

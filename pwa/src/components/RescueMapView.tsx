@@ -9,11 +9,14 @@ import {
   ChevronUp,
   Crosshair,
   ListOrdered,
+  Lock,
   MapPin,
   Move,
   Navigation,
   Plus,
   RotateCcw,
+  Search,
+  Users,
   WifiOff,
   X
 } from 'lucide-react';
@@ -24,9 +27,11 @@ import {
   STATUS_COLORS,
   formatVolunteerDisplay
 } from '../types/models';
+import { distanceMetersBetween } from '../utils/geoV1';
 import { PendingApprovalBanner, UnverifiedSubmissionBadge } from './Banners';
 import { SearchFilterBar } from './SearchFilterBar';
 import { BlobImage } from './BlobImage';
+import { InfoTooltip } from './InfoTooltip';
 import { buildExternalMapsUrl } from '../utils/ios';
 import {
   getCurrentPositionIfAlreadyGranted,
@@ -124,6 +129,16 @@ export const RescueMapView: React.FC<{
     isOnline,
     user,
     setSelectedAnimalId,
+    teamsMap,
+    userTeamIds,
+    catalogMode,
+    setCatalogMode,
+    myTeamAnimals,
+    myTeamLoading,
+    isAreaTruncated,
+    areaSearchLoading,
+    areaSearchCooldownUntil,
+    searchPublicArea,
     strings,
     showToast
   } = useApp();
@@ -147,6 +162,10 @@ export const RescueMapView: React.FC<{
   const [center, setCenter] = useState<{ lat: number; lng: number }>(() =>
     resolveFallbackMapCenter(initialSavedCenterRef.current, [])
   );
+  const lastSearchedCenterRef = useRef<{ lat: number; lng: number }>(center);
+  const lastSearchedZoomRef = useRef<number>(12);
+  const [showSearchAreaBtn, setShowSearchAreaBtn] = useState(false);
+  const [cooldownNow, setCooldownNow] = useState(() => Date.now());
   const [previewAnimal, setPreviewAnimal] = useState<AnimalRecord | null>(null);
   const [movingPin, setMovingPin] = useState<{
     animal: AnimalRecord;
@@ -160,6 +179,37 @@ export const RescueMapView: React.FC<{
   const [pinMode, setPinMode] = useState(false);
   const isMovingPinRef = useRef(false);
   isMovingPinRef.current = movingPin !== null;
+
+  const isAreaSearchOnCooldown = areaSearchCooldownUntil > cooldownNow;
+  useEffect(() => {
+    if (areaSearchCooldownUntil <= Date.now()) return;
+    setCooldownNow(Date.now());
+    const remaining = Math.max(50, areaSearchCooldownUntil - Date.now() + 30);
+    const timer = window.setTimeout(() => setCooldownNow(Date.now()), remaining);
+    return () => window.clearTimeout(timer);
+  }, [areaSearchCooldownUntil]);
+
+  const computeViewportRadiusMeters = (): number => {
+    const map = mapRef.current;
+    if (!map) return 15_000;
+    const bounds = map.getBounds();
+    const c = map.getCenter();
+    const ne = bounds.getNorthEast();
+    const dist = distanceMetersBetween(c.lat, c.lng, ne.lat, ne.lng);
+    return Math.max(1_000, Math.min(50_000, Math.round(dist)));
+  };
+
+  const handleSearchThisArea = async () => {
+    if (areaSearchLoading || isAreaSearchOnCooldown) return;
+    const map = mapRef.current;
+    const targetCenter = map ? { lat: map.getCenter().lat, lng: map.getCenter().lng } : center;
+    const targetZoom = map ? map.getZoom() : zoom;
+    const radiusMeters = computeViewportRadiusMeters();
+    lastSearchedCenterRef.current = targetCenter;
+    lastSearchedZoomRef.current = targetZoom;
+    setShowSearchAreaBtn(false);
+    await searchPublicArea(targetCenter.lat, targetCenter.lng, radiusMeters);
+  };
 
   const showOfflineOverlay = !isOnline || tileErrors >= 4;
 
@@ -215,7 +265,13 @@ export const RescueMapView: React.FC<{
     markersLayerRef.current = markersLayer;
     mapRef.current = map;
 
-    map.on('zoomend', () => setZoom(map.getZoom()));
+    map.on('zoomend', () => {
+      const nextZoom = map.getZoom();
+      setZoom(nextZoom);
+      if (hasInteractedMapRef.current && Math.abs(nextZoom - lastSearchedZoomRef.current) >= 1) {
+        setShowSearchAreaBtn(true);
+      }
+    });
     map.on('dragstart', markMapInteraction);
     map.on('moveend', () => {
       const c = map.getCenter();
@@ -224,6 +280,15 @@ export const RescueMapView: React.FC<{
       if (hasInteractedMapRef.current) {
         hasSavedCenterRef.current = true;
         saveMapCenter(storageKeyRef.current, nextCenter);
+        const movedMeters = distanceMetersBetween(
+          lastSearchedCenterRef.current.lat,
+          lastSearchedCenterRef.current.lng,
+          nextCenter.lat,
+          nextCenter.lng
+        );
+        if (movedMeters >= 300 || Math.abs(map.getZoom() - lastSearchedZoomRef.current) >= 1) {
+          setShowSearchAreaBtn(true);
+        }
       }
     });
 
@@ -712,14 +777,92 @@ export const RescueMapView: React.FC<{
               </span>
             </div>
           ) : (
-            <div className="pointer-events-auto w-full">
+            <div className="pointer-events-auto w-full space-y-1.5">
               {isPending ? (
                 <PendingApprovalBanner strings={strings} subtitle={strings.pendingEmptyMapSubtitle} />
               ) : (
-                <SearchFilterBar compact searchInputTestId="map_search_input" />
+                <>
+                  <SearchFilterBar compact searchInputTestId="map_search_input" />
+                  {userTeamIds.length >= 1 && (
+                    <div
+                      role="tablist"
+                      aria-label={strings.teamLabel}
+                      data-testid="catalog_mode_tabs"
+                      className="inline-flex rounded-2xl border border-border bg-surface/95 p-1 shadow-md backdrop-blur-md"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={catalogMode === 'all'}
+                        data-testid="catalog_mode_all"
+                        onClick={() => setCatalogMode('all')}
+                        className={`min-h-[38px] rounded-xl px-3.5 text-xs font-bold transition ${
+                          catalogMode === 'all'
+                            ? 'bg-primary text-on-primary shadow-sm'
+                            : 'text-muted-fg hover:text-fg'
+                        }`}
+                      >
+                        {strings.filter_all}
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={catalogMode === 'my_team'}
+                        data-testid="catalog_mode_my_team"
+                        onClick={() => setCatalogMode('my_team')}
+                        className={`min-h-[38px] rounded-xl px-3.5 text-xs font-bold transition ${
+                          catalogMode === 'my_team'
+                            ? 'bg-primary text-on-primary shadow-sm'
+                            : 'text-muted-fg hover:text-fg'
+                        }`}
+                      >
+                        {strings.filter_my_team}
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}
+
+          {/* Explicit "Search this area" CTA (map pan/zoom NEVER triggers Firestore queries automatically) */}
+          {!isPending && !movingPin && catalogMode === 'all' && showSearchAreaBtn && (
+            <button
+              type="button"
+              data-testid="map_search_area_btn"
+              disabled={areaSearchLoading || isAreaSearchOnCooldown}
+              onClick={() => void handleSearchThisArea()}
+              className="pointer-events-auto inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-bold text-on-primary shadow-lg transition hover:opacity-95 disabled:opacity-60"
+            >
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{strings.search_this_area}</span>
+            </button>
+          )}
+
+          {/* Soft truncation banner when geohash chunk hit limit(50) */}
+          {!isPending && !movingPin && catalogMode === 'all' && isAreaTruncated && (
+            <div
+              data-testid="map_limit_hint_banner"
+              className="pointer-events-auto rounded-2xl border border-amber-500/40 bg-amber-50/95 px-3.5 py-2 text-center text-xs font-semibold text-amber-900 shadow-md backdrop-blur-md dark:bg-amber-950/90 dark:text-amber-100"
+            >
+              {strings.map_limit_hint}
+            </div>
+          )}
+
+          {/* My Team empty state */}
+          {!isPending &&
+            !movingPin &&
+            catalogMode === 'my_team' &&
+            !myTeamLoading &&
+            myTeamAnimals.length === 0 && (
+              <div
+                data-testid="my_team_empty_state"
+                className="pointer-events-auto w-full rounded-2xl border border-border bg-surface/95 px-4 py-3 text-center text-xs font-medium text-muted-fg shadow-md backdrop-blur-md"
+              >
+                {strings.my_team_empty}
+              </div>
+            )}
+
           {pinMode && !movingPin && (
             <div className="pointer-events-auto rounded-full bg-primary px-4 py-2 text-xs font-semibold text-on-primary shadow-lg">
               {strings.tapMapToPin}
@@ -934,6 +1077,33 @@ export const RescueMapView: React.FC<{
                     `${previewAnimal.latitude.toFixed(4)}, ${previewAnimal.longitude.toFixed(4)}`}
                 </span>
               </div>
+              {(previewAnimal.teamId || previewAnimal.isPrivate) && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  {previewAnimal.teamId && (
+                    <span
+                      data-testid="map_preview_team_badge"
+                      className="inline-flex items-center gap-1 rounded-full bg-primary-container/80 px-2 py-0.5 text-[11px] font-semibold text-primary"
+                    >
+                      <Users className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>{teamsMap.get(previewAnimal.teamId)?.name ?? previewAnimal.teamId}</span>
+                    </span>
+                  )}
+                  {previewAnimal.isPrivate && (
+                    <InfoTooltip
+                      text={strings.private_badge_tooltip}
+                      triggerLabel={strings.private_badge_label}
+                      triggerTestId="map_preview_private_badge"
+                      tooltipTestId="map_preview_private_tooltip"
+                      align="left"
+                    >
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200">
+                        <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>{strings.private_badge_label}</span>
+                      </span>
+                    </InfoTooltip>
+                  )}
+                </div>
+              )}
               {!previewAnimal.createdByApprovedUser && (
                 <div className="mt-1.5">
                   <UnverifiedSubmissionBadge strings={strings} />

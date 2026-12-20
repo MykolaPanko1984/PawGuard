@@ -5,6 +5,7 @@ import com.example.localization.AppStrings
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.PropertyName
 import com.google.firebase.firestore.ServerTimestamp
 
 const val REGISTRY_SCOPE_PUBLIC = "public_rescue"
@@ -18,7 +19,121 @@ const val MAX_PET_PHOTOS = 3
 const val MAX_MEDICAL_CARD_PAGES = 3
 const val MAX_ANIMAL_TAGS = 15
 const val MAX_TAG_LENGTH = 32
+const val MAX_TAG_NUMBER_LENGTH = 32
+const val MAX_TEAMS_LIMIT = 50
+const val GEOHASH_PRECISION = 6
+const val PUBLIC_COORD_ROUND_STEP = 0.005
+val TEAM_ID_REGEX = Regex("^[a-z0-9_]{2,40}$")
 const val MAX_UPDATE_HISTORY_ENTRIES = 50
+
+fun isValidTeamId(id: String?): Boolean = !id.isNullOrBlank() && TEAM_ID_REGEX.matches(id)
+
+private val CYRILLIC_TO_LATIN: Map<Char, String> = mapOf(
+    'а' to "a", 'б' to "b", 'в' to "v", 'г' to "h", 'ґ' to "g",
+    'д' to "d", 'е' to "e", 'є' to "ye", 'ж' to "zh", 'з' to "z",
+    'и' to "y", 'і' to "i", 'ї' to "yi", 'й' to "y", 'к' to "k",
+    'л' to "l", 'м' to "m", 'н' to "n", 'о' to "o", 'п' to "p",
+    'р' to "r", 'с' to "s", 'т' to "t", 'у' to "u", 'ф' to "f",
+    'х' to "kh", 'ц' to "ts", 'ч' to "ch", 'ш' to "sh", 'щ' to "shch",
+    'ь' to "", 'ю' to "yu", 'я' to "ya", 'ы' to "y", 'э' to "e",
+    'ё' to "yo", 'ъ' to ""
+)
+
+/**
+ * Live-sanitizes Team ID input while typing: lowercases, transliterates Ukrainian/Cyrillic
+ * characters, converts spaces/hyphens to underscores, and keeps only [a-z0-9_].
+ */
+fun sanitizeTeamIdInput(raw: String): String {
+    val sb = StringBuilder(raw.length)
+    var prevUnderscore = false
+    for (ch in raw.lowercase()) {
+        val mapped = CYRILLIC_TO_LATIN[ch]
+        when {
+            mapped != null -> {
+                if (mapped.isNotEmpty()) {
+                    sb.append(mapped)
+                    prevUnderscore = false
+                }
+            }
+            ch in 'a'..'z' || ch in '0'..'9' -> {
+                sb.append(ch)
+                prevUnderscore = false
+            }
+            ch == '_' || ch == '-' || ch == ' ' || ch == '.' || ch == '/' -> {
+                if (!prevUnderscore && sb.isNotEmpty()) {
+                    sb.append('_')
+                    prevUnderscore = true
+                }
+            }
+        }
+        if (sb.length >= 40) break
+    }
+    return sb.toString().take(40)
+}
+
+/** Finalizes a raw team ID or team name into a trimmed slug suitable for `isValidTeamId`. */
+fun normalizeTeamIdForSubmit(raw: String): String =
+    sanitizeTeamIdInput(raw).trim('_').take(40)
+
+/** Generates a valid `a-z, 0-9, _` team ID suggestion from a human-readable team name. */
+fun suggestTeamIdFromName(name: String): String =
+    normalizeTeamIdForSubmit(name)
+
+fun normalizeTagNumber(raw: String?): String? {
+    val cleaned = raw?.trim()?.uppercase()?.take(MAX_TAG_NUMBER_LENGTH).orEmpty()
+    return cleaned.ifEmpty { null }
+}
+
+/** Alias matching v1 specification for normalizing ear tag / tagNumber values. */
+fun normalizeEarTagId(raw: String?): String? = normalizeTagNumber(raw)
+
+/**
+ * Resolves the initial/effective teamId for animal creation or editing:
+ * - No user teams -> null
+ * - Explicit selection (hasExplicitSelection == true, including explicit null or editing existing card):
+ *   preserves selectedTeamId if user belongs to it (even if deactivated), else null
+ * - Create mode (hasExplicitSelection == false): intersects userTeamIds with activeTeamIds;
+ *   auto-selects ONLY when exactly 1 active team exists, otherwise null.
+ */
+fun resolveInitialTeamId(
+    userTeamIds: List<String>,
+    activeTeamIds: Collection<String>,
+    selectedTeamId: String? = null,
+    hasExplicitSelection: Boolean = false
+): String? {
+    val validUserTeams = userTeamIds.filter { isValidTeamId(it) }.distinct()
+    if (validUserTeams.isEmpty()) return null
+
+    if (hasExplicitSelection) {
+        if (selectedTeamId == null) return null
+        return if (selectedTeamId in validUserTeams) selectedTeamId else null
+    }
+
+    val activeSet = activeTeamIds.toSet()
+    val activeMemberTeams = validUserTeams.filter { it in activeSet }
+    return if (activeMemberTeams.size == 1) activeMemberTeams.first() else null
+}
+
+/**
+ * Form state helper enforcing the v1 invariant: clearing teamId to null (or blank/invalid)
+ * always forces isPrivate = false.
+ */
+data class AnimalTeamPrivacyState(
+    val teamId: String? = null,
+    val isPrivate: Boolean = false
+) {
+    fun withTeamId(nextTeamId: String?): AnimalTeamPrivacyState {
+        val validTeam = nextTeamId?.takeIf { isValidTeamId(it) }
+        return if (validTeam == null) {
+            copy(teamId = null, isPrivate = false)
+        } else {
+            copy(teamId = validTeam)
+        }
+    }
+
+    fun withPrivacy(nextPrivate: Boolean): AnimalTeamPrivacyState =
+        if (teamId == null) copy(isPrivate = false) else copy(isPrivate = nextPrivate)
+}
 
 fun isPermanentAdminEmail(email: String?): Boolean =
     email?.trim()?.equals(PERMANENT_ADMIN_EMAIL, ignoreCase = true) == true
@@ -216,19 +331,57 @@ enum class ActivityAction {
     ANIMAL_UPDATED,
     STATUS_CHANGED,
     ANIMAL_DELETED,
+    ANIMAL_ARCHIVED,
+    ANIMAL_UNARCHIVED,
     MEDICAL_PARSED,
     MEDIA_ADDED,
     ROLE_UPDATED,
     REPORT_EXPORTED,
     USER_APPROVED,
     USER_BLOCKED,
-    USER_UNBLOCKED;
+    USER_UNBLOCKED,
+    USER_TEAMS_UPDATED,
+    TEAM_CREATED,
+    TEAM_UPDATED;
 
     companion object {
         fun fromRaw(raw: String?): ActivityAction =
             entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: ANIMAL_UPDATED
     }
 }
+
+@Keep
+@IgnoreExtraProperties
+data class Team(
+    @DocumentId val id: String = "",
+    val name: String = "",
+    @get:PropertyName("isActive")
+    @set:PropertyName("isActive")
+    var isActive: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class PrivateAnimalLocation(
+    val latitude: Double = 50.4501,
+    val longitude: Double = 30.5234,
+    val locationLabel: String? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class PrivateAnimalContacts(
+    val adopterName: String? = null,
+    val adopterPhone: String? = null,
+    val adopterAddress: String? = null,
+    val fosterName: String? = null,
+    val fosterPhone: String? = null,
+    val fosterAddress: String? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
 
 @Keep
 @IgnoreExtraProperties
@@ -239,6 +392,7 @@ data class UserProfile(
     val email: String = "",
     val role: String = UserRole.VOLUNTEER.wireValue,
     val status: String = UserStatus.APPROVED.wireValue,
+    val teamIds: List<String> = emptyList(),
     val statusUpdatedBy: String? = null,
     val statusUpdatedAt: Timestamp? = null,
     val blockReason: String? = null,
@@ -476,7 +630,15 @@ data class AnimalRecord(
     val urgentReason: String = "",
     val latitude: Double = 50.4501,
     val longitude: Double = 30.5234,
+    val geohash: String = "",
     val locationLabel: String = "",
+    val teamId: String? = null,
+    @get:PropertyName("isPrivate")
+    @set:PropertyName("isPrivate")
+    var isPrivate: Boolean = false,
+    @get:PropertyName("isArchived")
+    @set:PropertyName("isArchived")
+    var isArchived: Boolean = false,
     val medicalCardName: String? = null,
     val medicalCardMimeType: String? = null,
     val medicalCardSummary: String? = null,

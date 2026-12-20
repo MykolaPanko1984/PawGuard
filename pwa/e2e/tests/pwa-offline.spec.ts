@@ -148,11 +148,11 @@ test.describe('PawGuard PWA — Offline Mode & Sync Resilience @offline', () => 
     const syncedCard = pages.dashboard.animalCardByName(offlinePetName);
     await expect(syncedCard).toBeVisible({ timeout: 15_000 });
 
-    // 5. Open detail and clean up test record
+    // 5. Open detail and clean up test record via v1 volunteer soft-archive
     await syncedCard.click();
     await pages.petDetail.expectVisible(offlinePetName);
     await expect(pages.petDetail.root).toContainText(offlineLocation);
-    await pages.petDetail.deleteAndConfirm();
+    await pages.petDetail.archiveAsDuplicate();
     await pages.dashboard.searchAnimals(offlinePetName);
     await expect(pages.dashboard.emptyState).toBeVisible({ timeout: 15_000 });
   });

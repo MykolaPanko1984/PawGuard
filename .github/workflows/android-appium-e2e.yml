@@ -55,8 +55,8 @@ jobs:
 
       - name: Install Appium 2 server, UiAutomator2 driver & WDIO suite dependencies
         run: |
-          npm install -g appium@2
-          appium driver install uiautomator2
+          npm install -g appium@2.19.0
+          appium driver install uiautomator2@4.2.9
           appium --version
           appium driver list --installed
           npm --prefix appium install --no-audit --no-fund
@@ -131,6 +131,9 @@ jobs:
           APPIUM_DEVICE_NAME: 'emulator-5554'
           APPIUM_PLATFORM_VERSION: '13'
           APPIUM_SPEC: ${{ inputs.spec || 'all' }}
+          FIREBASE_PROJECT_ID: gen-lang-client-0542576536
+          FIRESTORE_DATABASE_ID: ai-studio-android-pawguard-3e0ccb54-f0ca-49d5-a00d-a019f3acfb8e
+          FIREBASE_EMULATOR_HOST: '10.0.2.2'
           E2E_ANDROID_EMAIL: ${{ secrets.E2E_ANDROID_EMAIL || 'e2e-android@pawguard.test' }}
           E2E_ANDROID_PASSWORD: ${{ secrets.E2E_ANDROID_PASSWORD || 'PawGuardTest123!' }}
         with:

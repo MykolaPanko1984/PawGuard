@@ -113,6 +113,9 @@ import com.example.ui.screens.AnimalsListScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BlockedAccountScreen
 import com.example.ui.screens.RescueMapScreen
+import com.example.data.DirectAnimalLookupResult
+import com.example.ui.components.DirectAnimalLookupStateView
+import com.example.ui.components.UndoArchiveToastBar
 import com.example.ui.theme.PawGuardTheme
 import com.example.ui.theme.StatusShelterBg
 import com.example.ui.theme.StatusShelterYellow
@@ -307,6 +310,26 @@ internal fun PawGuardAuthenticatedShell(
     val subScreen by viewModel.subScreen.collectAsStateWithLifecycle()
     val editorMediaDrafts by viewModel.editorMediaDrafts.collectAsStateWithLifecycle()
 
+    // PawGuard v1 states
+    val teamsMap by viewModel.teamsMap.collectAsStateWithLifecycle()
+    val teamsList by viewModel.teamsList.collectAsStateWithLifecycle()
+    val userTeamIds by viewModel.userTeamIds.collectAsStateWithLifecycle()
+    val catalogMode by viewModel.catalogMode.collectAsStateWithLifecycle()
+    val myTeamAnimals by viewModel.myTeamAnimals.collectAsStateWithLifecycle()
+    val myTeamLoading by viewModel.myTeamLoading.collectAsStateWithLifecycle()
+    val isAreaTruncated by viewModel.isAreaTruncated.collectAsStateWithLifecycle()
+    val areaSearchLoading by viewModel.areaSearchLoading.collectAsStateWithLifecycle()
+    val areaSearchCooldownUntilMs by viewModel.areaSearchCooldownUntilMs.collectAsStateWithLifecycle()
+    val directAnimalState by viewModel.directAnimalState.collectAsStateWithLifecycle()
+    val directAnimalLoading by viewModel.directAnimalLoading.collectAsStateWithLifecycle()
+    val archivedAnimalsForAdmin by viewModel.archivedAnimalsForAdmin.collectAsStateWithLifecycle()
+    val archivedLoading by viewModel.archivedLoading.collectAsStateWithLifecycle()
+    val showArchivedInAdmin by viewModel.showArchivedInAdmin.collectAsStateWithLifecycle()
+    val adminEmailLookupResult by viewModel.adminEmailLookupResult.collectAsStateWithLifecycle()
+    val adminEmailLookupPerformed by viewModel.adminEmailLookupPerformed.collectAsStateWithLifecycle()
+    val undoArchiveBanner by viewModel.undoArchiveBanner.collectAsStateWithLifecycle()
+    val displayedBaseAnimals by viewModel.displayedBaseAnimals.collectAsStateWithLifecycle()
+
     val performSignOut: () -> Unit = {
         viewModel.clearSessionState()
         if (onSignOutOverride != null) {
@@ -388,61 +411,170 @@ internal fun PawGuardAuthenticatedShell(
     // Sub-screens (Full-screen Detail & Editor with BackHandler)
     when (val screen = subScreen) {
         is PawGuardSubScreen.Detail -> {
-            val target = allAnimals.firstOrNull { it.id == screen.animalId }
-            if (target != null) {
-                LaunchedEffect(target.id) { viewModel.selectAnimal(target.id) }
-                AnimalDetailScreen(
-                    animal = target,
-                    mediaItems = selectedMedia,
-                    userRole = userRole,
-                    currentUserId = currentUserId,
-                    onBack = { viewModel.closeSubScreen() },
-                    onEdit = {
-                        viewModel.openEditor(target.id, target.latitude, target.longitude)
-                    },
-                    onDelete = {
-                        viewModel.deleteAnimal(target) {
+            when (val direct = directAnimalState) {
+                is DirectAnimalLookupResult.PermissionDenied,
+                is DirectAnimalLookupResult.NotFound,
+                is DirectAnimalLookupResult.Unavailable -> {
+                    DirectAnimalLookupStateView(
+                        result = direct,
+                        isLoading = directAnimalLoading,
+                        onBackToMap = {
                             viewModel.closeSubScreen()
+                            viewModel.selectTab(PawGuardTab.MAP)
+                        },
+                        onRetry = { viewModel.retryDirectAnimalLookup() }
+                    )
+                    return
+                }
+                is DirectAnimalLookupResult.Ok -> {
+                    val liveMatch = if (direct.animal.isArchived) {
+                        null
+                    } else {
+                        allAnimals.firstOrNull { it.id == direct.animal.id }
+                            ?: myTeamAnimals.firstOrNull { it.id == direct.animal.id }
+                    }
+                    val target = liveMatch ?: direct.animal
+                    LaunchedEffect(target.id) { viewModel.selectAnimal(target.id) }
+                    AnimalDetailScreen(
+                        animal = target,
+                        mediaItems = selectedMedia,
+                        userRole = userRole,
+                        currentUserId = currentUserId,
+                        onBack = { viewModel.closeSubScreen() },
+                        onEdit = {
+                            viewModel.openEditor(target.id, target.latitude, target.longitude)
+                        },
+                        onDelete = {
+                            viewModel.deleteAnimal(target) {
+                                viewModel.closeSubScreen()
+                            }
+                        },
+                        onStatusChange = { newStatus ->
+                            viewModel.updateStatus(target, newStatus)
+                        },
+                        onShowMessage = { msg ->
+                            scope.launch { snackbarHostState.showSnackbar(msg) }
+                        },
+                        onStatusWithShelterChange = { newStatus, shelter ->
+                            viewModel.updateStatus(target, newStatus, shelter)
+                        },
+                        onStatusWithAdopterChange = { newStatus, name, phone, address ->
+                            viewModel.updateStatus(
+                                animal = target,
+                                newStatus = newStatus,
+                                adopterName = name,
+                                adopterPhone = phone,
+                                adopterAddress = address
+                            )
+                        },
+                        onStatusWithFosterChange = { newStatus, name, phone, address ->
+                            viewModel.updateStatus(
+                                animal = target,
+                                newStatus = newStatus,
+                                fosterName = name,
+                                fosterPhone = phone,
+                                fosterAddress = address
+                            )
+                        },
+                        onShareAnimal = onShareAnimal,
+                        onTagClick = { tag -> viewModel.openAnimalsFilteredByTag(tag) },
+                        snackbarHostState = snackbarHostState,
+                        userTeamIds = userTeamIds,
+                        teamsMap = teamsMap,
+                        onClaimToTeam = { teamId -> viewModel.claimAnimalToTeam(target.id, teamId) },
+                        onReleaseFromTeam = { viewModel.releaseAnimalFromTeam(target.id) },
+                        onMarkDuplicate = {
+                            viewModel.markAnimalAsDuplicate(target) {
+                                viewModel.closeSubScreen()
+                            }
                         }
-                    },
-                    onStatusChange = { newStatus ->
-                        viewModel.updateStatus(target, newStatus)
-                    },
-                    onShowMessage = { msg ->
-                        scope.launch { snackbarHostState.showSnackbar(msg) }
-                    },
-                    onStatusWithShelterChange = { newStatus, shelter ->
-                        viewModel.updateStatus(target, newStatus, shelter)
-                    },
-                    onStatusWithAdopterChange = { newStatus, name, phone, address ->
-                        viewModel.updateStatus(
-                            animal = target,
-                            newStatus = newStatus,
-                            adopterName = name,
-                            adopterPhone = phone,
-                            adopterAddress = address
+                    )
+                    return
+                }
+                null -> {
+                    if (directAnimalLoading) {
+                        DirectAnimalLookupStateView(
+                            result = null,
+                            isLoading = true,
+                            onBackToMap = {
+                                viewModel.closeSubScreen()
+                                viewModel.selectTab(PawGuardTab.MAP)
+                            },
+                            onRetry = { viewModel.retryDirectAnimalLookup() }
                         )
-                    },
-                    onStatusWithFosterChange = { newStatus, name, phone, address ->
-                        viewModel.updateStatus(
+                        return
+                    }
+                    val target = allAnimals.firstOrNull { it.id == screen.animalId }
+                        ?: myTeamAnimals.firstOrNull { it.id == screen.animalId }
+                    if (target != null) {
+                        LaunchedEffect(target.id) { viewModel.selectAnimal(target.id) }
+                        AnimalDetailScreen(
                             animal = target,
-                            newStatus = newStatus,
-                            fosterName = name,
-                            fosterPhone = phone,
-                            fosterAddress = address
+                            mediaItems = selectedMedia,
+                            userRole = userRole,
+                            currentUserId = currentUserId,
+                            onBack = { viewModel.closeSubScreen() },
+                            onEdit = {
+                                viewModel.openEditor(target.id, target.latitude, target.longitude)
+                            },
+                            onDelete = {
+                                viewModel.deleteAnimal(target) {
+                                    viewModel.closeSubScreen()
+                                }
+                            },
+                            onStatusChange = { newStatus ->
+                                viewModel.updateStatus(target, newStatus)
+                            },
+                            onShowMessage = { msg ->
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            },
+                            onStatusWithShelterChange = { newStatus, shelter ->
+                                viewModel.updateStatus(target, newStatus, shelter)
+                            },
+                            onStatusWithAdopterChange = { newStatus, name, phone, address ->
+                                viewModel.updateStatus(
+                                    animal = target,
+                                    newStatus = newStatus,
+                                    adopterName = name,
+                                    adopterPhone = phone,
+                                    adopterAddress = address
+                                )
+                            },
+                            onStatusWithFosterChange = { newStatus, name, phone, address ->
+                                viewModel.updateStatus(
+                                    animal = target,
+                                    newStatus = newStatus,
+                                    fosterName = name,
+                                    fosterPhone = phone,
+                                    fosterAddress = address
+                                )
+                            },
+                            onShareAnimal = onShareAnimal,
+                            onTagClick = { tag -> viewModel.openAnimalsFilteredByTag(tag) },
+                            snackbarHostState = snackbarHostState,
+                            userTeamIds = userTeamIds,
+                            teamsMap = teamsMap,
+                            onClaimToTeam = { teamId -> viewModel.claimAnimalToTeam(target.id, teamId) },
+                            onReleaseFromTeam = { viewModel.releaseAnimalFromTeam(target.id) },
+                            onMarkDuplicate = {
+                                viewModel.markAnimalAsDuplicate(target) {
+                                    viewModel.closeSubScreen()
+                                }
+                            }
                         )
-                    },
-                    onShareAnimal = onShareAnimal,
-                    onTagClick = { tag -> viewModel.openAnimalsFilteredByTag(tag) },
-                    snackbarHostState = snackbarHostState
-                )
-                return
-            } else if (animalsState is UiState.Success) {
-                LaunchedEffect(screen.animalId) { viewModel.closeSubScreen() }
+                        return
+                    } else if (animalsState is UiState.Success) {
+                        LaunchedEffect(screen.animalId) { viewModel.closeSubScreen() }
+                    }
+                }
             }
         }
         is PawGuardSubScreen.Editor -> {
-            val existing = screen.animalId?.let { id -> allAnimals.firstOrNull { it.id == id } }
+            val existing = screen.animalId?.let { id ->
+                (directAnimalState as? DirectAnimalLookupResult.Ok)?.animal?.takeIf { it.id == id }
+                    ?: allAnimals.firstOrNull { it.id == id }
+                    ?: myTeamAnimals.firstOrNull { it.id == id }
+            }
             LaunchedEffect(screen.animalId) { viewModel.selectAnimal(screen.animalId) }
             key(screen.animalId ?: "new-animal") {
                 val editorSnackbarHostState = remember { SnackbarHostState() }
@@ -517,7 +649,10 @@ internal fun PawGuardAuthenticatedShell(
                     userRole = userRole,
                     currentUserId = currentUserId,
                     saveError = editorSaveError,
-                    snackbarHostState = editorSnackbarHostState
+                    snackbarHostState = editorSnackbarHostState,
+                    isPendingUser = isPendingUser,
+                    userTeamIds = userTeamIds,
+                    teamsMap = teamsMap
                 )
             }
             return
@@ -821,11 +956,22 @@ internal fun PawGuardAuthenticatedShell(
                                     },
                                     onMapCenterUpdated = { lat, lon ->
                                         viewModel.updateLastMapCenter(lat, lon)
-                                    }
+                                    },
+                                    userTeamIds = userTeamIds,
+                                    teamsMap = teamsMap,
+                                    catalogMode = catalogMode,
+                                    onCatalogModeChange = { viewModel.setCatalogMode(it) },
+                                    isAreaTruncated = isAreaTruncated,
+                                    areaSearchLoading = areaSearchLoading,
+                                    areaSearchCooldownUntilMs = areaSearchCooldownUntilMs,
+                                    onSearchPublicArea = { lat, lon, radius ->
+                                        viewModel.searchPublicArea(lat, lon, radius)
+                                    },
+                                    myTeamLoading = myTeamLoading
                                 )
                                 PawGuardTab.ANIMALS -> AnimalsListScreen(
                                     animals = filteredAnimals,
-                                    totalAnimalsCount = allAnimals.size,
+                                    totalAnimalsCount = displayedBaseAnimals.size,
                                     filters = filters,
                                     userRole = userRole,
                                     isExporting = isExporting,
@@ -874,7 +1020,12 @@ internal fun PawGuardAuthenticatedShell(
                                             fosterPhone = phone,
                                             fosterAddress = address
                                         )
-                                    }
+                                    },
+                                    userTeamIds = userTeamIds,
+                                    teamsMap = teamsMap,
+                                    catalogMode = catalogMode,
+                                    onCatalogModeChange = { viewModel.setCatalogMode(it) },
+                                    myTeamLoading = myTeamLoading
                                 )
                                 PawGuardTab.ADMIN -> AdminDashboardScreen(
                                     animals = allAnimals,
@@ -890,7 +1041,23 @@ internal fun PawGuardAuthenticatedShell(
                                     onExportCsv = { viewModel.exportCsv(context, allAnimals) },
                                     onApproveUser = { target -> viewModel.approveUser(target) },
                                     onBlockUser = { target, reason -> viewModel.blockUser(target, reason) },
-                                    onUnblockUser = { target -> viewModel.unblockUser(target) }
+                                    onUnblockUser = { target -> viewModel.unblockUser(target) },
+                                    teams = teamsList,
+                                    archivedAnimals = archivedAnimalsForAdmin,
+                                    archivedLoading = archivedLoading,
+                                    showArchived = showArchivedInAdmin,
+                                    emailLookupResult = adminEmailLookupResult,
+                                    emailLookupPerformed = adminEmailLookupPerformed,
+                                    onCreateTeam = { id, name -> viewModel.createTeam(id, name) },
+                                    onCreateTeamWithResult = { id, name, onResult ->
+                                        viewModel.createTeam(id, name, onResult)
+                                    },
+                                    onUpdateTeam = { id, name, active -> viewModel.updateTeam(id, name, active) },
+                                    onUpdateUserTeams = { target, ids -> viewModel.updateUserTeams(target, ids) },
+                                    onToggleShowArchived = { viewModel.toggleAdminArchivedView() },
+                                    onRestoreArchivedAnimal = { animal -> viewModel.restoreArchivedAnimal(animal) },
+                                    onLookupUserByEmail = { email -> viewModel.lookupUserByExactEmail(email) },
+                                    onClearEmailLookup = { viewModel.clearAdminEmailLookup() }
                                 )
                                 PawGuardTab.ALERTS -> AlertsProfileScreen(
                                     userProfile = userProfile,
@@ -911,6 +1078,15 @@ internal fun PawGuardAuthenticatedShell(
                                 )
                             }
                         }
+                    }
+
+                    undoArchiveBanner?.let { banner ->
+                        UndoArchiveToastBar(
+                            banner = banner,
+                            onUndo = { viewModel.undoMarkDuplicate() },
+                            onDismiss = { viewModel.dismissUndoArchiveBanner() },
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
                     }
                 }
             }

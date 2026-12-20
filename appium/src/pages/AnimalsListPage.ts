@@ -24,9 +24,18 @@ export class AnimalsListPage {
     await typeIntoTestTag('animals_search_input', query);
   }
 
+  private readonly strip3Anchors = [
+    'urgent_filter_chip',
+    'unverified_filter_chip',
+    'list_filter_species_dog',
+    'list_filter_species_cat',
+    'sex_filter_male',
+    'sex_filter_female'
+  ];
+
   async selectSpeciesFilter(species: 'dog' | 'cat'): Promise<void> {
     const chip = await scrollHorizontallyToTestTag(
-      'urgent_filter_chip',
+      this.strip3Anchors,
       `list_filter_species_${species}`,
       5
     );
@@ -35,7 +44,7 @@ export class AnimalsListPage {
 
   async selectSexFilter(sex: 'male' | 'female'): Promise<void> {
     const chip = await scrollHorizontallyToTestTag(
-      'urgent_filter_chip',
+      this.strip3Anchors,
       `sex_filter_${sex}`,
       6
     );

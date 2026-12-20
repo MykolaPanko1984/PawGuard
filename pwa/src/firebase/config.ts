@@ -29,6 +29,7 @@ import {
 import { ReCaptchaEnterpriseProvider, initializeAppCheck } from 'firebase/app-check';
 import { DEFAULT_FIRESTORE_DATABASE_ID } from '../types/models';
 import { isIosUserAgent } from '../utils/ios';
+import { pawGuardV1Cache } from './v1Cache';
 
 export interface FirebaseWebEnv {
   apiKey: string;
@@ -455,5 +456,6 @@ export async function signInWithEmulatorEmailPassword(
 }
 
 export async function signOutUser(auth: Auth): Promise<void> {
+  pawGuardV1Cache.syncSession(null);
   await firebaseSignOut(auth);
 }

@@ -8,8 +8,13 @@ import com.example.data.AuthUserIdentity
 import com.example.data.ConnectivitySource
 import com.example.data.LanguagePreferencesContract
 import com.example.data.MedicalCardAiContract
+import com.example.data.DirectAnimalLookupResult
+import com.example.data.GeoQueryMergeResult
+import com.example.data.LegacyMigrationReport
 import com.example.data.PawGuardRepositoryContract
 import com.example.data.ReportExportContract
+import com.example.data.TeamBadgeInfo
+import com.example.data.V1AnimalsQueryResult
 import com.example.localization.AppLanguage
 import com.example.localization.AppStrings
 import com.example.model.ActivityAction
@@ -20,6 +25,7 @@ import com.example.model.AnimalStatus
 import com.example.model.ParsedMedicalCard
 import com.example.model.ParsedVoiceIntake
 import com.example.model.PendingMediaDraft
+import com.example.model.Team
 import com.example.model.UserProfile
 import com.example.model.UserRole
 import com.example.model.UserStatus
@@ -197,6 +203,7 @@ class FakePawGuardRepository(
     )
     private val _mediaByAnimal = MutableStateFlow<Map<String, List<AnimalMedia>>>(emptyMap())
     private val _activityLogs = MutableStateFlow<List<ActivityLog>>(emptyList())
+    private val _teams = MutableStateFlow<Map<String, TeamBadgeInfo>>(emptyMap())
 
     var animalsLoadError: Throwable? = null
     var nextCreateFailure: Throwable? = null
@@ -204,10 +211,14 @@ class FakePawGuardRepository(
     var nextStatusFailure: Throwable? = null
     var nextDeleteFailure: Throwable? = null
     var nextRoleFailure: Throwable? = null
+    var directLookupOverride: ((String) -> DirectAnimalLookupResult?)? = null
+    var areaSearchIsTruncatedOverride: Boolean = false
 
     var ensureUserProfileCalls: Int = 0
         private set
     var observeAnimalsSubscriptions: Int = 0
+        private set
+    var areaSearchCalls: Int = 0
         private set
     val recordedActions = mutableListOf<ActivityAction>()
 
@@ -215,6 +226,9 @@ class FakePawGuardRepository(
 
     fun currentAnimals(): List<AnimalRecord> = _animalsSnapshot.value?.animals ?: emptyList()
     fun pendingMutationCount(): Int = queuedMutationIds.size
+    fun setTeams(teams: List<TeamBadgeInfo>) {
+        _teams.value = teams.associateBy { it.id }
+    }
 
     fun emitAnimals(
         animals: List<AnimalRecord>,
@@ -282,7 +296,7 @@ class FakePawGuardRepository(
         }
         _animalsSnapshot.collect { snap ->
             if (snap != null) {
-                emit(snap)
+                emit(snap.copy(animals = snap.animals.filterNot { it.isArchived }))
             }
         }
     }
@@ -646,6 +660,170 @@ class FakePawGuardRepository(
         isOnline: Boolean
     ) {
         appendLog(action, targetId, targetName, details, actorRole)
+    }
+
+    override suspend fun loadTeamsDirectory(
+        userTeamIds: List<String>?,
+        forceRefresh: Boolean
+    ): Result<Map<String, TeamBadgeInfo>> = Result.success(_teams.value)
+
+    override suspend fun fetchPublicAnimalsInArea(
+        centerLatitude: Double,
+        centerLongitude: Double,
+        radiusMeters: Double,
+        userTeamIds: List<String>?,
+        forceRefresh: Boolean,
+        respectCooldown: Boolean
+    ): Result<V1AnimalsQueryResult> {
+        areaSearchCalls++
+        val list = currentAnimals().filter { !it.isArchived && !it.isPrivate }
+        return Result.success(
+            V1AnimalsQueryResult(
+                animals = list,
+                isTruncated = areaSearchIsTruncatedOverride,
+                fromCache = false
+            )
+        )
+    }
+
+    override suspend fun fetchMyTeamAnimals(
+        userTeamIds: List<String>,
+        forceRefresh: Boolean
+    ): Result<V1AnimalsQueryResult> {
+        val teamSet = userTeamIds.toSet()
+        val list = currentAnimals().filter { !it.isArchived && it.teamId != null && it.teamId in teamSet }
+        return Result.success(
+            V1AnimalsQueryResult(
+                animals = list,
+                isTruncated = false,
+                fromCache = false
+            )
+        )
+    }
+
+    override suspend fun getAnimalById(animalId: String): DirectAnimalLookupResult {
+        directLookupOverride?.invoke(animalId)?.let { return it }
+        val match = currentAnimals().firstOrNull { it.id == animalId }
+        return if (match != null) {
+            DirectAnimalLookupResult.Ok(match)
+        } else {
+            DirectAnimalLookupResult.NotFound("Not found in fake")
+        }
+    }
+
+    override suspend fun claimAnimalToTeam(
+        animalId: String,
+        teamId: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> {
+        val animal = currentAnimals().firstOrNull { it.id == animalId }
+            ?: return Result.failure(IllegalArgumentException("Not found: $animalId"))
+        val updated = animal.copy(teamId = teamId, updatedAt = nowProvider())
+        replaceAnimalInFake(updated)
+        return Result.success(if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE)
+    }
+
+    override suspend fun releaseAnimalFromTeam(
+        animalId: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> {
+        val animal = currentAnimals().firstOrNull { it.id == animalId }
+            ?: return Result.failure(IllegalArgumentException("Not found: $animalId"))
+        val updated = animal.copy(teamId = null, isPrivate = false, updatedAt = nowProvider())
+        replaceAnimalInFake(updated)
+        return Result.success(if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE)
+    }
+
+    override suspend fun markDuplicate(
+        animalId: String,
+        animalName: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> {
+        val animal = currentAnimals().firstOrNull { it.id == animalId }
+            ?: return Result.failure(IllegalArgumentException("Not found: $animalId"))
+        val updated = animal.copy(isArchived = true, updatedAt = nowProvider())
+        replaceAnimalInFake(updated)
+        appendLog(ActivityAction.ANIMAL_ARCHIVED, animalId, animalName, "duplicate", actorRole)
+        return Result.success(if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE)
+    }
+
+    override suspend fun restoreAnimal(
+        animalId: String,
+        animalName: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> {
+        val animal = currentAnimals().firstOrNull { it.id == animalId }
+            ?: return Result.failure(IllegalArgumentException("Not found: $animalId"))
+        val updated = animal.copy(isArchived = false, updatedAt = nowProvider())
+        replaceAnimalInFake(updated)
+        appendLog(ActivityAction.ANIMAL_UNARCHIVED, animalId, animalName, "restored", actorRole)
+        return Result.success(if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE)
+    }
+
+    override suspend fun updateUserTeams(
+        targetUser: UserProfile,
+        teamIds: List<String>,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> {
+        val updated = targetUser.copy(teamIds = teamIds)
+        _profiles.value = _profiles.value + (targetUser.uid to updated)
+        appendLog(ActivityAction.USER_TEAMS_UPDATED, targetUser.uid, targetUser.displayName, teamIds.joinToString(","), actorRole)
+        return Result.success(if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE)
+    }
+
+    override suspend fun createTeam(
+        teamId: String,
+        name: String,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> {
+        val info = TeamBadgeInfo(id = teamId, name = name, isActive = true)
+        _teams.value = _teams.value + (teamId to info)
+        appendLog(ActivityAction.TEAM_CREATED, teamId, name, "created", actorRole)
+        return Result.success(if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE)
+    }
+
+    override suspend fun updateTeam(
+        teamId: String,
+        name: String,
+        isActive: Boolean,
+        actorRole: UserRole,
+        isOnline: Boolean
+    ): Result<WriteOutcome> {
+        val info = TeamBadgeInfo(id = teamId, name = name, isActive = isActive)
+        _teams.value = _teams.value + (teamId to info)
+        appendLog(ActivityAction.TEAM_UPDATED, teamId, name, if (isActive) "active" else "inactive", actorRole)
+        return Result.success(if (isOnline) WriteOutcome.SYNCED_CLOUD else WriteOutcome.QUEUED_OFFLINE)
+    }
+
+    override suspend fun listArchivedAnimalsForAdmin(pageLimit: Long): Result<List<AnimalRecord>> =
+        Result.success(currentAnimals().filter { it.isArchived }.take(pageLimit.toInt()))
+
+    override suspend fun findUserByExactEmailForAdmin(email: String): Result<UserProfile?> =
+        Result.success(_profiles.value.values.firstOrNull { it.email.equals(email.trim(), ignoreCase = true) })
+
+    override suspend fun listUsersForAdminBounded(pageLimit: Long): Result<List<UserProfile>> =
+        Result.success(_profiles.value.values.take(pageLimit.toInt()))
+
+    var legacyMigrationCalls: Int = 0
+    var legacyMigrationHandler: suspend () -> Result<LegacyMigrationReport> = {
+        Result.success(LegacyMigrationReport())
+    }
+
+    override suspend fun migrateLegacyV0AnimalsForAdmin(maxPages: Int): Result<LegacyMigrationReport> {
+        legacyMigrationCalls++
+        return legacyMigrationHandler()
+    }
+
+    private fun replaceAnimalInFake(updated: AnimalRecord) {
+        val current = _animalsSnapshot.value ?: return
+        val next = current.animals.map { if (it.id == updated.id) updated else it }
+        _animalsSnapshot.value = current.copy(animals = next)
     }
 
     private fun appendLog(

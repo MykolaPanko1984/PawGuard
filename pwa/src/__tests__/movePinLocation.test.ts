@@ -90,7 +90,7 @@ describe('updateAnimalLocation', () => {
     mockDoc.mockClear();
   });
 
-  it('commits clamped GPS coordinates, updateHistory, and ANIMAL_UPDATED activity log', async () => {
+  it('commits rounded public GPS + 6-char geohash, exact private/location, updateHistory, and ANIMAL_UPDATED activity log', async () => {
     const fakeDb = {} as Firestore;
     await updateAnimalLocation(fakeDb, ACTOR, EXISTING_ANIMAL, 48.91234, 24.76543, {
       onFailure: vi.fn()
@@ -99,20 +99,28 @@ describe('updateAnimalLocation', () => {
     expect(mockUpdate).toHaveBeenCalledTimes(1);
     const [animalRef, payload] = mockUpdate.mock.calls[0];
     expect(animalRef).toEqual({ path: 'animals/pet_1' });
-    expect(payload.latitude).toBeCloseTo(48.91234, 5);
-    expect(payload.longitude).toBeCloseTo(24.76543, 5);
+    expect(payload.latitude).toBeCloseTo(48.91, 5);
+    expect(payload.longitude).toBeCloseTo(24.765, 5);
+    expect(typeof payload.geohash).toBe('string');
+    expect(payload.geohash).toHaveLength(6);
     expect(payload.updatedByUid).toBe('vol_1');
     expect(payload.updatedByName).toBe('Olena Volunteer');
     expect(Array.isArray(payload.updateHistory)).toBe(true);
     expect(payload.updateHistory.length).toBe(1);
 
-    expect(mockSet).toHaveBeenCalledTimes(1);
-    const [logRef, logPayload] = mockSet.mock.calls[0];
+    // Same WriteBatch writes private/location (exact GPS) + activity_logs (rounded GPS)
+    expect(mockSet).toHaveBeenCalledTimes(2);
+    const [privateLocRef, privateLocPayload] = mockSet.mock.calls[0];
+    expect(privateLocRef).toEqual({ path: 'animals/pet_1/private/location' });
+    expect(privateLocPayload.latitude).toBeCloseTo(48.91234, 5);
+    expect(privateLocPayload.longitude).toBeCloseTo(24.76543, 5);
+
+    const [logRef, logPayload] = mockSet.mock.calls[1];
     expect(logRef.path).toMatch(/^activity_logs\/log_/);
     expect(logPayload.action).toBe('ANIMAL_UPDATED');
     expect(logPayload.targetId).toBe('pet_1');
-    expect(logPayload.details).toContain('48.91234');
-    expect(logPayload.details).toContain('24.76543');
+    expect(logPayload.details).toContain('48.910');
+    expect(logPayload.details).toContain('24.765');
     expect(mockCommit).toHaveBeenCalledTimes(1);
   });
 
@@ -124,6 +132,11 @@ describe('updateAnimalLocation', () => {
     const [, payload] = mockUpdate.mock.calls[0];
     expect(payload.latitude).toBe(85);
     expect(payload.longitude).toBe(-180);
+    expect(payload.geohash).toHaveLength(6);
+
+    const [, privateLocPayload] = mockSet.mock.calls[0];
+    expect(privateLocPayload.latitude).toBe(85);
+    expect(privateLocPayload.longitude).toBe(-180);
 
     await expect(
       updateAnimalLocation(fakeDb, ACTOR, EXISTING_ANIMAL, Number.NaN, 24.75, {

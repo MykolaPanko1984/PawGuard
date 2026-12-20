@@ -12,6 +12,10 @@ export class PetDetailPage extends BasePage {
   readonly historyLatest: Locator;
   readonly historyCreated: Locator;
   readonly historyExpandButton: Locator;
+  readonly moreMenuButton: Locator;
+  readonly markDuplicateAction: Locator;
+  readonly duplicateConfirmDialog: Locator;
+  readonly duplicateConfirmAccept: Locator;
 
   constructor(page: Page) {
     super(page);
@@ -25,6 +29,10 @@ export class PetDetailPage extends BasePage {
     this.historyLatest = this.byTestId('detail_history_latest');
     this.historyCreated = this.byTestId('detail_history_created');
     this.historyExpandButton = this.byTestId('detail_history_expand_button');
+    this.moreMenuButton = this.byTestId('detail_more_menu_btn');
+    this.markDuplicateAction = this.byTestId('detail_mark_duplicate_action');
+    this.duplicateConfirmDialog = this.byTestId('detail_duplicate_confirm_dialog');
+    this.duplicateConfirmAccept = this.byTestId('detail_duplicate_confirm_accept');
   }
 
   async expectVisible(expectedName?: string): Promise<void> {
@@ -48,7 +56,18 @@ export class PetDetailPage extends BasePage {
   }
 
   /**
-   * Handles the native browser window.confirm() dialog in AnimalDetailView.
+   * Soft-archives the current card via the v1 volunteer "Mark as duplicate" flow.
+   */
+  async archiveAsDuplicate(): Promise<void> {
+    await this.moreMenuButton.click();
+    await this.markDuplicateAction.click();
+    await expect(this.duplicateConfirmDialog).toBeVisible({ timeout: 10_000 });
+    await this.duplicateConfirmAccept.click();
+    await expect(this.root).toBeHidden({ timeout: 15_000 });
+  }
+
+  /**
+   * Handles the native browser window.confirm() dialog in AnimalDetailView (admin-only physical delete).
    */
   async deleteAndConfirm(): Promise<void> {
     this.page.once('dialog', async (dialog) => {

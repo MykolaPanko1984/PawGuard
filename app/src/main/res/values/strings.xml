@@ -4,4 +4,36 @@
     <string name="notification_channel_desc">Notifications for new homeless dogs and cats and urgent adoption needs.</string>
     <string name="notif_new_animal_title">New animal tracked: %1$s</string>
     <string name="notif_urgent_title">Urgent adoption needed: %1$s</string>
+
+    <!-- PawGuard v1 localization keys -->
+    <string name="filter_all">All</string>
+    <string name="filter_my_team">My team</string>
+    <string name="search_this_area">Search this area</string>
+    <string name="map_limit_hint">Not all spots shown — zoom in</string>
+    <string name="team_none">No team</string>
+    <string name="team_only_toggle">Team only</string>
+    <string name="team_only_hint_off">Visible to everyone on the map</string>
+    <string name="team_only_hint_on">Only %1$s members can see this</string>
+    <string name="team_only_confirm_public">This card will become visible to everyone. Make it public?</string>
+    <string name="private_badge_label">Team only</string>
+    <string name="private_badge_tooltip">Team members only</string>
+    <string name="private_share_toast">Link opens for team members only</string>
+    <string name="private_access_denied">This card is available to team members only</string>
+    <string name="card_not_found">Card not found</string>
+    <string name="card_load_offline">No connection. Please try again</string>
+    <string name="card_archived_banner">This card was archived as a duplicate</string>
+    <string name="claim_team_btn">Take under care</string>
+    <string name="claim_team_tooltip">Assigns this animal to your team so others know it\'s being handled</string>
+    <string name="release_team_action">Release from team</string>
+    <string name="mark_duplicate_action">Mark as duplicate</string>
+    <string name="mark_duplicate_confirm">Hide this card from the map as a duplicate?</string>
+    <string name="undo_action">Undo</string>
+    <string name="my_team_empty">Animals managed by your team will appear here</string>
+    <string name="admin_teams_helper">Unchecking removes access to the team\'s private cards. Existing records stay intact.</string>
+    <string name="admin_team_deactivate_action">Deactivate</string>
+    <string name="admin_team_reactivate_action">Reactivate</string>
+    <string name="admin_team_inactive_badge">Inactive</string>
+    <string name="admin_teams_limit_warning">Reached the v1 limit of 50 teams. Extra entries won\'t load into the directory.</string>
+    <string name="admin_archived_filter">Show archived</string>
+    <string name="admin_restore_action">Restore</string>
 </resources>
