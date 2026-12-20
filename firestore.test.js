@@ -3726,6 +3726,139 @@ test("v1 Direct animal get(): missing document returns exists=false for approved
   assert.equal(volSnap.exists, false);
 });
 
+test("v1 Legacy v0 animal backfill: Admin paginates limit(50) and migrates pre-v1 docs so v1 list query returns them for all approved users", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 5000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    // Pre-v1 doc #1: has updatedAt, missing isArchived / isPrivate / teamId / geohash
+    await db.collection("animals").doc("legacy_v0_dog").set({
+      registryScope: "public_rescue",
+      name: "Bim",
+      species: "DOG",
+      status: "ON_STREET",
+      age: "2 years",
+      sex: "MALE",
+      sterilizationStatus: "unknown",
+      tagNumber: "",
+      tags: ["friendly"],
+      healthNotes: "Pre-v1 record",
+      vaccinations: [],
+      urgentAdoption: false,
+      urgentReason: "",
+      latitude: 48.9226,
+      longitude: 24.7111,
+      locationLabel: "Ivano-Frankivsk center",
+      photoCount: 0,
+      videoCount: 0,
+      createdByApprovedUser: true,
+      createdByUid: VOLUNTEER_UID,
+      createdByName: "Olena Volunteer",
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      createdAt: now,
+      updatedAt: now,
+    });
+    // Pre-v1 doc #2: even missing updatedAt
+    await db.collection("animals").doc("legacy_v0_cat").set({
+      registryScope: "public_rescue",
+      name: "Murka",
+      species: "CAT",
+      status: "IN_SHELTER",
+      shelterName: "Warm Paws",
+      age: "1 year",
+      sex: "FEMALE",
+      sterilizationStatus: "sterilized",
+      tagNumber: "",
+      tags: [],
+      healthNotes: "Pre-v1 record without updatedAt",
+      vaccinations: [],
+      urgentAdoption: false,
+      urgentReason: "",
+      latitude: 48.93,
+      longitude: 24.72,
+      locationLabel: "North district",
+      photoCount: 0,
+      videoCount: 0,
+      createdByApprovedUser: true,
+      createdByUid: VOLUNTEER_UID,
+      createdByName: "Olena Volunteer",
+      updatedByUid: VOLUNTEER_UID,
+      updatedByName: "Olena Volunteer",
+      createdAt: now,
+    });
+  });
+
+  const volDb = testEnv.authenticatedContext(VOLUNTEER_UID).firestore();
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: "punkfranuk@gmail.com", email_verified: true })
+    .firestore();
+
+  // Before migration: v1 filtered list query returns 0 docs (reproduces empty Animals list bug)
+  const preAdminSnap = await assertSucceeds(
+    adminDb
+      .collection("animals")
+      .where("isArchived", "==", false)
+      .where("isPrivate", "==", false)
+      .orderBy("updatedAt", "desc")
+      .limit(50)
+      .get()
+  );
+  assert.equal(preAdminSnap.size, 0);
+
+  // Non-admin volunteer still cannot run unfiltered /animals scan
+  await assertFails(volDb.collection("animals").limit(50).get());
+
+  // Admin scans bounded limit(50) page and migrates legacy docs + private/location in one batch
+  const scanSnap = await assertSucceeds(adminDb.collection("animals").limit(50).get());
+  assert.equal(scanSnap.size, 2);
+
+  const batch = adminDb.batch();
+  for (const doc of scanSnap.docs) {
+    const data = doc.data();
+    const updatePayload = {
+      isArchived: false,
+      isPrivate: false,
+      teamId: null,
+      geohash: "u82n2p",
+      updatedByUid: ADMIN_UID,
+      updatedByName: "Admin Lead",
+    };
+    if (!data.updatedAt) {
+      updatePayload.updatedAt = data.createdAt;
+    }
+    batch.update(doc.ref, updatePayload);
+    batch.set(doc.ref.collection("private").doc("location"), {
+      latitude: data.latitude,
+      longitude: data.longitude,
+      locationLabel: data.locationLabel,
+      updatedAt: data.updatedAt || data.createdAt,
+    });
+  }
+  await assertSucceeds(batch.commit());
+
+  // After migration: both Admin and approved Volunteer immediately see both animals in v1 list query + private/location
+  for (const readerDb of [adminDb, volDb]) {
+    const postSnap = await assertSucceeds(
+      readerDb
+        .collection("animals")
+        .where("isArchived", "==", false)
+        .where("isPrivate", "==", false)
+        .orderBy("updatedAt", "desc")
+        .limit(50)
+        .get()
+    );
+    assert.equal(postSnap.size, 2);
+    const locSnap = await assertSucceeds(
+      readerDb.collection("animals").doc("legacy_v0_dog").collection("private").doc("location").get()
+    );
+    assert.equal(locSnap.exists, true);
+    assert.equal(locSnap.data().latitude, 48.9226);
+  }
+});
+
+
 
 
 

@@ -179,6 +179,11 @@ class PawGuardRepository(
     ): Result<List<UserProfile>> =
         v1DataSource.listUsersForAdminBounded(pageLimit)
 
+    override suspend fun migrateLegacyV0AnimalsForAdmin(
+        maxPages: Int
+    ): Result<LegacyMigrationReport> =
+        v1DataSource.migrateLegacyV0AnimalsForAdmin(maxPages)
+
     companion object {
         private const val TAG = "PawGuardRepo"
         private const val ONLINE_WRITE_TIMEOUT_MS = 6_000L

@@ -10,6 +10,7 @@ import com.example.data.LanguagePreferencesContract
 import com.example.data.MedicalCardAiContract
 import com.example.data.DirectAnimalLookupResult
 import com.example.data.GeoQueryMergeResult
+import com.example.data.LegacyMigrationReport
 import com.example.data.PawGuardRepositoryContract
 import com.example.data.ReportExportContract
 import com.example.data.TeamBadgeInfo
@@ -808,6 +809,16 @@ class FakePawGuardRepository(
 
     override suspend fun listUsersForAdminBounded(pageLimit: Long): Result<List<UserProfile>> =
         Result.success(_profiles.value.values.take(pageLimit.toInt()))
+
+    var legacyMigrationCalls: Int = 0
+    var legacyMigrationHandler: suspend () -> Result<LegacyMigrationReport> = {
+        Result.success(LegacyMigrationReport())
+    }
+
+    override suspend fun migrateLegacyV0AnimalsForAdmin(maxPages: Int): Result<LegacyMigrationReport> {
+        legacyMigrationCalls++
+        return legacyMigrationHandler()
+    }
 
     private fun replaceAnimalInFake(updated: AnimalRecord) {
         val current = _animalsSnapshot.value ?: return

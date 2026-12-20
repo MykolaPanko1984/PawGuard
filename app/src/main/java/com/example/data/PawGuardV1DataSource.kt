@@ -39,6 +39,12 @@ data class V1AnimalsQueryResult(
     val retryAfterMs: Long = 0L
 )
 
+data class LegacyMigrationReport(
+    val scannedCount: Int = 0,
+    val migratedCount: Int = 0,
+    val failedCount: Int = 0
+)
+
 sealed interface DirectAnimalLookupResult {
     data class Ok(val animal: AnimalRecord) : DirectAnimalLookupResult
     data class PermissionDenied(val message: String) : DirectAnimalLookupResult
@@ -639,6 +645,163 @@ class PawGuardV1DataSource(
             .await()
             .documents
             .mapNotNull { it.toSafeAnimalRecord() }
+    }
+
+    /**
+     * Admin-only, idempotent, Spark-safe backfill for pre-v1 animal documents missing
+     * `isArchived`, `isPrivate`, `teamId`, `geohash`, or `updatedAt`.
+     * Uses bounded `limit(50)` pagination allowed by `firestore.rules` for admins so legacy
+     * records immediately appear in v1 filtered queries for all approved users.
+     */
+    suspend fun migrateLegacyV0AnimalsForAdmin(
+        maxPages: Int = 20
+    ): Result<LegacyMigrationReport> = try {
+        val uid = requireUserId()
+        val actorName = currentDisplayName().take(80)
+        var scannedCount = 0
+        var migratedCount = 0
+        var failedCount = 0
+        var lastDoc: DocumentSnapshot? = null
+        var page = 0
+
+        while (page < maxPages) {
+            page++
+            var query = db.collection("animals")
+                .limit(MAP_QUERY_PAGE_LIMIT.toLong())
+            val cursor = lastDoc
+            if (cursor != null) {
+                query = query.startAfter(cursor)
+            }
+            val snap = query.get(Source.SERVER).await()
+            val docs = snap.documents
+            if (docs.isEmpty()) break
+            scannedCount += docs.size
+            lastDoc = docs.last()
+
+            data class PendingDocMigration(
+                val doc: DocumentSnapshot,
+                val updatePayload: Map<String, Any?>,
+                val privateLocationPayload: Map<String, Any?>?
+            )
+
+            val pending = mutableListOf<PendingDocMigration>()
+            for (doc in docs) {
+                val rawIsArchived = doc.get("isArchived") as? Boolean
+                val rawIsPrivate = doc.get("isPrivate") as? Boolean
+                val hasTeamIdKey = doc.contains("teamId")
+                val rawTeamId = (doc.get("teamId") as? String)?.takeIf { isValidTeamId(it) }
+                val rawGeohash = doc.get("geohash") as? String
+                val existingUpdatedAt = doc.get("updatedAt") as? com.google.firebase.Timestamp
+                val existingCreatedAt = doc.get("createdAt") as? com.google.firebase.Timestamp
+                val lat = (doc.get("latitude") as? Number)?.toDouble()
+                val lon = (doc.get("longitude") as? Number)?.toDouble()
+                val hasValidCoords = lat != null && lon != null &&
+                    lat.isFinite() && lon.isFinite() &&
+                    lat in -90.0..90.0 && lon in -180.0..180.0
+                val needsGeohash = hasValidCoords && (rawGeohash == null || rawGeohash.length != 6)
+                val needsMigration =
+                    rawIsArchived == null ||
+                        rawIsPrivate == null ||
+                        !hasTeamIdKey ||
+                        needsGeohash ||
+                        existingUpdatedAt == null
+
+                if (!needsMigration) continue
+
+                val safeTeamId: String? = rawTeamId
+                val safeArchived: Boolean = rawIsArchived ?: false
+                val safePrivate: Boolean = (rawIsPrivate ?: false) && safeTeamId != null
+                val updatePayload = linkedMapOf<String, Any?>(
+                    "isArchived" to safeArchived,
+                    "isPrivate" to safePrivate,
+                    "teamId" to safeTeamId,
+                    "updatedByUid" to uid,
+                    "updatedByName" to actorName
+                )
+                if (needsGeohash) {
+                    updatePayload["geohash"] = computePublicGeohash6(lat, lon)
+                }
+                if (existingUpdatedAt == null) {
+                    updatePayload["updatedAt"] = existingCreatedAt ?: FieldValue.serverTimestamp()
+                }
+
+                val privLocPayload = if (needsGeohash) {
+                    linkedMapOf<String, Any?>(
+                        "latitude" to lat,
+                        "longitude" to lon,
+                        "updatedAt" to (existingUpdatedAt ?: existingCreatedAt ?: FieldValue.serverTimestamp())
+                    ).apply {
+                        val label = (doc.get("locationLabel") as? String)?.trim()?.take(200)
+                        if (!label.isNullOrEmpty()) {
+                            this["locationLabel"] = label
+                        }
+                    }
+                } else {
+                    null
+                }
+
+                pending.add(PendingDocMigration(doc, updatePayload, privLocPayload))
+            }
+
+            if (pending.isNotEmpty()) {
+                try {
+                    val batch = db.batch()
+                    for (item in pending) {
+                        batch.update(item.doc.reference, item.updatePayload)
+                        if (item.privateLocationPayload != null) {
+                            val privLocRef = item.doc.reference
+                                .collection("private")
+                                .document("location")
+                            batch.set(privLocRef, item.privateLocationPayload)
+                        }
+                    }
+                    batch.commit().await()
+                    migratedCount += pending.size
+                } catch (batchErr: CancellationException) {
+                    throw batchErr
+                } catch (_: Exception) {
+                    // Isolate any single malformed legacy doc so it never blocks migrating the rest
+                    for (item in pending) {
+                        try {
+                            item.doc.reference.update(item.updatePayload).await()
+                            if (item.privateLocationPayload != null) {
+                                try {
+                                    item.doc.reference
+                                        .collection("private")
+                                        .document("location")
+                                        .set(item.privateLocationPayload)
+                                        .await()
+                                } catch (_: Exception) {
+                                    // Non-fatal: parent animal doc is already migrated and visible
+                                }
+                            }
+                            migratedCount++
+                        } catch (itemCancel: CancellationException) {
+                            throw itemCancel
+                        } catch (_: Exception) {
+                            failedCount++
+                        }
+                    }
+                }
+            }
+
+            if (docs.size < MAP_QUERY_PAGE_LIMIT) break
+        }
+
+        if (migratedCount > 0) {
+            cache.invalidateAnimalLists()
+        }
+        Result.success(
+            LegacyMigrationReport(
+                scannedCount = scannedCount,
+                migratedCount = migratedCount,
+                failedCount = failedCount
+            )
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 
     /** Admin creates a new team (`teams/{teamId}`) without any PII/contacts. */

@@ -599,6 +599,38 @@ class PawGuardViewModel(
                     }
                 }
         }
+        viewModelScope.launch {
+            isActiveAdmin.collect { activeAdmin ->
+                if (activeAdmin) {
+                    runLegacyAnimalsMigrationIfNeeded()
+                }
+            }
+        }
+    }
+
+    private var legacyMigrationCheckedThisSession = false
+
+    private suspend fun runLegacyAnimalsMigrationIfNeeded() {
+        if (legacyMigrationCheckedThisSession) return
+        val prefs = appContext.getSharedPreferences(MIGRATION_PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_V1_LEGACY_ANIMALS_MIGRATED, false)) {
+            legacyMigrationCheckedThisSession = true
+            return
+        }
+        legacyMigrationCheckedThisSession = true
+        repository.migrateLegacyV0AnimalsForAdmin()
+            .onSuccess { report ->
+                if (report.failedCount == 0 && (report.scannedCount > 0 || report.migratedCount > 0)) {
+                    prefs.edit().putBoolean(KEY_V1_LEGACY_ANIMALS_MIGRATED, true).apply()
+                }
+                if (report.migratedCount > 0) {
+                    _retryTrigger.value += 1
+                }
+            }
+            .onFailure { err ->
+                legacyMigrationCheckedThisSession = false
+                Log.w(TAG, "Legacy v0 animals migration check failed", err)
+            }
     }
 
     private suspend fun handlePostProfileBootstrap(
@@ -700,6 +732,7 @@ class PawGuardViewModel(
         knownAnimalIds.clear()
         initialSnapshotLoaded = false
         _initialSnapshotLoaded.value = false
+        legacyMigrationCheckedThisSession = false
     }
 
     fun selectTab(tab: PawGuardTab) {
@@ -2046,6 +2079,8 @@ class PawGuardViewModel(
 
     companion object {
         private const val TAG = "PawGuardVM"
+        internal const val MIGRATION_PREFS_NAME = "pawguard_v1_migration_prefs"
+        internal const val KEY_V1_LEGACY_ANIMALS_MIGRATED = "v1_legacy_animals_migrated"
 
         internal fun collectPopularTags(allAnimals: List<AnimalRecord>, limit: Int = 20): List<String> {
             val counts = linkedMapOf<String, Int>()

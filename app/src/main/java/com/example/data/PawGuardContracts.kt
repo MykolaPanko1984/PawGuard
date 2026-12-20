@@ -226,6 +226,10 @@ interface PawGuardRepositoryContract {
     suspend fun listUsersForAdminBounded(
         pageLimit: Long = ADMIN_BOUNDED_PAGE_LIMIT
     ): Result<List<UserProfile>> = Result.success(emptyList())
+
+    suspend fun migrateLegacyV0AnimalsForAdmin(
+        maxPages: Int = 20
+    ): Result<LegacyMigrationReport> = Result.success(LegacyMigrationReport())
 }
 
 /**

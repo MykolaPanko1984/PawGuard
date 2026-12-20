@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AuthUserIdentity
 import com.example.data.DeepLinkParser
+import com.example.data.LegacyMigrationReport
 import com.example.data.NotificationHelper
 import com.example.fakes.FakeAuthIdentityProvider
 import com.example.fakes.FakeConnectivitySource
@@ -538,5 +539,66 @@ class PawGuardViewModelTest {
         // Going back clears editorSaveError cleanly
         vm.closeSubScreen()
         assertNull("Closing editor after error must clear editorSaveError", vm.editorSaveError.value)
+    }
+
+    @Test
+    fun `legacy v0 animal migration runs once for active admin, refreshes catalog, and never runs for non-admins`() = runTest(testDispatcher) {
+        val prefs = context.getSharedPreferences(PawGuardViewModel.MIGRATION_PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        // 1. Non-admin approved volunteer must NEVER trigger legacy migration
+        val volRepo = FakePawGuardRepository(initialAnimals = emptyList())
+        val volVm = createViewModel(volRepo)
+        val volSnackbars = mutableListOf<String>()
+        activateViewModelStreams(volVm, volSnackbars)
+        assertEquals(0, volRepo.legacyMigrationCalls)
+        assertFalse(prefs.getBoolean(PawGuardViewModel.KEY_V1_LEGACY_ANIMALS_MIGRATED, false))
+
+        // 2. Active Admin automatically runs migration once and reveals migrated animals
+        val adminProfile = UserProfile(
+            id = "admin_1",
+            uid = "admin_1",
+            displayName = "Admin Lead",
+            email = BOOTSTRAPPED_ADMIN_EMAIL,
+            role = UserRole.ADMIN.wireValue,
+            preferredLanguage = "en"
+        )
+        val adminRepo = FakePawGuardRepository(
+            actorUid = "admin_1",
+            actorName = "Admin Lead",
+            initialProfile = adminProfile,
+            initialAnimals = emptyList()
+        )
+        adminRepo.legacyMigrationHandler = {
+            adminRepo.emitAnimals(listOf(ownStreetAnimal, otherVolunteerAnimal))
+            Result.success(LegacyMigrationReport(scannedCount = 2, migratedCount = 2, failedCount = 0))
+        }
+        val adminAuth = FakeAuthIdentityProvider(
+            AuthUserIdentity(
+                uid = "admin_1",
+                email = BOOTSTRAPPED_ADMIN_EMAIL,
+                isEmailVerified = true
+            )
+        )
+        val adminVm = createViewModel(adminRepo, authProvider = adminAuth, uid = "admin_1")
+        val adminSnackbars = mutableListOf<String>()
+        activateViewModelStreams(adminVm, adminSnackbars)
+
+        assertEquals(1, adminRepo.legacyMigrationCalls)
+        assertTrue(prefs.getBoolean(PawGuardViewModel.KEY_V1_LEGACY_ANIMALS_MIGRATED, false))
+        val success = adminVm.animalsState.value as? UiState.Success
+        assertNotNull(success)
+        assertEquals(listOf("anm_own_1", "anm_other_2"), success?.data?.map { it.id })
+
+        // 3. Subsequent app launch as Admin skips migration (0 extra reads) because prefs flag is persisted
+        val secondRepo = FakePawGuardRepository(
+            actorUid = "admin_1",
+            actorName = "Admin Lead",
+            initialProfile = adminProfile,
+            initialAnimals = listOf(ownStreetAnimal, otherVolunteerAnimal)
+        )
+        val secondVm = createViewModel(secondRepo, authProvider = adminAuth, uid = "admin_1")
+        activateViewModelStreams(secondVm, mutableListOf())
+        assertEquals(0, secondRepo.legacyMigrationCalls)
     }
 }
