@@ -163,10 +163,14 @@ adb logcat -d > appium-results/logs/logcat.txt 2>&1 || true
 
 if [ "$APPIUM_EXIT" -ne 0 ]; then
   echo "=== Appium failed (exit $APPIUM_EXIT) — printing diagnostics ==="
-  echo "--- Filtered Android logcat ---"
-  grep -E "FirebaseEmulatorConfig|PawGuardRepo|PawGuardVM|FirebaseAuth|Firestore|Auth|AndroidRuntime|FATAL|Exception|com\.aistudio\.pawguard" appium-results/logs/logcat.txt | tail -n 150 || true
+  echo "--- PawGuard & Firebase Android logcat (excluding Appium server noise) ---"
+  grep -E "FirebaseEmulatorConfig|PawGuardRepo|PawGuardVM|FirestoreError|FirebaseAuth|Firestore|AndroidRuntime|FATAL|com\.aistudio\.pawguard" appium-results/logs/logcat.txt | grep -v "I appium" | tail -n 150 || true
   echo "--- Current UI Hierarchy (trimmed) ---"
   adb exec-out uiautomator dump /dev/tty 2>/dev/null | tr '>' '\n' | grep -E 'resource-id="[^"]+"|text="[^"]+"' | head -n 80 || true
+  if [ -f firestore-debug.log ]; then
+    echo "--- firestore-debug.log (tail 120) ---"
+    tail -n 120 firestore-debug.log || true
+  fi
   if [ -f /tmp/firebase-emulators.log ]; then
     echo "--- /tmp/firebase-emulators.log (tail 120) ---"
     tail -n 120 /tmp/firebase-emulators.log || true

@@ -493,6 +493,13 @@ class PawGuardRepository(
 
     override fun observeAnimals(): Flow<AnimalsSnapshotResult> = flow {
         val uid = requireUserId()
+        // Ensure Firebase Auth has a minted ID token ready for Firestore's credentials provider
+        // before opening the real-time Listen stream (prevents post-login PERMISSION_DENIED races).
+        try {
+            auth.currentUser?.getIdToken(false)?.await()
+        } catch (_: Exception) {
+            // Proceed and let Firestore report any genuine auth/network failure
+        }
         val path = "animals"
         val query = db.collection("animals")
             .whereEqualTo("isArchived", false)

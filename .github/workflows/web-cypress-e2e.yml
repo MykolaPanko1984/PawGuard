@@ -1,0 +1,76 @@
+name: Web / PWA E2E Tests (Cypress)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'pwa/**'
+      - 'firebase.json'
+      - 'firestore.rules'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/run-web-cypress.mjs'
+      - '.github/workflows/web-cypress-e2e.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: web-cypress-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  cypress-e2e:
+    name: Cypress Admin Teams & Auth E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (for Firestore Emulator)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            pwa/package-lock.json
+
+      - name: Cache Cypress binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('pwa/package-lock.json') }}
+
+      - name: Install Firebase CLI & PWA dependencies (including Cypress)
+        run: |
+          npm ci --no-audit --no-fund
+          npm --prefix pwa ci --no-audit --no-fund
+
+      - name: Type-check Cypress E2E suite
+        working-directory: pwa
+        run: npm run typecheck:cypress
+
+      - name: Run Cypress E2E against Firebase Auth & Firestore Emulators
+        env:
+          CI: 'true'
+        run: xvfb-run -a npm run test:e2e:cypress
+
+      - name: Upload Cypress failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress-e2e-screenshots
+          path: pwa/cypress/screenshots/
+          if-no-files-found: ignore
+          retention-days: 14

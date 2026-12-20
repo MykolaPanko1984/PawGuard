@@ -1,5 +1,6 @@
 package com.example
 
+import android.app.Application
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -59,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -79,8 +81,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.HasDefaultViewModelProviderFactory
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -125,7 +133,47 @@ import com.example.viewmodel.PawGuardViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/**
+ * Activity-scoped holder for the authenticated session's [ViewModelStore].
+ *
+ * Preserves [PawGuardViewModel] across configuration changes (e.g. screen rotation) while
+ * guaranteeing complete teardown on sign-out or account switch. Without clearing the store on
+ * sign-out, re-logging in with the same UID reuses a stale ViewModel whose Firestore snapshot
+ * listeners terminated with PERMISSION_DENIED during sign-out, trapping the user on an infinite
+ * loading spinner.
+ */
+internal class SessionStoreViewModel : ViewModel() {
+    private var activeUid: String? = null
+    private var childStore: ViewModelStore? = null
+
+    fun storeOwnerFor(uid: String): ViewModelStoreOwner {
+        if (activeUid != uid || childStore == null) {
+            childStore?.clear()
+            childStore = ViewModelStore()
+            activeUid = uid
+        }
+        val store = checkNotNull(childStore)
+        return object : ViewModelStoreOwner {
+            override val viewModelStore: ViewModelStore = store
+        }
+    }
+
+    fun clearSession() {
+        if (childStore == null && activeUid == null) return
+        childStore?.clear()
+        childStore = null
+        activeUid = null
+    }
+
+    override fun onCleared() {
+        clearSession()
+        super.onCleared()
+    }
+}
 
 class MainActivity : ComponentActivity() {
     private val deepLinkAnimalIdState = mutableStateOf<String?>(null)
@@ -212,6 +260,9 @@ internal fun PawGuardSessionGate(
     locationFetcher: LocationFetcher? = null,
     onSignOutOverride: (() -> Unit)? = null
 ) {
+    val sessionStoreViewModel: SessionStoreViewModel = viewModel()
+    val sessionScope = rememberCoroutineScope()
+
     CompositionLocalProvider(LocalAppStrings provides stringsFor(language)) {
         Surface(
             color = MaterialTheme.colorScheme.background,
@@ -220,6 +271,9 @@ internal fun PawGuardSessionGate(
                 .semantics { testTagsAsResourceId = true }
         ) {
             if (currentUserId == null) {
+                SideEffect {
+                    sessionStoreViewModel.clearSession()
+                }
                 if (authContentOverride != null) {
                     authContentOverride()
                 } else {
@@ -230,14 +284,24 @@ internal fun PawGuardSessionGate(
                     )
                 }
             } else {
-                // Key composition and ViewModel strictly by authenticated UID so account switches tear down cleanly
-                key(currentUserId) {
+                // Scope composition and ViewModel to a per-session ViewModelStore so sign-out or
+                // account switches always destroy stale Firestore listeners and start fresh on re-login.
+                val sessionStoreOwner = remember(currentUserId, sessionStoreViewModel) {
+                    sessionStoreViewModel.storeOwnerFor(currentUserId)
+                }
+                val sessionViewModelOverride = remember(currentUserId, sessionStoreOwner, viewModelProvider) {
+                    viewModelProvider?.invoke(currentUserId)
+                }
+                key(currentUserId, sessionStoreOwner) {
                     PawGuardAuthenticatedShell(
                         currentUserId = currentUserId,
                         languagePreferences = languagePreferences,
                         deepLinkAnimalId = deepLinkAnimalId,
                         onDeepLinkConsumed = onDeepLinkConsumed,
-                        viewModelOverride = viewModelProvider?.invoke(currentUserId),
+                        sessionStoreOwner = sessionStoreOwner,
+                        sessionScope = sessionScope,
+                        onSessionCleared = { sessionStoreViewModel.clearSession() },
+                        viewModelOverride = sessionViewModelOverride,
                         onShareAnimal = onShareAnimal,
                         locationFetcher = locationFetcher,
                         onSignOutOverride = onSignOutOverride
@@ -255,23 +319,34 @@ internal fun PawGuardAuthenticatedShell(
     languagePreferences: LanguagePreferencesContract,
     deepLinkAnimalId: String?,
     onDeepLinkConsumed: () -> Unit,
+    sessionStoreOwner: ViewModelStoreOwner? = null,
+    sessionScope: CoroutineScope? = null,
+    onSessionCleared: () -> Unit = {},
     viewModelOverride: PawGuardViewModel? = null,
     onShareAnimal: ((AnimalRecord, AppStrings) -> Boolean)? = null,
     locationFetcher: LocationFetcher? = null,
     onSignOutOverride: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = sessionScope ?: rememberCoroutineScope()
     val strings = LocalAppStrings.current
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
+    val hostOwner = checkNotNull(LocalViewModelStoreOwner.current) {
+        "No ViewModelStoreOwner provided"
+    }
+    val defaultExtras = (hostOwner as? HasDefaultViewModelProviderFactory)
+        ?.defaultViewModelCreationExtras ?: CreationExtras.Empty
+    val targetOwner = sessionStoreOwner ?: hostOwner
+
     val viewModel: PawGuardViewModel = viewModelOverride ?: viewModel(
+        viewModelStoreOwner = targetOwner,
         key = currentUserId,
+        extras = defaultExtras,
         factory = viewModelFactory {
             initializer {
-                val app = checkNotNull(this[APPLICATION_KEY]) {
-                    "APPLICATION_KEY missing from CreationExtras"
-                }
+                val app = this[APPLICATION_KEY]
+                    ?: (context.applicationContext as Application)
                 PawGuardViewModel(
                     repository = PawGuardRepository(app),
                     aiService = MedicalCardAiService(),
@@ -333,6 +408,7 @@ internal fun PawGuardAuthenticatedShell(
     val performSignOut: () -> Unit = {
         viewModel.clearSessionState()
         if (onSignOutOverride != null) {
+            onSessionCleared()
             onSignOutOverride()
         } else {
             scope.launch {
@@ -340,7 +416,13 @@ internal fun PawGuardAuthenticatedShell(
                 signOutGoogle(
                     credentialManager = credentialManager,
                     scope = scope,
-                    onBeforeSignOut = { viewModel.clearSessionState() }
+                    onBeforeSignOut = {
+                        viewModel.clearSessionState()
+                        onSessionCleared()
+                    },
+                    onSignOutComplete = {
+                        onSessionCleared()
+                    }
                 )
             }
         }
@@ -358,16 +440,42 @@ internal fun PawGuardAuthenticatedShell(
     }
 
     if (accountStatus == AccountAccessState.LOADING) {
+        var showLoadingFallback by remember { mutableStateOf(false) }
+        LaunchedEffect(currentUserId) {
+            delay(8_000L)
+            showLoadingFallback = true
+        }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
             modifier = Modifier
                 .fillMaxSize()
+                .padding(horizontal = 24.dp)
                 .testTag("account_loading_state")
         ) {
             CircularProgressIndicator()
             Spacer(Modifier.height(12.dp))
             Text(strings.loadingData, style = MaterialTheme.typography.bodyMedium)
+            if (showLoadingFallback) {
+                Spacer(Modifier.height(20.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(
+                        onClick = {
+                            showLoadingFallback = false
+                            viewModel.retryLoadAnimals()
+                        },
+                        modifier = Modifier.testTag("account_loading_retry_button")
+                    ) {
+                        Text(strings.retry)
+                    }
+                    TextButton(
+                        onClick = performSignOut,
+                        modifier = Modifier.testTag("account_loading_sign_out_button")
+                    ) {
+                        Text(strings.signOut)
+                    }
+                }
+            }
         }
         return
     }

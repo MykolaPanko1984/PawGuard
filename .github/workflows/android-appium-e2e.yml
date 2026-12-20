@@ -13,6 +13,7 @@ on:
           - login
           - create
           - filters
+          - teams
 
 concurrency:
   group: android-appium-e2e-${{ github.ref }}
@@ -112,6 +113,8 @@ jobs:
           FIRESTORE_DATABASE_ID: ai-studio-android-pawguard-3e0ccb54-f0ca-49d5-a00d-a019f3acfb8e
           E2E_ANDROID_EMAIL: ${{ secrets.E2E_ANDROID_EMAIL || 'e2e-android@pawguard.test' }}
           E2E_ANDROID_PASSWORD: ${{ secrets.E2E_ANDROID_PASSWORD || 'PawGuardTest123!' }}
+          E2E_ANDROID_ADMIN_EMAIL: ${{ secrets.E2E_ANDROID_ADMIN_EMAIL || 'e2e-admin@pawguard.test' }}
+          E2E_ANDROID_ADMIN_PASSWORD: ${{ secrets.E2E_ANDROID_ADMIN_PASSWORD || 'PawGuardAdmin123!' }}
         run: |
           setsid ./node_modules/.bin/firebase --config firebase.emulator-android.json emulators:start \
             --project "$FIREBASE_PROJECT_ID" \
@@ -136,6 +139,8 @@ jobs:
           FIREBASE_EMULATOR_HOST: '10.0.2.2'
           E2E_ANDROID_EMAIL: ${{ secrets.E2E_ANDROID_EMAIL || 'e2e-android@pawguard.test' }}
           E2E_ANDROID_PASSWORD: ${{ secrets.E2E_ANDROID_PASSWORD || 'PawGuardTest123!' }}
+          E2E_ANDROID_ADMIN_EMAIL: ${{ secrets.E2E_ANDROID_ADMIN_EMAIL || 'e2e-admin@pawguard.test' }}
+          E2E_ANDROID_ADMIN_PASSWORD: ${{ secrets.E2E_ANDROID_ADMIN_PASSWORD || 'PawGuardAdmin123!' }}
         with:
           api-level: 33
           target: google_apis
@@ -202,5 +207,6 @@ jobs:
           path: |
             appium-results/
             /tmp/firebase-emulators.log
+            firestore-debug.log
           if-no-files-found: ignore
           retention-days: 14

@@ -267,6 +267,7 @@ async function readPullRequestContext() {
     pullNumber: String(pullNumber),
     repository,
     webStatus: process.env.WEB_TEST_STATUS || 'unknown',
+    cypressStatus: process.env.CYPRESS_TEST_STATUS || 'skipped',
     androidStatus: process.env.ANDROID_TEST_STATUS || 'unknown',
     token: process.env.GITHUB_TOKEN
   };
@@ -288,9 +289,9 @@ function makeComment(review, context) {
     REVIEW_MARKER,
     '## CI Verification',
     '',
-    '| Web Tests | Android Tests |',
-    '|---|---|',
-    `| ${statusLabel(context.webStatus)} | ${statusLabel(context.androidStatus)} |`,
+    '| Web Tests | Cypress E2E | Android Tests |',
+    '|---|---|---|',
+    `| ${statusLabel(context.webStatus)} | ${statusLabel(context.cypressStatus)} | ${statusLabel(context.androidStatus)} |`,
     '',
     '## AI Review',
     '',

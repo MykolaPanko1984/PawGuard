@@ -154,6 +154,9 @@ object FirebaseEmulatorConfig {
         scope.launch {
             try {
                 Firebase.auth.signInWithEmailAndPassword(cleanEmail, password).await()
+                // Force-mint and propagate the fresh Emulator JWT to Firestore's credentials provider
+                // before mounting the authenticated shell and opening Listen streams.
+                Firebase.auth.currentUser?.getIdToken(true)?.await()
                 onAuthSuccess()
             } catch (e: Exception) {
                 Log.e(TAG, "Emulator email/password sign-in failed", e)

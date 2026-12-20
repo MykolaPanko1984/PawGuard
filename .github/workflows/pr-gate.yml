@@ -36,6 +36,7 @@ jobs:
               - 'firestore.indexes.json'
               - 'scripts/**'
               - 'package*.json'
+              - '.github/workflows/web-cypress-e2e.yml'
             android:
               - 'app/**'
               - 'gradle/**'
@@ -123,6 +124,59 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  cypress-tests:
+    name: Web / PWA Cypress E2E (Admin Teams)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (for Firebase Emulator)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            pwa/package-lock.json
+
+      - name: Cache Cypress binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('pwa/package-lock.json') }}
+
+      - name: Install Firebase CLI and PWA Cypress dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          npm --prefix pwa ci --no-audit --no-fund
+
+      - name: Type-check Cypress E2E suite
+        run: npm --prefix pwa run typecheck:cypress
+
+      - name: Run Cypress Admin Teams lifecycle E2E against Firebase Emulators
+        env:
+          CI: 'true'
+        run: xvfb-run -a npm run test:e2e:cypress
+
+      - name: Upload Cypress failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-gate-cypress-screenshots
+          path: pwa/cypress/screenshots/
+          if-no-files-found: ignore
+          retention-days: 7
+
   android-tests:
     name: Android Unit Tests
     needs: changes
@@ -147,7 +201,7 @@ jobs:
 
   ai-pr-review:
     name: AI PR Review
-    needs: [changes, web-tests, android-tests]
+    needs: [changes, web-tests, cypress-tests, android-tests]
     if: always() && (needs.changes.outputs.web == 'true' || needs.changes.outputs.android == 'true')
     runs-on: ubuntu-latest
     permissions:
@@ -172,5 +226,6 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
           WEB_TEST_STATUS: ${{ needs.web-tests.result }}
+          CYPRESS_TEST_STATUS: ${{ needs.cypress-tests.result }}
           ANDROID_TEST_STATUS: ${{ needs.android-tests.result }}
         run: node .github/scripts/ai-pr-review.mjs

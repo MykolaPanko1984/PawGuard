@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -147,6 +148,7 @@ fun AdminDashboardScreen(
     val dogsCount = animals.count { it.resolvedSpecies() == AnimalSpecies.DOG }
     val catsCount = animals.count { it.resolvedSpecies() == AnimalSpecies.CAT }
 
+    val focusManager = LocalFocusManager.current
     val teamsMap = remember(teams) { teams.associateBy { it.id } }
     var userSearchQuery by remember { mutableStateOf("") }
     var userStatusFilter by remember { mutableStateOf<UserStatus?>(null) }
@@ -577,6 +579,7 @@ fun AdminDashboardScreen(
                                                     }
                                                 }
                                             } else {
+                                                focusManager.clearFocus()
                                                 onCreateTeam?.invoke(submitId, submitName)
                                                 newTeamNameDraft = ""
                                                 newTeamIdDraft = ""
@@ -636,12 +639,14 @@ fun AdminDashboardScreen(
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.Bold,
                                                     maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.testTag("admin_team_name_${team.id}")
                                                 )
                                                 if (!team.isActive) {
                                                     Surface(
                                                         color = MaterialTheme.colorScheme.errorContainer,
-                                                        shape = RoundedCornerShape(50)
+                                                        shape = RoundedCornerShape(50),
+                                                        modifier = Modifier.testTag("admin_team_inactive_badge_${team.id}")
                                                     ) {
                                                         Text(
                                                             text = strings.adminTeamInactiveBadge,
@@ -662,6 +667,7 @@ fun AdminDashboardScreen(
                                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 IconButton(
                                                     onClick = {
+                                                        focusManager.clearFocus()
                                                         renamingTeam = team
                                                         renameTeamNameDraft = team.name
                                                     },
@@ -861,6 +867,7 @@ fun AdminDashboardScreen(
                                     onUnblock = { onUnblockUser(user) },
                                     onEditTeams = if (onUpdateUserTeams != null) {
                                         {
+                                            focusManager.clearFocus()
                                             editingTeamsUser = user
                                             editingTeamsSelection = user.teamIds.toSet()
                                         }
@@ -1124,26 +1131,34 @@ fun AdminDashboardScreen(
                 .testTag("admin_rename_team_dialog"),
             title = { Text(strings.adminRenameAction) },
             text = {
-                OutlinedTextField(
-                    value = renameTeamNameDraft,
-                    onValueChange = { renameTeamNameDraft = it.take(80) },
-                    label = { Text(strings.adminTeamNameLabel) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("admin_rename_team_input")
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = strings.adminTeamNameLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = renameTeamNameDraft,
+                        onValueChange = { renameTeamNameDraft = it.replace("\n", " ").take(80) },
+                        placeholder = { Text(strings.adminTeamNameLabel) },
+                        maxLines = 2,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_rename_team_input")
+                    )
+                }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         val cleanName = renameTeamNameDraft.trim()
-                        if (cleanName.isNotEmpty()) {
+                        if (cleanName.length in 2..80) {
                             onUpdateTeam?.invoke(target.id, cleanName, target.isActive)
                             renamingTeam = null
                         }
                     },
-                    enabled = renameTeamNameDraft.isNotBlank(),
+                    enabled = renameTeamNameDraft.trim().length in 2..80,
                     modifier = Modifier.testTag("admin_rename_team_save_btn")
                 ) {
                     Text(strings.save)
@@ -1421,7 +1436,9 @@ private fun UserModerationRow(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                modifier = Modifier
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    .testTag("admin_user_team_badge_${user.uid}_${tid}")
                             )
                         }
                     }

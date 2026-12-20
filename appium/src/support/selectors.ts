@@ -12,6 +12,11 @@ export const TEST_ACCOUNT = {
   password: process.env.E2E_ANDROID_PASSWORD || 'PawGuardTest123!'
 };
 
+export const ADMIN_ACCOUNT = {
+  email: (process.env.E2E_ANDROID_ADMIN_EMAIL || 'e2e-admin@pawguard.test').trim(),
+  password: process.env.E2E_ANDROID_ADMIN_PASSWORD || 'PawGuardAdmin123!'
+};
+
 export const SEEDED_ANIMALS = {
   maleDog: {
     id: 'appium-seed-dog-male',
@@ -35,6 +40,10 @@ export function byTestTag(tag: string): string {
   return `android=new UiSelector().resourceId("${escapeUiSelectorString(tag)}")`;
 }
 
+export function byTestTagMatches(regexPattern: string): string {
+  return `android=new UiSelector().resourceIdMatches("${escapeUiSelectorString(regexPattern)}")`;
+}
+
 export function byTextContains(text: string): string {
   return `android=new UiSelector().textContains("${escapeUiSelectorString(text)}")`;
 }
@@ -54,6 +63,15 @@ export async function waitForTestTag(
 export async function isTestTagDisplayed(tag: string): Promise<boolean> {
   try {
     const el = $(byTestTag(tag));
+    return await el.isDisplayed();
+  } catch {
+    return false;
+  }
+}
+
+export async function isSelectorDisplayed(selector: string): Promise<boolean> {
+  try {
+    const el = $(selector);
     return await el.isDisplayed();
   } catch {
     return false;
@@ -95,16 +113,16 @@ async function performSwipe(
 }
 
 /**
- * Vertically scrolls the current viewport until the element with `tag` becomes visible.
+ * Vertically scrolls the current viewport until the element matching `selector` becomes visible.
  */
-export async function scrollVerticallyToTestTag(
-  tag: string,
+export async function scrollVerticallyToSelector(
+  selector: string,
   direction: 'down' | 'up' = 'down',
   maxSwipes = 8
 ): Promise<ChainablePromiseElement> {
-  const el = $(byTestTag(tag));
+  const el = $(selector);
   for (let attempt = 0; attempt <= maxSwipes; attempt++) {
-    if (await isTestTagDisplayed(tag)) {
+    if (await isSelectorDisplayed(selector)) {
       return el;
     }
     if (attempt === maxSwipes) break;
@@ -116,9 +134,20 @@ export async function scrollVerticallyToTestTag(
   }
   await el.waitForDisplayed({
     timeout: 5000,
-    timeoutMsg: `Element with testTag="${tag}" was not visible after ${maxSwipes} vertical swipes (${direction})`
+    timeoutMsg: `Element matching "${selector}" was not visible after ${maxSwipes} vertical swipes (${direction})`
   });
   return el;
+}
+
+/**
+ * Vertically scrolls the current viewport until the element with `tag` becomes visible.
+ */
+export async function scrollVerticallyToTestTag(
+  tag: string,
+  direction: 'down' | 'up' = 'down',
+  maxSwipes = 8
+): Promise<ChainablePromiseElement> {
+  return scrollVerticallyToSelector(byTestTag(tag), direction, maxSwipes);
 }
 
 /**

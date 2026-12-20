@@ -60,6 +60,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -72,6 +73,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -225,12 +228,33 @@ class PawGuardViewModel(
     val language: StateFlow<AppLanguage> = languagePreferences.languageFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), AppLanguage.EN)
 
+    @Volatile
+    private var userProfileObserverFailed = false
+
     val userProfile: StateFlow<UserProfile?> = _retryTrigger
         .flatMapLatest {
+            userProfileObserverFailed = false
             repository.observeUserProfile(currentUserId)
+                .onEach { userProfileObserverFailed = false }
+                .retryWhen { error, attempt ->
+                    val firestoreError = unwrapFirestoreError(error)
+                    if (firestoreError == null && error is CancellationException) return@retryWhen false
+                    val stillSameSession = authIdentityProvider.currentUser()?.uid == currentUserId
+                    val shouldRetry = stillSameSession && attempt < 4
+                    if (shouldRetry) {
+                        Log.w(
+                            TAG,
+                            "Transient error observing user profile (attempt ${attempt + 1}), retrying",
+                            firestoreError ?: error
+                        )
+                        delay(400L * (attempt + 1))
+                    }
+                    shouldRetry
+                }
                 .catch { error ->
                     val firestoreError = unwrapFirestoreError(error)
                     if (firestoreError == null && error is CancellationException) throw error
+                    userProfileObserverFailed = true
                     Log.w(TAG, "Error observing user profile", firestoreError ?: error)
                     emit(null)
                 }
@@ -361,6 +385,24 @@ class PawGuardViewModel(
                         detectNewEntriesForNotifications(resolvedAnimals)
                         resolvePendingDeepLink(resolvedAnimals)
                         UiState.Success(resolvedAnimals)
+                    }
+                    .retryWhen { error, attempt ->
+                        val firestoreError = unwrapFirestoreError(error)
+                        if (firestoreError == null && error is CancellationException) return@retryWhen false
+                        val isPermissionDenied =
+                            firestoreError?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+                                (error.message?.contains("PERMISSION_DENIED", ignoreCase = true) == true)
+                        val stillSameSession = authIdentityProvider.currentUser()?.uid == currentUserId
+                        val shouldRetry = isPermissionDenied && stillSameSession && attempt < 3
+                        if (shouldRetry) {
+                            Log.w(
+                                TAG,
+                                "Transient PERMISSION_DENIED observing animals (attempt ${attempt + 1}), retrying",
+                                firestoreError ?: error
+                            )
+                            delay(500L * (attempt + 1))
+                        }
+                        shouldRetry
                     }
                     .catch { error ->
                         val firestoreError = unwrapFirestoreError(error)
@@ -571,6 +613,9 @@ class PawGuardViewModel(
         viewModelScope.launch {
             val bootstrap = repository.ensureUserProfileWithMeta(language.value.code).getOrNull()
             if (bootstrap != null) {
+                if (userProfileObserverFailed) {
+                    _retryTrigger.value += 1
+                }
                 handlePostProfileBootstrap(
                     profile = bootstrap.profile,
                     isNewUser = bootstrap.isNewUser

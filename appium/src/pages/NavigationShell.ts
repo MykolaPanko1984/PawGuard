@@ -1,6 +1,6 @@
 import { isTestTagDisplayed, waitForTestTag } from '../support/selectors.js';
 
-export type PawGuardNavTab = 'map' | 'animals' | 'alerts';
+export type PawGuardNavTab = 'map' | 'animals' | 'admin' | 'alerts';
 
 export class NavigationShell {
   async waitForShell(timeoutMs = 30000): Promise<void> {
@@ -21,8 +21,18 @@ export class NavigationShell {
     await waitForTestTag('animals_search_input', 20000);
   }
 
+  async waitForAdminTab(): Promise<void> {
+    await waitForTestTag('admin_dashboard_screen', 20000);
+  }
+
   async waitForAlertsTab(): Promise<void> {
     await waitForTestTag('alerts_profile_view', 20000);
+  }
+
+  async signOut(): Promise<void> {
+    const logoutBtn = await waitForTestTag('topbar_logout_button', 15000);
+    await logoutBtn.click();
+    await waitForTestTag('auth_screen', 20000);
   }
 
   async getSignedInProfileEmail(): Promise<string> {

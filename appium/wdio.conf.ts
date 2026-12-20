@@ -28,7 +28,8 @@ const specMap: Record<string, string[]> = {
   all: ['./src/specs/**/*.spec.ts'],
   login: ['./src/specs/01-login-and-navigation.spec.ts'],
   create: ['./src/specs/02-create-pet-validation.spec.ts'],
-  filters: ['./src/specs/03-list-filters-search-sex-species.spec.ts']
+  filters: ['./src/specs/03-list-filters-search-sex-species.spec.ts'],
+  teams: ['./src/specs/04-admin-teams-lifecycle.spec.ts']
 };
 
 export const config: WebdriverIO.Config = {
