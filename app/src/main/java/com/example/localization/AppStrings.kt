@@ -397,6 +397,10 @@ interface AppStrings {
     val adminCreateTeamAction: String
     val adminTeamIdLabel: String
     val adminTeamNameLabel: String
+    val adminTeamIdHelper: String
+    val adminTeamIdInvalidError: String
+    val adminTeamNameInvalidError: String
+    val adminTeamAlreadyExistsError: String
     val adminRenameAction: String
     val adminEditTeamsAction: String
     val adminTeamsHelper: String
@@ -812,6 +816,10 @@ object EnStrings : AppStrings {
     override val adminCreateTeamAction = "Create team"
     override val adminTeamIdLabel = "Team ID (a-z, 0-9, _)"
     override val adminTeamNameLabel = "Team name"
+    override val adminTeamIdHelper = "2–40 lowercase letters, numbers, or _ (auto-filled from name)"
+    override val adminTeamIdInvalidError = "Team ID must be 2–40 lowercase letters, numbers, or _ (e.g. kyiv_north)."
+    override val adminTeamNameInvalidError = "Team name must be between 2 and 80 characters."
+    override val adminTeamAlreadyExistsError = "A team with this ID already exists."
     override val adminRenameAction = "Rename"
     override val adminEditTeamsAction = "Edit teams"
     override val adminTeamsHelper = "Unchecking removes access to the team's private cards. Existing records stay intact."
@@ -1207,6 +1215,10 @@ object UkStrings : AppStrings {
     override val adminCreateTeamAction = "Створити команду"
     override val adminTeamIdLabel = "ID команди (a-z, 0-9, _)"
     override val adminTeamNameLabel = "Назва команди"
+    override val adminTeamIdHelper = "2–40 латинських літер, цифр або _ (заповнюється з назви)"
+    override val adminTeamIdInvalidError = "ID команди має містити 2–40 латинських літер, цифр або _ (напр. kyiv_north)."
+    override val adminTeamNameInvalidError = "Назва команди має містити від 2 до 80 символів."
+    override val adminTeamAlreadyExistsError = "Команда з таким ID вже існує."
     override val adminRenameAction = "Перейменувати"
     override val adminEditTeamsAction = "Редагувати команди"
     override val adminTeamsHelper = "Зняття галочки закриє доступ до приватних карток команди. Старі записи залишаться."

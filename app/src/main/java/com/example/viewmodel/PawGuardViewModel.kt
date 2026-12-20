@@ -55,6 +55,7 @@ import com.example.model.formatVolunteerDisplay
 import com.example.model.isBootstrappedAdminEmail
 import com.example.model.isPermanentAdminEmail
 import com.example.model.isValidTeamId
+import com.example.model.normalizeTeamIdForSubmit
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -971,19 +972,31 @@ class PawGuardViewModel(
     }
 
     fun createTeam(teamId: String, name: String, onResult: (Boolean) -> Unit = {}) {
+        val strings = stringsFor(language.value)
         if (!hasActiveAdminAccess()) {
+            _snackbarMessages.tryEmit(strings.viewerReadOnlyNotice)
             onResult(false)
             return
         }
-        val strings = stringsFor(language.value)
         if (teamsList.value.size >= MAX_TEAMS_LIMIT) {
             _snackbarMessages.tryEmit(strings.adminTeamsLimitWarning)
             onResult(false)
             return
         }
-        val cleanId = teamId.trim().lowercase(Locale.ROOT)
         val cleanName = name.trim()
-        if (!isValidTeamId(cleanId) || cleanName.length !in 2..80) {
+        if (cleanName.length !in 2..80) {
+            _snackbarMessages.tryEmit(strings.adminTeamNameInvalidError)
+            onResult(false)
+            return
+        }
+        val cleanId = normalizeTeamIdForSubmit(teamId.ifBlank { cleanName })
+        if (!isValidTeamId(cleanId)) {
+            _snackbarMessages.tryEmit(strings.adminTeamIdInvalidError)
+            onResult(false)
+            return
+        }
+        if (_teamsMap.value.containsKey(cleanId)) {
+            _snackbarMessages.tryEmit(strings.adminTeamAlreadyExistsError)
             onResult(false)
             return
         }
@@ -994,12 +1007,21 @@ class PawGuardViewModel(
                 actorRole = currentUserRole.value,
                 isOnline = isOnline.value
             ).fold(
-                onSuccess = {
-                    _snackbarMessages.tryEmit(strings.savedSyncedMessage)
+                onSuccess = { outcome ->
+                    _teamsMap.value = _teamsMap.value + (
+                        cleanId to TeamBadgeInfo(id = cleanId, name = cleanName, isActive = true)
+                    )
+                    val msg = if (outcome == WriteOutcome.QUEUED_OFFLINE) {
+                        strings.savedOfflineMessage
+                    } else {
+                        strings.savedSyncedMessage
+                    }
+                    _snackbarMessages.tryEmit(msg)
                     refreshTeamsDirectory(forceRefresh = true)
                     onResult(true)
                 },
                 onFailure = { e ->
+                    Log.w(TAG, "Failed to create team $cleanId", e)
                     _snackbarMessages.tryEmit(formatSaveError(e, strings))
                     onResult(false)
                 }
@@ -1008,13 +1030,20 @@ class PawGuardViewModel(
     }
 
     fun updateTeam(teamId: String, name: String, isActive: Boolean, onResult: (Boolean) -> Unit = {}) {
+        val strings = stringsFor(language.value)
         if (!hasActiveAdminAccess()) {
+            _snackbarMessages.tryEmit(strings.viewerReadOnlyNotice)
             onResult(false)
             return
         }
-        val strings = stringsFor(language.value)
         val cleanName = name.trim()
-        if (!isValidTeamId(teamId) || cleanName.length !in 2..80) {
+        if (!isValidTeamId(teamId)) {
+            _snackbarMessages.tryEmit(strings.adminTeamIdInvalidError)
+            onResult(false)
+            return
+        }
+        if (cleanName.length !in 2..80) {
+            _snackbarMessages.tryEmit(strings.adminTeamNameInvalidError)
             onResult(false)
             return
         }
@@ -1026,12 +1055,21 @@ class PawGuardViewModel(
                 actorRole = currentUserRole.value,
                 isOnline = isOnline.value
             ).fold(
-                onSuccess = {
-                    _snackbarMessages.tryEmit(strings.savedSyncedMessage)
+                onSuccess = { outcome ->
+                    _teamsMap.value = _teamsMap.value + (
+                        teamId to TeamBadgeInfo(id = teamId, name = cleanName, isActive = isActive)
+                    )
+                    val msg = if (outcome == WriteOutcome.QUEUED_OFFLINE) {
+                        strings.savedOfflineMessage
+                    } else {
+                        strings.savedSyncedMessage
+                    }
+                    _snackbarMessages.tryEmit(msg)
                     refreshTeamsDirectory(forceRefresh = true)
                     onResult(true)
                 },
                 onFailure = { e ->
+                    Log.w(TAG, "Failed to update team $teamId", e)
                     _snackbarMessages.tryEmit(formatSaveError(e, strings))
                     onResult(false)
                 }

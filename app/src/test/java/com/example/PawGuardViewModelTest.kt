@@ -601,4 +601,59 @@ class PawGuardViewModelTest {
         activateViewModelStreams(secondVm, mutableListOf())
         assertEquals(0, secondRepo.legacyMigrationCalls)
     }
+
+    @Test
+    fun `createTeam normalizes Ukrainian and hyphenated IDs, surfaces validation errors, and updates teamsList`() = runTest(testDispatcher) {
+        val adminProfile = UserProfile(
+            id = "admin_1",
+            uid = "admin_1",
+            displayName = "Admin Lead",
+            email = BOOTSTRAPPED_ADMIN_EMAIL,
+            role = UserRole.ADMIN.wireValue,
+            preferredLanguage = "en"
+        )
+        val repo = FakePawGuardRepository(
+            actorUid = "admin_1",
+            actorName = "Admin Lead",
+            initialProfile = adminProfile,
+            initialAnimals = emptyList()
+        )
+        val adminAuth = FakeAuthIdentityProvider(
+            AuthUserIdentity(
+                uid = "admin_1",
+                email = BOOTSTRAPPED_ADMIN_EMAIL,
+                isEmailVerified = true
+            )
+        )
+        val vm = createViewModel(repo, authProvider = adminAuth, uid = "admin_1")
+        val snackbars = mutableListOf<String>()
+        activateViewModelStreams(vm, snackbars)
+
+        // 1. Short name fails with explicit snackbar (never silent)
+        var shortResult: Boolean? = null
+        vm.createTeam("kyiv_north", "A") { shortResult = it }
+        assertEquals(false, shortResult)
+        assertEquals(EnStrings.adminTeamNameInvalidError, snackbars.last())
+
+        // 2. Invalid 1-char ID fails with explicit snackbar
+        var badIdResult: Boolean? = null
+        vm.createTeam("x", "Kyiv North") { badIdResult = it }
+        assertEquals(false, badIdResult)
+        assertEquals(EnStrings.adminTeamIdInvalidError, snackbars.last())
+
+        // 3. Ukrainian name with blank ID auto-transliterates and creates team cleanly
+        var createdOk: Boolean? = null
+        vm.createTeam("", "Івано-Франківськ") { createdOk = it }
+        advanceUntilIdle()
+        assertEquals(true, createdOk)
+        assertEquals(EnStrings.savedSyncedMessage, snackbars.last())
+        assertTrue(vm.teamsMap.value.containsKey("ivano_frankivsk"))
+        assertEquals("Івано-Франківськ", vm.teamsMap.value["ivano_frankivsk"]?.name)
+
+        // 4. Duplicate team ID fails with explicit duplicate snackbar
+        var dupResult: Boolean? = null
+        vm.createTeam("ivano-frankivsk", "Duplicate Team") { dupResult = it }
+        assertEquals(false, dupResult)
+        assertEquals(EnStrings.adminTeamAlreadyExistsError, snackbars.last())
+    }
 }

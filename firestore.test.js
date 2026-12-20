@@ -3858,6 +3858,37 @@ test("v1 Legacy v0 animal backfill: Admin paginates limit(50) and migrates pre-v
   }
 });
 
+test("v1 Teams: atomic Admin createTeam + TEAM_CREATED activity_logs batch succeeds and returns in limit(50) directory", async () => {
+  await seedRoles();
+  const now = new Date(Date.now() - 2000);
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: "punkfranuk@gmail.com", email_verified: true })
+    .firestore();
+
+  const batch = adminDb.batch();
+  batch.set(adminDb.collection("teams").doc("ivano_frankivsk"), {
+    name: "Івано-Франківськ",
+    isActive: true,
+    createdAt: now,
+    updatedAt: now,
+  });
+  batch.set(adminDb.collection("activity_logs").doc("log_abcdef1234567890"), {
+    actorUid: ADMIN_UID,
+    actorName: "Admin Lead",
+    actorRole: "admin",
+    action: "TEAM_CREATED",
+    targetId: "ivano_frankivsk",
+    targetName: "Івано-Франківськ",
+    details: "Created team ivano_frankivsk",
+    createdAt: now,
+  });
+  await assertSucceeds(batch.commit());
+
+  const listSnap = await assertSucceeds(adminDb.collection("teams").limit(50).get());
+  assert.ok(listSnap.docs.some((d) => d.id === "ivano_frankivsk" && d.data().name === "Івано-Франківськ"));
+});
+
+
 
 
 

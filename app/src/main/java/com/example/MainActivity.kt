@@ -1049,6 +1049,9 @@ internal fun PawGuardAuthenticatedShell(
                                     emailLookupResult = adminEmailLookupResult,
                                     emailLookupPerformed = adminEmailLookupPerformed,
                                     onCreateTeam = { id, name -> viewModel.createTeam(id, name) },
+                                    onCreateTeamWithResult = { id, name, onResult ->
+                                        viewModel.createTeam(id, name, onResult)
+                                    },
                                     onUpdateTeam = { id, name, active -> viewModel.updateTeam(id, name, active) },
                                     onUpdateUserTeams = { target, ids -> viewModel.updateUserTeams(target, ids) },
                                     onToggleShowArchived = { viewModel.toggleAdminArchivedView() },

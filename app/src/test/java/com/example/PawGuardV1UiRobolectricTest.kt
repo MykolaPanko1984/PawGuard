@@ -375,6 +375,63 @@ class PawGuardV1UiRobolectricTest {
     }
 
     @Test
+    fun adminCreateTeam_autoFillsSlugFromUkrainianName_andPreservesInputOnFailure() {
+        var submittedId: String? = null
+        var submittedName: String? = null
+        var nextSuccess = false
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppStrings provides UkStrings) {
+                PawGuardTheme {
+                    AdminDashboardScreen(
+                        animals = emptyList(),
+                        users = emptyList(),
+                        activityLogs = emptyList(),
+                        currentUserRole = UserRole.ADMIN,
+                        currentUserId = "admin_1",
+                        isExporting = false,
+                        onUpdateUserRole = { _, _ -> },
+                        onExportPdf = {},
+                        onExportCsv = {},
+                        teams = emptyList(),
+                        onCreateTeamWithResult = { id, name, onResult ->
+                            submittedId = id
+                            submittedName = name
+                            onResult(nextSuccess)
+                        }
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("admin_dashboard_screen")
+            .performScrollToNode(hasTestTag("admin_teams_section"))
+        composeTestRule.onNodeWithTag("admin_create_team_btn").assertIsNotEnabled()
+
+        composeTestRule.onNodeWithTag("admin_new_team_name_input")
+            .performTextInput("Івано-Франківськ")
+        composeTestRule.waitForIdle()
+
+        // Button becomes enabled automatically because Team ID is auto-transliterated
+        composeTestRule.onNodeWithTag("admin_create_team_btn").assertIsEnabled()
+
+        // Failed submit keeps inputs intact
+        nextSuccess = false
+        composeTestRule.onNodeWithTag("admin_create_team_btn").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("ivano_frankivsk", submittedId)
+        assertEquals("Івано-Франківськ", submittedName)
+        composeTestRule.onNodeWithTag("admin_create_team_btn").assertIsEnabled()
+
+        // Successful submit clears inputs
+        nextSuccess = true
+        composeTestRule.onNodeWithTag("admin_create_team_btn").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("admin_create_team_btn").assertIsNotEnabled()
+    }
+
+    @Test
     fun directLookupStates_andCatalogModeTabs_renderExpectedVariants() {
         var lookupResult by mutableStateOf<DirectAnimalLookupResult>(
             DirectAnimalLookupResult.PermissionDenied("Denied")

@@ -28,6 +28,57 @@ const val MAX_UPDATE_HISTORY_ENTRIES = 50
 
 fun isValidTeamId(id: String?): Boolean = !id.isNullOrBlank() && TEAM_ID_REGEX.matches(id)
 
+private val CYRILLIC_TO_LATIN: Map<Char, String> = mapOf(
+    'а' to "a", 'б' to "b", 'в' to "v", 'г' to "h", 'ґ' to "g",
+    'д' to "d", 'е' to "e", 'є' to "ye", 'ж' to "zh", 'з' to "z",
+    'и' to "y", 'і' to "i", 'ї' to "yi", 'й' to "y", 'к' to "k",
+    'л' to "l", 'м' to "m", 'н' to "n", 'о' to "o", 'п' to "p",
+    'р' to "r", 'с' to "s", 'т' to "t", 'у' to "u", 'ф' to "f",
+    'х' to "kh", 'ц' to "ts", 'ч' to "ch", 'ш' to "sh", 'щ' to "shch",
+    'ь' to "", 'ю' to "yu", 'я' to "ya", 'ы' to "y", 'э' to "e",
+    'ё' to "yo", 'ъ' to ""
+)
+
+/**
+ * Live-sanitizes Team ID input while typing: lowercases, transliterates Ukrainian/Cyrillic
+ * characters, converts spaces/hyphens to underscores, and keeps only [a-z0-9_].
+ */
+fun sanitizeTeamIdInput(raw: String): String {
+    val sb = StringBuilder(raw.length)
+    var prevUnderscore = false
+    for (ch in raw.lowercase()) {
+        val mapped = CYRILLIC_TO_LATIN[ch]
+        when {
+            mapped != null -> {
+                if (mapped.isNotEmpty()) {
+                    sb.append(mapped)
+                    prevUnderscore = false
+                }
+            }
+            ch in 'a'..'z' || ch in '0'..'9' -> {
+                sb.append(ch)
+                prevUnderscore = false
+            }
+            ch == '_' || ch == '-' || ch == ' ' || ch == '.' || ch == '/' -> {
+                if (!prevUnderscore && sb.isNotEmpty()) {
+                    sb.append('_')
+                    prevUnderscore = true
+                }
+            }
+        }
+        if (sb.length >= 40) break
+    }
+    return sb.toString().take(40)
+}
+
+/** Finalizes a raw team ID or team name into a trimmed slug suitable for `isValidTeamId`. */
+fun normalizeTeamIdForSubmit(raw: String): String =
+    sanitizeTeamIdInput(raw).trim('_').take(40)
+
+/** Generates a valid `a-z, 0-9, _` team ID suggestion from a human-readable team name. */
+fun suggestTeamIdFromName(name: String): String =
+    normalizeTeamIdForSubmit(name)
+
 fun normalizeTagNumber(raw: String?): String? {
     val cleaned = raw?.trim()?.uppercase()?.take(MAX_TAG_NUMBER_LENGTH).orEmpty()
     return cleaned.ifEmpty { null }

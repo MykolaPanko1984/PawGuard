@@ -96,6 +96,10 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import com.example.data.TeamBadgeInfo
 import com.example.model.MAX_TEAMS_LIMIT
+import com.example.model.isValidTeamId
+import com.example.model.normalizeTeamIdForSubmit
+import com.example.model.sanitizeTeamIdInput
+import com.example.model.suggestTeamIdFromName
 import com.example.ui.components.resolveTeamDisplayName
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.StatusPlacedGreen
@@ -127,6 +131,7 @@ fun AdminDashboardScreen(
     emailLookupResult: UserProfile? = null,
     emailLookupPerformed: Boolean = false,
     onCreateTeam: ((String, String) -> Unit)? = null,
+    onCreateTeamWithResult: ((String, String, (Boolean) -> Unit) -> Unit)? = null,
     onUpdateTeam: ((String, String, Boolean) -> Unit)? = null,
     onUpdateUserTeams: ((UserProfile, List<String>) -> Unit)? = null,
     onToggleShowArchived: (() -> Unit)? = null,
@@ -148,7 +153,9 @@ fun AdminDashboardScreen(
     var pendingBlockUser by remember { mutableStateOf<UserProfile?>(null) }
     var blockReasonDraft by remember { mutableStateOf("") }
     var newTeamIdDraft by remember { mutableStateOf("") }
+    var newTeamIdManuallyEdited by remember { mutableStateOf(false) }
     var newTeamNameDraft by remember { mutableStateOf("") }
+    var isCreatingTeam by remember { mutableStateOf(false) }
     var renamingTeam by remember { mutableStateOf<TeamBadgeInfo?>(null) }
     var renameTeamNameDraft by remember { mutableStateOf("") }
     var editingTeamsUser by remember { mutableStateOf<UserProfile?>(null) }
@@ -496,45 +503,102 @@ fun AdminDashboardScreen(
                             }
                         }
 
-                        if (onCreateTeam != null) {
+                        if (onCreateTeam != null || onCreateTeamWithResult != null) {
+                            val trimmedName = newTeamNameDraft.trim()
+                            val resolvedTeamId = normalizeTeamIdForSubmit(newTeamIdDraft)
+                            val nameTooShort = newTeamNameDraft.isNotBlank() && trimmedName.length < 2
+                            val idInvalid = newTeamIdDraft.isNotBlank() && !isValidTeamId(resolvedTeamId)
+                            val idDuplicate = resolvedTeamId.isNotEmpty() && teamsMap.containsKey(resolvedTeamId)
+                            val canSubmitNewTeam = !teamLimitReached &&
+                                !isCreatingTeam &&
+                                trimmedName.length in 2..80 &&
+                                isValidTeamId(resolvedTeamId) &&
+                                !idDuplicate
+
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
-                                    value = newTeamIdDraft,
-                                    onValueChange = { newTeamIdDraft = it.lowercase(Locale.ROOT).take(40) },
-                                    label = { Text(strings.adminTeamIdLabel) },
-                                    singleLine = true,
-                                    enabled = !teamLimitReached,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("admin_new_team_id_input")
-                                )
-                                OutlinedTextField(
                                     value = newTeamNameDraft,
-                                    onValueChange = { newTeamNameDraft = it.take(80) },
+                                    onValueChange = { updated ->
+                                        newTeamNameDraft = updated.take(80)
+                                        if (!newTeamIdManuallyEdited) {
+                                            newTeamIdDraft = suggestTeamIdFromName(newTeamNameDraft)
+                                        }
+                                    },
                                     label = { Text(strings.adminTeamNameLabel) },
                                     singleLine = true,
-                                    enabled = !teamLimitReached,
+                                    enabled = !teamLimitReached && !isCreatingTeam,
+                                    isError = nameTooShort,
+                                    supportingText = if (nameTooShort) {
+                                        { Text(strings.adminTeamNameInvalidError) }
+                                    } else {
+                                        null
+                                    },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("admin_new_team_name_input")
                                 )
+                                OutlinedTextField(
+                                    value = newTeamIdDraft,
+                                    onValueChange = { updated ->
+                                        val sanitized = sanitizeTeamIdInput(updated)
+                                        newTeamIdDraft = sanitized
+                                        newTeamIdManuallyEdited = sanitized.isNotEmpty()
+                                    },
+                                    label = { Text(strings.adminTeamIdLabel) },
+                                    singleLine = true,
+                                    enabled = !teamLimitReached && !isCreatingTeam,
+                                    isError = idInvalid || idDuplicate,
+                                    supportingText = {
+                                        Text(
+                                            when {
+                                                idDuplicate -> strings.adminTeamAlreadyExistsError
+                                                idInvalid -> strings.adminTeamIdInvalidError
+                                                else -> strings.adminTeamIdHelper
+                                            }
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("admin_new_team_id_input")
+                                )
                                 Button(
                                     onClick = {
-                                        val cleanId = newTeamIdDraft.trim()
-                                        val cleanName = newTeamNameDraft.trim()
-                                        if (cleanId.isNotEmpty() && cleanName.isNotEmpty()) {
-                                            onCreateTeam(cleanId, cleanName)
-                                            newTeamIdDraft = ""
-                                            newTeamNameDraft = ""
+                                        if (canSubmitNewTeam) {
+                                            val submitId = resolvedTeamId
+                                            val submitName = trimmedName
+                                            if (onCreateTeamWithResult != null) {
+                                                isCreatingTeam = true
+                                                onCreateTeamWithResult(submitId, submitName) { succeeded ->
+                                                    isCreatingTeam = false
+                                                    if (succeeded) {
+                                                        newTeamNameDraft = ""
+                                                        newTeamIdDraft = ""
+                                                        newTeamIdManuallyEdited = false
+                                                    }
+                                                }
+                                            } else {
+                                                onCreateTeam?.invoke(submitId, submitName)
+                                                newTeamNameDraft = ""
+                                                newTeamIdDraft = ""
+                                                newTeamIdManuallyEdited = false
+                                            }
                                         }
                                     },
-                                    enabled = !teamLimitReached && newTeamIdDraft.isNotBlank() && newTeamNameDraft.isNotBlank(),
+                                    enabled = canSubmitNewTeam,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("admin_create_team_btn")
                                 ) {
-                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    if (isCreatingTeam) {
+                                        CircularProgressIndicator(
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(18.dp),
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    } else {
+                                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    }
                                     Spacer(Modifier.width(6.dp))
                                     Text(strings.adminCreateTeamAction)
                                 }
