@@ -222,7 +222,9 @@ fun TeamAndPrivateBadges(
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 shape = RoundedCornerShape(50),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)),
-                modifier = Modifier.testTag("${testTagPrefix}_team_badge")
+                modifier = Modifier
+                    .align(Alignment.CenterVertically)
+                    .testTag("${testTagPrefix}_team_badge")
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -252,7 +254,8 @@ fun TeamAndPrivateBadges(
                 tooltipText = strings.privateBadgeTooltip,
                 contentDescription = "${strings.privateBadgeLabel}: ${strings.privateBadgeTooltip}",
                 triggerTestTag = "${testTagPrefix}_private_badge",
-                tooltipTestTag = "${testTagPrefix}_private_badge_tooltip"
+                tooltipTestTag = "${testTagPrefix}_private_badge_tooltip",
+                modifier = Modifier.align(Alignment.CenterVertically)
             ) {
                 Surface(
                     color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -268,10 +271,10 @@ fun TeamAndPrivateBadges(
                             imageVector = Icons.Default.Lock,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "🔒 ${strings.privateBadgeLabel}",
+                            text = strings.privateBadgeLabel,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
