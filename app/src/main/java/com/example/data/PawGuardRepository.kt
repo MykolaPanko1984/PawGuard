@@ -40,6 +40,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -91,14 +92,16 @@ class PawGuardRepository(
         radiusMeters: Double,
         userTeamIds: List<String>?,
         forceRefresh: Boolean,
-        respectCooldown: Boolean
+        respectCooldown: Boolean,
+        includePrivate: Boolean
     ): Result<V1AnimalsQueryResult> = v1DataSource.fetchPublicAnimalsInArea(
         centerLatitude = centerLatitude,
         centerLongitude = centerLongitude,
         radiusMeters = radiusMeters,
         userTeamIds = userTeamIds,
         forceRefresh = forceRefresh,
-        respectCooldown = respectCooldown
+        respectCooldown = respectCooldown,
+        includePrivate = includePrivate
     )
 
     override suspend fun fetchMyTeamAnimals(
@@ -491,7 +494,7 @@ class PawGuardRepository(
         )
     }
 
-    override fun observeAnimals(): Flow<AnimalsSnapshotResult> = flow {
+    override fun observeAnimals(includePrivate: Boolean): Flow<AnimalsSnapshotResult> = flow {
         val uid = requireUserId()
         // Ensure Firebase Auth has a minted ID token ready for Firestore's credentials provider
         // before opening the real-time Listen stream (prevents post-login PERMISSION_DENIED races).
@@ -501,13 +504,16 @@ class PawGuardRepository(
             // Proceed and let Firestore report any genuine auth/network failure
         }
         val path = "animals"
-        val query = db.collection("animals")
+        val publicQuery = db.collection("animals")
             .whereEqualTo("isArchived", false)
             .whereEqualTo("isPrivate", false)
             .orderBy("updatedAt", Query.Direction.DESCENDING)
             .limit(MAX_ANIMALS_QUERY_LIMIT)
-        emitAll(
-            query.snapshots(MetadataChanges.INCLUDE)
+
+        // Reuse the already-deployed (isArchived, isPrivate, updatedAt) composite index for both
+        // public and private streams so admins see all active animals immediately with zero new indexes.
+        val sourceFlow: Flow<AnimalsSnapshotResult> = if (!includePrivate) {
+            publicQuery.snapshots(MetadataChanges.INCLUDE)
                 .map { snapshot ->
                     val list = snapshot.documents
                         .mapNotNull { it.toSafeAnimalRecord() }
@@ -519,6 +525,36 @@ class PawGuardRepository(
                         quotaExceeded = false
                     )
                 }
+        } else {
+            val privateQuery = db.collection("animals")
+                .whereEqualTo("isArchived", false)
+                .whereEqualTo("isPrivate", true)
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .limit(MAX_ANIMALS_QUERY_LIMIT)
+            combine(
+                publicQuery.snapshots(MetadataChanges.INCLUDE),
+                privateQuery.snapshots(MetadataChanges.INCLUDE)
+            ) { publicSnap, privateSnap ->
+                val mergedById = linkedMapOf<String, AnimalRecord>()
+                for (doc in publicSnap.documents) {
+                    doc.toSafeAnimalRecord()?.let { mergedById[it.id] = it }
+                }
+                for (doc in privateSnap.documents) {
+                    doc.toSafeAnimalRecord()?.let { mergedById[it.id] = it }
+                }
+                val list = mergedById.values
+                    .sortedByDescending { it.updatedAt?.seconds ?: it.createdAt?.seconds ?: 0L }
+                AnimalsSnapshotResult(
+                    animals = list,
+                    isFromCache = publicSnap.metadata.isFromCache && privateSnap.metadata.isFromCache,
+                    hasPendingWrites = publicSnap.metadata.hasPendingWrites() || privateSnap.metadata.hasPendingWrites(),
+                    quotaExceeded = false
+                )
+            }
+        }
+
+        emitAll(
+            sourceFlow
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
                         .filterIsInstance<FirebaseFirestoreException>()
@@ -530,8 +566,21 @@ class PawGuardRepository(
                     }
                     if (isQuotaExceededError(error)) {
                         val cached = try {
-                            query.get(Source.CACHE).await().documents
+                            val merged = linkedMapOf<String, AnimalRecord>()
+                            publicQuery.get(Source.CACHE).await().documents
                                 .mapNotNull { it.toSafeAnimalRecord() }
+                                .forEach { merged[it.id] = it }
+                            if (includePrivate) {
+                                db.collection("animals")
+                                    .whereEqualTo("isArchived", false)
+                                    .whereEqualTo("isPrivate", true)
+                                    .orderBy("updatedAt", Query.Direction.DESCENDING)
+                                    .limit(MAX_ANIMALS_QUERY_LIMIT)
+                                    .get(Source.CACHE).await().documents
+                                    .mapNotNull { it.toSafeAnimalRecord() }
+                                    .forEach { merged[it.id] = it }
+                            }
+                            merged.values
                                 .sortedByDescending { it.updatedAt?.seconds ?: it.createdAt?.seconds ?: 0L }
                         } catch (_: Exception) {
                             emptyList()

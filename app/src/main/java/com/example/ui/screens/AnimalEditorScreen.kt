@@ -245,19 +245,34 @@ fun AnimalEditorScreen(
     var viewerInitialIndex by remember { mutableStateOf(0) }
 
     // PawGuard v1 team & privacy state
-    val userActiveTeams = remember(userTeamIds, teamsMap) {
-        userTeamIds.mapNotNull { id ->
-            val info = teamsMap[id]
-            when {
-                info != null -> info.takeIf { it.isActive }
-                teamsMap.isEmpty() -> TeamBadgeInfo(id = id, name = id, isActive = true)
-                else -> null
+    val isAdmin = userRole == UserRole.ADMIN
+    val userActiveTeams = remember(userTeamIds, teamsMap, isAdmin) {
+        if (isAdmin) {
+            val activeFromDir = teamsMap.values.filter { it.isActive }
+            val fallbackOwn = if (teamsMap.isEmpty()) {
+                userTeamIds.map { id -> TeamBadgeInfo(id = id, name = id, isActive = true) }
+            } else {
+                emptyList()
             }
-        }.sortedBy { it.name.lowercase(Locale.ROOT) }
+            (activeFromDir + fallbackOwn)
+                .distinctBy { it.id }
+                .sortedBy { it.name.lowercase(Locale.ROOT) }
+        } else {
+            userTeamIds.mapNotNull { id ->
+                val info = teamsMap[id]
+                when {
+                    info != null -> info.takeIf { it.isActive }
+                    teamsMap.isEmpty() -> TeamBadgeInfo(id = id, name = id, isActive = true)
+                    else -> null
+                }
+            }.sortedBy { it.name.lowercase(Locale.ROOT) }
+        }
     }
-    val initialTeamId = remember(existingAnimal?.id, userTeamIds, userActiveTeams, isPendingUser) {
+    val initialTeamId = remember(existingAnimal?.id, userTeamIds, userActiveTeams, isPendingUser, isAdmin) {
         if (isPendingUser) {
             null
+        } else if (isAdmin && existingAnimal != null) {
+            existingAnimal.teamId?.takeIf { it.isNotBlank() }
         } else {
             resolveInitialTeamId(
                 userTeamIds = userTeamIds,
@@ -299,21 +314,24 @@ fun AnimalEditorScreen(
         selectedTeamId = next.teamId
         isPrivate = next.isPrivate
     }
-    val selectableEditTeams = remember(userActiveTeams, existingAnimal?.teamId, userTeamIds, teamsMap) {
+    val selectableEditTeams = remember(userActiveTeams, existingAnimal?.teamId, userTeamIds, teamsMap, isAdmin) {
         val list = userActiveTeams.toMutableList()
         val existingTeam = existingAnimal?.teamId?.takeIf { it.isNotBlank() }
-        if (existingTeam != null && existingTeam in userTeamIds && list.none { it.id == existingTeam }) {
+        if (existingTeam != null && (isAdmin || existingTeam in userTeamIds) && list.none { it.id == existingTeam }) {
             val badge = teamsMap[existingTeam] ?: TeamBadgeInfo(existingTeam, existingTeam, isActive = false)
             list.add(0, badge)
         }
         list.toList()
     }
-    val isSingleActiveTeamCreate = !isPendingUser && existingAnimal == null && userActiveTeams.size == 1
-    val showMainTeamSelector = !isPendingUser && userTeamIds.isNotEmpty() && (
-        (existingAnimal == null && userActiveTeams.size >= 2) ||
-            (existingAnimal != null && selectableEditTeams.isNotEmpty())
+    val isSingleActiveTeamCreate = !isPendingUser && !isAdmin && existingAnimal == null && userActiveTeams.size == 1
+    val showMainTeamSelector = !isPendingUser && (
+        (isAdmin && selectableEditTeams.isNotEmpty()) ||
+            (userTeamIds.isNotEmpty() && (
+                (existingAnimal == null && userActiveTeams.size >= 2) ||
+                    (existingAnimal != null && selectableEditTeams.isNotEmpty())
+                ))
         )
-    val showTeamOnlyToggle = !isPendingUser && userTeamIds.isNotEmpty() && teamPrivacyState.teamId != null
+    val showTeamOnlyToggle = !isPendingUser && (isAdmin || userTeamIds.isNotEmpty()) && teamPrivacyState.teamId != null
 
     val removedExistingMediaIds = rememberSaveable(
         saver = listSaver(

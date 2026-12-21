@@ -232,7 +232,7 @@ export const AnimalEditorModal: React.FC<{
   // If teams directory finishes loading after modal mount on a 1-team create, auto-select once
   const autoAppliedTeamRef = useRef(false);
   useEffect(() => {
-    if (autoAppliedTeamRef.current || existingAnimal || isPending) return;
+    if (autoAppliedTeamRef.current || existingAnimal || isPending || isAdmin) return;
     if (form.teamId === null && userActiveTeams.length === 1) {
       const next = resolveInitialTeamId(userTeamIds, new Set(userActiveTeams.map((t) => t.id)));
       if (next) {
@@ -240,7 +240,7 @@ export const AnimalEditorModal: React.FC<{
         setForm((prev) => (prev.teamId === null ? { ...prev, teamId: next } : prev));
       }
     }
-  }, [existingAnimal, isPending, form.teamId, userTeamIds, userActiveTeams]);
+  }, [existingAnimal, isPending, isAdmin, form.teamId, userTeamIds, userActiveTeams]);
 
   const [draftRestoredNotice] = useState(() => loadEditorDraft<EditorDraftState>(draftKey) !== null);
   const [tagInput, setTagInput] = useState('');
@@ -1014,9 +1014,10 @@ export const AnimalEditorModal: React.FC<{
             const showPrimaryTeamPicker =
               !isPending &&
               (userActiveTeams.length >= 2 ||
+                (isAdmin && selectableTeams.length >= 1) ||
                 (Boolean(existingAnimal) && selectableTeams.length >= 1));
             const showPrivateToggle =
-              !isPending && userTeamIds.length >= 1 && form.teamId !== null;
+              !isPending && (isAdmin || userTeamIds.length >= 1) && form.teamId !== null;
             const selectedTeamName = form.teamId
               ? teamsMap.get(form.teamId)?.name ?? form.teamId
               : '';
@@ -1148,7 +1149,7 @@ export const AnimalEditorModal: React.FC<{
                     />
                   </div>
 
-                  {!isPending && !existingAnimal && userActiveTeams.length === 1 && (
+                  {!isPending && !isAdmin && !existingAnimal && userActiveTeams.length === 1 && (
                     <div>
                       <label
                         htmlFor="editor-details-team-select"

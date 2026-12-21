@@ -38,7 +38,7 @@ interface PawGuardRepositoryContract {
     fun observeUserProfile(uid: String): Flow<UserProfile?>
     fun observeAllUsersForAdmin(): Flow<List<UserProfile>>
     fun observeApprovedDirectoryUsers(): Flow<List<UserProfile>>
-    fun observeAnimals(): Flow<AnimalsSnapshotResult>
+    fun observeAnimals(includePrivate: Boolean = false): Flow<AnimalsSnapshotResult>
     fun observeAnimalMedia(animalId: String): Flow<List<AnimalMedia>>
     fun observeActivityLogs(isAdmin: Boolean, currentUid: String): Flow<List<ActivityLog>>
 
@@ -152,7 +152,8 @@ interface PawGuardRepositoryContract {
         radiusMeters: Double,
         userTeamIds: List<String>? = null,
         forceRefresh: Boolean = false,
-        respectCooldown: Boolean = true
+        respectCooldown: Boolean = true,
+        includePrivate: Boolean = false
     ): Result<V1AnimalsQueryResult> = Result.success(
         V1AnimalsQueryResult(animals = emptyList(), isTruncated = false, fromCache = false)
     )

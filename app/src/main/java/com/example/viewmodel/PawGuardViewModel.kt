@@ -351,9 +351,10 @@ class PawGuardViewModel(
     // SharingStarted.Lazily prevents detaching & re-reading the entire registry on every brief app switch.
     val animalsState: StateFlow<UiState<List<AnimalRecord>>> = combine(
         _retryTrigger,
-        accountStatus
-    ) { _, status -> status }
-        .flatMapLatest { status ->
+        accountStatus,
+        isActiveAdmin
+    ) { _, status, activeAdmin -> status to activeAdmin }
+        .flatMapLatest { (status, activeAdmin) ->
             when (status) {
                 AccountAccessState.LOADING -> {
                     _hasPendingWrites.value = false
@@ -368,7 +369,7 @@ class PawGuardViewModel(
                     _quotaExceeded.value = false
                     flowOf(UiState.Success(emptyList()))
                 }
-                AccountAccessState.APPROVED -> repository.observeAnimals()
+                AccountAccessState.APPROVED -> repository.observeAnimals(includePrivate = activeAdmin)
                     .map<com.example.data.AnimalsSnapshotResult, UiState<List<AnimalRecord>>> { snap ->
                         _hasPendingWrites.value = snap.hasPendingWrites
                         _isFromCache.value = snap.isFromCache
@@ -897,7 +898,8 @@ class PawGuardViewModel(
                     radiusMeters = radiusMeters,
                     userTeamIds = userTeamIds.value,
                     forceRefresh = false,
-                    respectCooldown = true
+                    respectCooldown = true,
+                    includePrivate = hasActiveAdminAccess()
                 ).onSuccess { res ->
                     if (res.throttled) {
                         _areaSearchCooldownUntilMs.value = System.currentTimeMillis() + res.retryAfterMs

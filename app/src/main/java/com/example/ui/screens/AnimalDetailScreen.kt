@@ -162,15 +162,27 @@ fun AnimalDetailScreen(
     var viewerPages by remember { mutableStateOf<List<FullScreenMediaPage>?>(null) }
     var viewerInitialIndex by remember { mutableStateOf(0) }
 
-    val userActiveTeams = remember(userTeamIds, teamsMap) {
-        userTeamIds.mapNotNull { id ->
-            val info = teamsMap[id]
-            when {
-                info != null -> info.takeIf { it.isActive }
-                teamsMap.isEmpty() -> TeamBadgeInfo(id = id, name = id, isActive = true)
-                else -> null
+    val userActiveTeams = remember(userTeamIds, teamsMap, userRole) {
+        if (userRole == UserRole.ADMIN) {
+            val activeFromDir = teamsMap.values.filter { it.isActive }
+            val fallbackOwn = if (teamsMap.isEmpty()) {
+                userTeamIds.map { id -> TeamBadgeInfo(id = id, name = id, isActive = true) }
+            } else {
+                emptyList()
             }
-        }.sortedBy { it.name.lowercase(Locale.ROOT) }
+            (activeFromDir + fallbackOwn)
+                .distinctBy { it.id }
+                .sortedBy { it.name.lowercase(Locale.ROOT) }
+        } else {
+            userTeamIds.mapNotNull { id ->
+                val info = teamsMap[id]
+                when {
+                    info != null -> info.takeIf { it.isActive }
+                    teamsMap.isEmpty() -> TeamBadgeInfo(id = id, name = id, isActive = true)
+                    else -> null
+                }
+            }.sortedBy { it.name.lowercase(Locale.ROOT) }
+        }
     }
     val canEdit = userRole.canWrite() &&
         (animal.resolvedStatus() != AnimalStatus.PLACED || userRole == UserRole.ADMIN)

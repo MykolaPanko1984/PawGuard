@@ -44,6 +44,7 @@ import com.example.model.UserStatus
 import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.AnimalEditorScreen
 import com.example.ui.theme.PawGuardTheme
+import com.example.model.UiState
 import com.example.viewmodel.AiParseState
 import com.example.viewmodel.PawGuardTab
 import com.example.viewmodel.PawGuardViewModel
@@ -502,5 +503,122 @@ class AdminTeamsLifecycleE2ETest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains("Рудий Пес")
+    }
+
+    @Test
+    fun adminSeesAllAnimalsIncludingOtherTeamPrivateCards_whileNonAdminDoesNot() {
+        val adminProfile = UserProfile(
+            id = "admin_all",
+            uid = "admin_all",
+            displayName = "Admin User",
+            email = "admin@pawguard.test",
+            role = UserRole.ADMIN.wireValue,
+            status = UserStatus.APPROVED.wireValue,
+            teamIds = emptyList()
+        )
+        val volunteerProfile = UserProfile(
+            id = "vol_other",
+            uid = "vol_other",
+            displayName = "Volunteer",
+            email = "vol@pawguard.test",
+            role = UserRole.VOLUNTEER.wireValue,
+            status = UserStatus.APPROVED.wireValue,
+            teamIds = listOf("team_alpha")
+        )
+        val publicUnassigned = AnimalRecord(
+            id = "animal_public_none",
+            name = "Stray No Team",
+            teamId = null,
+            isPrivate = false
+        )
+        val publicTeamA = AnimalRecord(
+            id = "animal_public_a",
+            name = "Alpha Public",
+            teamId = "team_alpha",
+            isPrivate = false
+        )
+        val privateTeamB = AnimalRecord(
+            id = "animal_private_b",
+            name = "Beta Private Secret",
+            teamId = "team_beta",
+            isPrivate = true
+        )
+        val teams = listOf(
+            TeamBadgeInfo(id = "team_alpha", name = "Alpha Rescue", isActive = true),
+            TeamBadgeInfo(id = "team_beta", name = "Beta Rescue", isActive = true)
+        )
+
+        val adminRepo = FakePawGuardRepository(
+            actorUid = adminProfile.uid,
+            actorName = adminProfile.displayName,
+            initialProfile = adminProfile,
+            initialUsers = listOf(adminProfile, volunteerProfile),
+            initialAnimals = listOf(publicUnassigned, publicTeamA, privateTeamB)
+        ).also { it.setTeams(teams) }
+        val adminVm = buildTestViewModel(repo = adminRepo, uid = adminProfile.uid, email = adminProfile.email)
+
+        val volRepo = FakePawGuardRepository(
+            actorUid = volunteerProfile.uid,
+            actorName = volunteerProfile.displayName,
+            initialProfile = volunteerProfile,
+            initialUsers = listOf(adminProfile, volunteerProfile),
+            initialAnimals = listOf(publicUnassigned, publicTeamA, privateTeamB)
+        ).also { it.setTeams(teams) }
+        val volVm = buildTestViewModel(repo = volRepo, uid = volunteerProfile.uid, email = volunteerProfile.email)
+
+        composeTestRule.setContent {
+            val adminAnimals by adminVm.animalsState.collectAsStateWithLifecycle()
+            val volAnimals by volVm.animalsState.collectAsStateWithLifecycle()
+            val adminTeams by adminVm.teamsMap.collectAsStateWithLifecycle()
+            val adminTeamIds by adminVm.userTeamIds.collectAsStateWithLifecycle()
+            val _keepAlive = Pair(adminAnimals, volAnimals)
+            CompositionLocalProvider(LocalAppStrings provides EnStrings) {
+                PawGuardTheme {
+                    AnimalEditorScreen(
+                        existingAnimal = privateTeamB,
+                        existingMedia = emptyList(),
+                        initialLat = 48.9226,
+                        initialLon = 24.7111,
+                        aiParseState = AiParseState.Idle,
+                        isSaving = false,
+                        onParseMedicalCard = { _, _, _ -> },
+                        onResetAiState = {},
+                        onSave = { _, _, _, _ -> },
+                        onBack = {},
+                        userRole = UserRole.ADMIN,
+                        userTeamIds = adminTeamIds,
+                        teamsMap = adminTeams
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            val adminReady = (adminVm.animalsState.value as? UiState.Success)?.data?.size == 3
+            val volReady = (volVm.animalsState.value as? UiState.Success)?.data?.size == 2
+            adminReady && volReady && adminVm.teamsMap.value.size == 2
+        }
+        composeTestRule.waitForIdle()
+
+        val adminIds = (adminVm.animalsState.value as UiState.Success).data.map { it.id }.toSet()
+        val volIds = (volVm.animalsState.value as UiState.Success).data.map { it.id }.toSet()
+        assertEquals(setOf("animal_public_none", "animal_public_a", "animal_private_b"), adminIds)
+        assertEquals(setOf("animal_public_none", "animal_public_a"), volIds)
+
+        // Admin with userTeamIds = [] still sees No team + BOTH active teams in Add/Edit Animal
+        composeTestRule.onNodeWithTag("editor_team_selector")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag("editor_team_option_none")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag("editor_team_option_team_alpha")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Alpha Rescue")
+        composeTestRule.onNodeWithTag("editor_team_option_team_beta")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Beta Rescue")
     }
 }

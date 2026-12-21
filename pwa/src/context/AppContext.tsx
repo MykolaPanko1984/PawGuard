@@ -546,7 +546,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setQuotaExceeded(true);
           setIsFromCache(true);
           setAnimalsError(null);
-          void getCachedAnimals(firebase.db).then((cached) => {
+          void getCachedAnimals(firebase.db, { includePrivate: isAdmin }).then((cached) => {
             if (!active) return;
             if (cached.length > 0) {
               setAnimals(cached);
@@ -557,13 +557,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setAnimalsError(err.message);
           setAnimalsLoading(false);
         }
-      }
+      },
+      { includePrivate: isAdmin }
     );
     return () => {
       active = false;
       unsub();
     };
-  }, [firebase, userUid, accountStatus, retryTick]);
+  }, [firebase, userUid, accountStatus, isAdmin, retryTick]);
 
   // Role-scoped activity logs listener — lazy-loaded when visiting Admin/Alerts to conserve daily read quota
   useEffect(() => {
@@ -637,9 +638,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const userActiveTeams = useMemo(() => {
+    if (isAdmin) return activeTeams;
     const idSet = new Set(userTeamIds);
     return activeTeams.filter((t) => idSet.has(t.id));
-  }, [activeTeams, userTeamIds]);
+  }, [activeTeams, userTeamIds, isAdmin]);
 
   const refreshTeamsDirectory = useCallback(
     async (forceRefresh = true) => {
@@ -743,7 +745,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const res = await fetchPublicAnimalsInArea(firebase.db, lat, lng, radiusMeters, {
           session: { uid: userUid, teamIds: userTeamIds },
           forceRefresh,
-          respectCooldown: true
+          respectCooldown: true,
+          includePrivate: isAdmin
         });
         if (res.throttled) {
           setAreaSearchCooldownUntil(Date.now() + res.retryAfterMs);
@@ -760,7 +763,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setAreaSearchLoading(false);
       }
     },
-    [firebase, userUid, accountStatus, userTeamIds]
+    [firebase, userUid, accountStatus, userTeamIds, isAdmin]
   );
 
   const clearAreaSearch = useCallback(() => {

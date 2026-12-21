@@ -169,6 +169,7 @@ export async function fetchPublicAnimalsInArea(
     session?: SessionContext;
     forceRefresh?: boolean;
     respectCooldown?: boolean;
+    includePrivate?: boolean;
   } = {}
 ): Promise<V1AnimalsQueryResult> {
   const cache = options.cache ?? pawGuardV1Cache;
@@ -176,7 +177,9 @@ export async function fetchPublicAnimalsInArea(
     cache.syncSession(options.session.uid, options.session.teamIds);
   }
 
-  const cacheKey = buildPublicAreaCacheKey(centerLatitude, centerLongitude, radiusMeters);
+  const includePrivate = Boolean(options.includePrivate);
+  const baseCacheKey = buildPublicAreaCacheKey(centerLatitude, centerLongitude, radiusMeters);
+  const cacheKey = includePrivate ? `${baseCacheKey}|admin_all` : baseCacheKey;
   if (!options.forceRefresh) {
     const cached = cache.getAnimalList(cacheKey);
     if (cached) {
@@ -205,17 +208,20 @@ export async function fetchPublicAnimalsInArea(
 
   cache.recordAreaSearch();
   const bounds = getNormalizedGeohashBounds6(centerLatitude, centerLongitude, radiusMeters);
+  const privacyFlags = includePrivate ? [false, true] : [false];
   const snapshots = await Promise.all(
-    bounds.map(([startHash, endHash]) =>
-      getDocs(
-        query(
-          collection(db, 'animals'),
-          where('isArchived', '==', false),
-          where('isPrivate', '==', false),
-          orderBy('geohash'),
-          startAt(startHash),
-          endAt(endHash),
-          limit(MAP_QUERY_PAGE_LIMIT)
+    bounds.flatMap(([startHash, endHash]) =>
+      privacyFlags.map((isPrivateFlag) =>
+        getDocs(
+          query(
+            collection(db, 'animals'),
+            where('isArchived', '==', false),
+            where('isPrivate', '==', isPrivateFlag),
+            orderBy('geohash'),
+            startAt(startHash),
+            endAt(endHash),
+            limit(MAP_QUERY_PAGE_LIMIT)
+          )
         )
       )
     )

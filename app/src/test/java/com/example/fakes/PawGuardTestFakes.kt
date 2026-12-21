@@ -288,7 +288,7 @@ class FakePawGuardRepository(
                 .sortedBy { it.displayName.lowercase() }
         }
 
-    override fun observeAnimals(): Flow<AnimalsSnapshotResult> = flow {
+    override fun observeAnimals(includePrivate: Boolean): Flow<AnimalsSnapshotResult> = flow {
         observeAnimalsSubscriptions++
         val error = animalsLoadError
         if (error != null) {
@@ -296,7 +296,11 @@ class FakePawGuardRepository(
         }
         _animalsSnapshot.collect { snap ->
             if (snap != null) {
-                emit(snap.copy(animals = snap.animals.filterNot { it.isArchived }))
+                emit(
+                    snap.copy(
+                        animals = snap.animals.filter { !it.isArchived && (includePrivate || !it.isPrivate) }
+                    )
+                )
             }
         }
     }
@@ -673,10 +677,11 @@ class FakePawGuardRepository(
         radiusMeters: Double,
         userTeamIds: List<String>?,
         forceRefresh: Boolean,
-        respectCooldown: Boolean
+        respectCooldown: Boolean,
+        includePrivate: Boolean
     ): Result<V1AnimalsQueryResult> {
         areaSearchCalls++
-        val list = currentAnimals().filter { !it.isArchived && !it.isPrivate }
+        val list = currentAnimals().filter { !it.isArchived && (includePrivate || !it.isPrivate) }
         return Result.success(
             V1AnimalsQueryResult(
                 animals = list,

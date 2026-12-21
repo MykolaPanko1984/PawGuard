@@ -131,12 +131,14 @@ class PawGuardV1QueryCoordinator(
         teamIds: List<String>? = null,
         forceRefresh: Boolean = false,
         respectCooldown: Boolean = true,
+        includePrivate: Boolean = false,
         queryBound: suspend (GeohashBound) -> List<AnimalRecord>
     ): V1AnimalsQueryResult {
         if (uid != null) {
             cache.syncSession(uid, teamIds)
         }
-        val cacheKey = buildPublicAreaCacheKey(centerLatitude, centerLongitude, radiusMeters)
+        val baseKey = buildPublicAreaCacheKey(centerLatitude, centerLongitude, radiusMeters)
+        val cacheKey = if (includePrivate) "$baseKey|admin_all" else baseKey
         if (!forceRefresh) {
             cache.getAnimalList(cacheKey)?.let { cached ->
                 return V1AnimalsQueryResult(
@@ -334,7 +336,8 @@ class PawGuardV1DataSource(
         radiusMeters: Double,
         userTeamIds: List<String>? = null,
         forceRefresh: Boolean = false,
-        respectCooldown: Boolean = true
+        respectCooldown: Boolean = true,
+        includePrivate: Boolean = false
     ): Result<V1AnimalsQueryResult> = runCatching {
         val uid = requireUserId()
         coordinator.fetchPublicAnimalsInArea(
@@ -344,9 +347,10 @@ class PawGuardV1DataSource(
             uid = uid,
             teamIds = userTeamIds,
             forceRefresh = forceRefresh,
-            respectCooldown = respectCooldown
+            respectCooldown = respectCooldown,
+            includePrivate = includePrivate
         ) { bound ->
-            db.collection("animals")
+            val publicDocs = db.collection("animals")
                 .whereEqualTo("isArchived", false)
                 .whereEqualTo("isPrivate", false)
                 .orderBy("geohash")
@@ -357,6 +361,22 @@ class PawGuardV1DataSource(
                 .await()
                 .documents
                 .mapNotNull { it.toSafeAnimalRecord() }
+            if (!includePrivate) {
+                publicDocs
+            } else {
+                val privateDocs = db.collection("animals")
+                    .whereEqualTo("isArchived", false)
+                    .whereEqualTo("isPrivate", true)
+                    .orderBy("geohash")
+                    .startAt(bound.startHash)
+                    .endAt(bound.endHash)
+                    .limit(MAP_QUERY_PAGE_LIMIT.toLong())
+                    .get()
+                    .await()
+                    .documents
+                    .mapNotNull { it.toSafeAnimalRecord() }
+                publicDocs + privateDocs
+            }
         }
     }
 

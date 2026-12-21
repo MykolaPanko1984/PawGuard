@@ -440,6 +440,66 @@ describe('5. Caches, session wipe, cooldown, direct URL lookup, and atomic mutat
     expect(mockGetDocs.mock.calls.length).toBeGreaterThan(readsBeforeExpiry);
   });
 
+  it('includes private team animals for admin area searches and isolates admin cache keys from public-only cache', async () => {
+    const cache = new PawGuardV1Cache({
+      listTtlMs: 90_000,
+      areaSearchCooldownMs: 0
+    });
+
+    mockGetDocs.mockImplementation((qObj: { __query?: Array<{ __where?: unknown[] }> }) => {
+      const clauses = qObj?.__query ?? [];
+      const isPrivateClause = clauses.find(
+        (c) => Array.isArray(c.__where) && c.__where[0] === 'isPrivate'
+      );
+      const isPrivateValue = isPrivateClause?.__where?.[2];
+      if (isPrivateValue === true) {
+        return Promise.resolve({
+          docs: [
+            makeFakeDocSnap('pet_private_beta', {
+              name: 'Secret Beta',
+              latitude: 48.92,
+              longitude: 24.71,
+              geohash: computePublicGeohash6(48.92, 24.71),
+              teamId: 'team_beta',
+              isPrivate: true,
+              isArchived: false
+            })
+          ]
+        });
+      }
+      return Promise.resolve({
+        docs: [
+          makeFakeDocSnap('pet_public_1', {
+            name: 'Public Buddy',
+            latitude: 48.92,
+            longitude: 24.71,
+            geohash: computePublicGeohash6(48.92, 24.71),
+            teamId: null,
+            isPrivate: false,
+            isArchived: false
+          })
+        ]
+      });
+    });
+
+    const publicOnly = await fetchPublicAnimalsInArea(fakeDb, 48.92, 24.71, 1500, {
+      cache,
+      session: { uid: 'admin_1', teamIds: [] },
+      includePrivate: false
+    });
+    expect(publicOnly.animals.map((a) => a.id)).toEqual(['pet_public_1']);
+
+    const adminAll = await fetchPublicAnimalsInArea(fakeDb, 48.92, 24.71, 1500, {
+      cache,
+      session: { uid: 'admin_1', teamIds: [] },
+      includePrivate: true
+    });
+    expect(adminAll.fromCache).toBe(false);
+    expect(new Set(adminAll.animals.map((a) => a.id))).toEqual(
+      new Set(['pet_public_1', 'pet_private_beta'])
+    );
+  });
+
   it('loads teams directory once per session (0 extra reads for badges) and wipes ALL caches on signOut, uid change, or teamIds change', async () => {
     const cache = new PawGuardV1Cache();
     mockGetDocs.mockResolvedValue({

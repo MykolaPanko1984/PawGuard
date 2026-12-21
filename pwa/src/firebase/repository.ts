@@ -449,23 +449,57 @@ export function observeUserProfile(
   );
 }
 
-export async function getCachedAnimals(db: Firestore): Promise<AnimalRecord[]> {
+function sortAnimalsDesc(animals: AnimalRecord[]): AnimalRecord[] {
+  return animals.sort(
+    (a, b) =>
+      (b.updatedAt?.seconds ?? b.createdAt?.seconds ?? 0) -
+      (a.updatedAt?.seconds ?? a.createdAt?.seconds ?? 0)
+  );
+}
+
+function mergeAnimalLists(publicList: AnimalRecord[], privateList: AnimalRecord[]): AnimalRecord[] {
+  const merged = new Map<string, AnimalRecord>();
+  for (const animal of publicList) {
+    merged.set(animal.id, animal);
+  }
+  for (const animal of privateList) {
+    merged.set(animal.id, animal);
+  }
+  return sortAnimalsDesc(Array.from(merged.values()));
+}
+
+export async function getCachedAnimals(
+  db: Firestore,
+  options: { includePrivate?: boolean } = {}
+): Promise<AnimalRecord[]> {
   try {
-    const q = query(
+    const publicQuery = query(
       collection(db, 'animals'),
       where('isArchived', '==', false),
       where('isPrivate', '==', false),
       orderBy('updatedAt', 'desc'),
       limit(MAX_ANIMALS_QUERY_LIMIT)
     );
-    const snap = await getDocsFromCache(q);
-    return snap.docs
-      .map(parseAnimalDoc)
-      .sort(
-        (a, b) =>
-          (b.updatedAt?.seconds ?? b.createdAt?.seconds ?? 0) -
-          (a.updatedAt?.seconds ?? a.createdAt?.seconds ?? 0)
+    const publicSnap = await getDocsFromCache(publicQuery);
+    const publicAnimals = publicSnap.docs.map(parseAnimalDoc);
+    if (!options.includePrivate) {
+      return sortAnimalsDesc(publicAnimals);
+    }
+    let privateAnimals: AnimalRecord[] = [];
+    try {
+      const privateQuery = query(
+        collection(db, 'animals'),
+        where('isArchived', '==', false),
+        where('isPrivate', '==', true),
+        orderBy('updatedAt', 'desc'),
+        limit(MAX_ANIMALS_QUERY_LIMIT)
       );
+      const privateSnap = await getDocsFromCache(privateQuery);
+      privateAnimals = privateSnap.docs.map(parseAnimalDoc);
+    } catch {
+      // Private cache miss is non-fatal; still return cached public records.
+    }
+    return mergeAnimalLists(publicAnimals, privateAnimals);
   } catch {
     return [];
   }
@@ -474,34 +508,96 @@ export async function getCachedAnimals(db: Firestore): Promise<AnimalRecord[]> {
 export function observeAnimals(
   db: Firestore,
   onNext: (result: AnimalsSnapshotPayload) => void,
-  onError: (err: Error) => void
+  onError: (err: Error) => void,
+  options: { includePrivate?: boolean } = {}
 ): Unsubscribe {
-  const q = query(
+  const publicQuery = query(
     collection(db, 'animals'),
     where('isArchived', '==', false),
     where('isPrivate', '==', false),
     orderBy('updatedAt', 'desc'),
     limit(MAX_ANIMALS_QUERY_LIMIT)
   );
-  return onSnapshot(
-    q,
+
+  if (!options.includePrivate) {
+    return onSnapshot(
+      publicQuery,
+      { includeMetadataChanges: true },
+      (snap) => {
+        onNext({
+          animals: sortAnimalsDesc(snap.docs.map(parseAnimalDoc)),
+          isFromCache: snap.metadata.fromCache,
+          hasPendingWrites: snap.metadata.hasPendingWrites
+        });
+      },
+      (err) => onError(err)
+    );
+  }
+
+  const privateQuery = query(
+    collection(db, 'animals'),
+    where('isArchived', '==', false),
+    where('isPrivate', '==', true),
+    orderBy('updatedAt', 'desc'),
+    limit(MAX_ANIMALS_QUERY_LIMIT)
+  );
+
+  let publicAnimals: AnimalRecord[] = [];
+  let privateAnimals: AnimalRecord[] = [];
+  let hasPublic = false;
+  let hasPrivate = false;
+  let publicFromCache = false;
+  let privateFromCache = false;
+  let publicPendingWrites = false;
+  let privatePendingWrites = false;
+
+  const emitMerged = () => {
+    if (!hasPublic && !hasPrivate) return;
+    onNext({
+      animals: mergeAnimalLists(publicAnimals, privateAnimals),
+      isFromCache:
+        (hasPublic && publicFromCache) || (hasPrivate && privateFromCache),
+      hasPendingWrites:
+        (hasPublic && publicPendingWrites) || (hasPrivate && privatePendingWrites)
+    });
+  };
+
+  const unsubPublic = onSnapshot(
+    publicQuery,
     { includeMetadataChanges: true },
     (snap) => {
-      const animals = snap.docs
-        .map(parseAnimalDoc)
-        .sort(
-          (a, b) =>
-            (b.updatedAt?.seconds ?? b.createdAt?.seconds ?? 0) -
-            (a.updatedAt?.seconds ?? a.createdAt?.seconds ?? 0)
-        );
-      onNext({
-        animals,
-        isFromCache: snap.metadata.fromCache,
-        hasPendingWrites: snap.metadata.hasPendingWrites
-      });
+      publicAnimals = snap.docs.map(parseAnimalDoc);
+      hasPublic = true;
+      publicFromCache = snap.metadata.fromCache;
+      publicPendingWrites = snap.metadata.hasPendingWrites;
+      emitMerged();
     },
     (err) => onError(err)
   );
+
+  const unsubPrivate = onSnapshot(
+    privateQuery,
+    { includeMetadataChanges: true },
+    (snap) => {
+      privateAnimals = snap.docs.map(parseAnimalDoc);
+      hasPrivate = true;
+      privateFromCache = snap.metadata.fromCache;
+      privatePendingWrites = snap.metadata.hasPendingWrites;
+      emitMerged();
+    },
+    (err) => {
+      if (isQuotaExceededError(err)) {
+        onError(err);
+      } else {
+        console.warn('Admin private animals listener warning:', err);
+      }
+    }
+  );
+
+  return () => {
+    unsubPublic();
+    unsubPrivate();
+  };
 }
 
 export function observeAnimalMedia(
