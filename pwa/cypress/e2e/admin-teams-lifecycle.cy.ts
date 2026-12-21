@@ -75,6 +75,9 @@ describe('Admin Teams Lifecycle & Sign-Out Re-Login (Cypress E2E)', () => {
     cy.signInWithEmail(adminEmail, TEST_PASSWORD);
     cy.getByTestId('nav_tab_admin').should('be.visible');
     cy.getByTestId('account_loading_state').should('not.exist');
+
+    // Leave session signed out cleanly before the next test
+    cy.signOutPawGuard();
   });
 
   it('covers create, edit, assign, edit-while-assigned, multi-assign, unassign, and soft-delete (deactivate)', () => {
@@ -83,22 +86,22 @@ describe('Admin Teams Lifecycle & Sign-Out Re-Login (Cypress E2E)', () => {
     cy.openAdminTab();
 
     // 1. Create Team A and Team B
-    cy.getByTestId('admin_new_team_id_input').clear().type(teamAId);
-    cy.getByTestId('admin_new_team_name_input').clear().type(teamAInitialName);
-    cy.getByTestId('admin_create_team_btn').click();
+    cy.getByTestId('admin_new_team_id_input').should('not.be.disabled').clear().type(teamAId);
+    cy.getByTestId('admin_new_team_name_input').should('not.be.disabled').clear().type(teamAInitialName);
+    cy.getByTestId('admin_create_team_btn').should('not.be.disabled').click();
     cy.getByTestId(`admin_team_row_${teamAId}`).should('be.visible');
     cy.getByTestId(`admin_team_name_${teamAId}`).should('contain.text', teamAInitialName);
 
-    cy.getByTestId('admin_new_team_id_input').clear().type(teamBId);
-    cy.getByTestId('admin_new_team_name_input').clear().type(teamBName);
-    cy.getByTestId('admin_create_team_btn').click();
+    cy.getByTestId('admin_new_team_id_input').should('not.be.disabled').clear().type(teamBId);
+    cy.getByTestId('admin_new_team_name_input').should('not.be.disabled').clear().type(teamBName);
+    cy.getByTestId('admin_create_team_btn').should('not.be.disabled').click();
     cy.getByTestId(`admin_team_row_${teamBId}`).should('be.visible');
     cy.getByTestId(`admin_team_name_${teamBId}`).should('contain.text', teamBName);
 
     // 2. Edit (rename) Team A before assignment
-    cy.getByTestId(`admin_rename_team_${teamAId}`).click();
+    cy.getByTestId(`admin_rename_team_${teamAId}`).should('not.be.disabled').click();
     cy.getByTestId(`admin_rename_team_input_${teamAId}`).clear().type(teamARenamedBeforeAssign);
-    cy.getByTestId(`admin_rename_team_save_${teamAId}`).click();
+    cy.getByTestId(`admin_rename_team_save_${teamAId}`).should('not.be.disabled').click();
     cy.getByTestId(`admin_team_name_${teamAId}`).should('contain.text', teamARenamedBeforeAssign);
 
     // 3. Assign Team A to the volunteer
@@ -116,9 +119,9 @@ describe('Admin Teams Lifecycle & Sign-Out Re-Login (Cypress E2E)', () => {
     cy.task<string[]>('getEmulatorUserTeamIds', volunteerUid).should('deep.equal', [teamAId]);
 
     // 4. Edit (rename) Team A WHILE it is already assigned to the volunteer -> assignment stays valid
-    cy.getByTestId(`admin_rename_team_${teamAId}`).click();
+    cy.getByTestId(`admin_rename_team_${teamAId}`).should('not.be.disabled').click();
     cy.getByTestId(`admin_rename_team_input_${teamAId}`).clear().type(teamARenamedWhileAssigned);
-    cy.getByTestId(`admin_rename_team_save_${teamAId}`).click();
+    cy.getByTestId(`admin_rename_team_save_${teamAId}`).should('not.be.disabled').click();
     cy.getByTestId(`admin_team_name_${teamAId}`).should('contain.text', teamARenamedWhileAssigned);
 
     // Verify user badge immediately reflects the new team name and assignment persists in Firestore
@@ -169,7 +172,7 @@ describe('Admin Teams Lifecycle & Sign-Out Re-Login (Cypress E2E)', () => {
     cy.task<string[]>('getEmulatorUserTeamIds', volunteerUid).should('deep.equal', []);
 
     // 7. Soft-delete (deactivate) Team B per PawGuard v1 rules (hard delete is forbidden in firestore.rules)
-    cy.getByTestId(`admin_toggle_team_${teamBId}`).click();
+    cy.getByTestId(`admin_toggle_team_${teamBId}`).should('not.be.disabled').click();
     cy.getByTestId(`admin_team_inactive_badge_${teamBId}`).should('be.visible');
 
     // Deactivated team is no longer offered for new assignments
@@ -180,7 +183,7 @@ describe('Admin Teams Lifecycle & Sign-Out Re-Login (Cypress E2E)', () => {
     cy.getByTestId('admin_edit_teams_modal').contains('button', 'Cancel').click();
 
     // Reactivate Team B -> Inactive badge disappears and team is selectable again
-    cy.getByTestId(`admin_toggle_team_${teamBId}`).click();
+    cy.getByTestId(`admin_toggle_team_${teamBId}`).should('not.be.disabled').click();
     cy.getByTestId(`admin_team_inactive_badge_${teamBId}`).should('not.exist');
   });
 });

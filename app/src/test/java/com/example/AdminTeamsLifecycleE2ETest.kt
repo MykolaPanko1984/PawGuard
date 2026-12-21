@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -25,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AuthUserIdentity
 import com.example.data.PawGuardRepositoryContract
+import com.example.data.TeamBadgeInfo
 import com.example.fakes.FakeAuthIdentityProvider
 import com.example.fakes.FakeConnectivitySource
 import com.example.fakes.FakeLanguagePreferences
@@ -35,11 +37,14 @@ import com.example.localization.AppLanguage
 import com.example.localization.EnStrings
 import com.example.localization.LocalAppStrings
 import com.example.model.AccountAccessState
+import com.example.model.AnimalRecord
 import com.example.model.UserProfile
 import com.example.model.UserRole
 import com.example.model.UserStatus
 import com.example.ui.screens.AdminDashboardScreen
+import com.example.ui.screens.AnimalEditorScreen
 import com.example.ui.theme.PawGuardTheme
+import com.example.viewmodel.AiParseState
 import com.example.viewmodel.PawGuardTab
 import com.example.viewmodel.PawGuardViewModel
 import kotlinx.coroutines.flow.Flow
@@ -419,5 +424,83 @@ class AdminTeamsLifecycleE2ETest {
         composeTestRule.onNodeWithTag("account_loading_state").assertDoesNotExist()
         assertEquals(2, createdVms.size)
         assertNotSame(createdVms[0], createdVms[1])
+    }
+
+    @Test
+    fun externalTeamCreatedAndAssigned_reloadsTeamsDirectoryAndShowsTeamSelectorInEditor() {
+        val initialProfile = UserProfile(
+            id = "admin_sync",
+            uid = "admin_sync",
+            displayName = "Admin",
+            email = "admin@pawguard.test",
+            role = UserRole.ADMIN.wireValue,
+            status = UserStatus.APPROVED.wireValue,
+            teamIds = emptyList()
+        )
+        val existingAnimal = AnimalRecord(
+            id = "animal_1231213",
+            name = "1231213",
+            age = "5",
+            teamId = null,
+            isPrivate = false
+        )
+        val repo = FakePawGuardRepository(
+            actorUid = initialProfile.uid,
+            actorName = initialProfile.displayName,
+            initialProfile = initialProfile,
+            initialUsers = listOf(initialProfile),
+            initialAnimals = listOf(existingAnimal)
+        )
+        val vm = buildTestViewModel(repo = repo, uid = initialProfile.uid, email = initialProfile.email)
+
+        composeTestRule.setContent {
+            val teamsMap by vm.teamsMap.collectAsStateWithLifecycle()
+            val userTeamIds by vm.userTeamIds.collectAsStateWithLifecycle()
+            val accountStatus by vm.accountStatus.collectAsStateWithLifecycle()
+            val _keepAlive = accountStatus
+            CompositionLocalProvider(LocalAppStrings provides EnStrings) {
+                PawGuardTheme {
+                    AnimalEditorScreen(
+                        existingAnimal = existingAnimal,
+                        existingMedia = emptyList(),
+                        initialLat = 48.9226,
+                        initialLon = 24.7111,
+                        aiParseState = AiParseState.Idle,
+                        isSaving = false,
+                        onParseMedicalCard = { _, _, _ -> },
+                        onResetAiState = {},
+                        onSave = { _, _, _, _ -> },
+                        onBack = {},
+                        userTeamIds = userTeamIds,
+                        teamsMap = teamsMap
+                    )
+                }
+            }
+        }
+
+        // Initially user has 0 teams -> Team selector is hidden
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            vm.accountStatus.value == AccountAccessState.APPROVED
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("editor_team_selector").assertDoesNotExist()
+
+        // Simulate creating "Рудий Пес" on Web and assigning it to this user
+        repo.setTeams(listOf(TeamBadgeInfo(id = "rudyi_pes", name = "Рудий Пес", isActive = true)))
+        repo.setUserProfile(initialProfile.copy(teamIds = listOf("rudyi_pes")))
+
+        // ViewModel automatically reloads teams directory when userTeamIds updates
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            vm.teamsMap.value["rudyi_pes"]?.name == "Рудий Пес"
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("editor_team_selector")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag("editor_team_option_rudyi_pes")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Рудий Пес")
     }
 }

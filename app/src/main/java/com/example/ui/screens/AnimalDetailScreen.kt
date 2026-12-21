@@ -163,8 +163,14 @@ fun AnimalDetailScreen(
     var viewerInitialIndex by remember { mutableStateOf(0) }
 
     val userActiveTeams = remember(userTeamIds, teamsMap) {
-        userTeamIds.mapNotNull { id -> teamsMap[id]?.takeIf { it.isActive } }
-            .sortedBy { it.name.lowercase(Locale.ROOT) }
+        userTeamIds.mapNotNull { id ->
+            val info = teamsMap[id]
+            when {
+                info != null -> info.takeIf { it.isActive }
+                teamsMap.isEmpty() -> TeamBadgeInfo(id = id, name = id, isActive = true)
+                else -> null
+            }
+        }.sortedBy { it.name.lowercase(Locale.ROOT) }
     }
     val canEdit = userRole.canWrite() &&
         (animal.resolvedStatus() != AnimalStatus.PLACED || userRole == UserRole.ADMIN)

@@ -639,8 +639,14 @@ class PawGuardViewModel(
                         if (teams.isEmpty()) {
                             _catalogMode.value = CatalogMode.ALL
                             _myTeamAnimals.value = emptyList()
-                        } else if (cleared && _catalogMode.value == CatalogMode.MY_TEAM) {
-                            refreshMyTeamAnimals(forceRefresh = true)
+                        } else {
+                            val missingTeamMeta = teams.any { it !in _teamsMap.value }
+                            if (cleared || _teamsMap.value.isEmpty() || missingTeamMeta) {
+                                refreshTeamsDirectory(forceRefresh = true)
+                            }
+                            if (cleared && _catalogMode.value == CatalogMode.MY_TEAM) {
+                                refreshMyTeamAnimals(forceRefresh = true)
+                            }
                         }
                     }
                 }
@@ -787,7 +793,7 @@ class PawGuardViewModel(
             _activityLogsRequested.value = true
         }
         if (tab == PawGuardTab.ADMIN && hasActiveAdminAccess()) {
-            refreshTeamsDirectory(forceRefresh = false)
+            refreshTeamsDirectory(forceRefresh = true)
         }
     }
 
@@ -795,6 +801,11 @@ class PawGuardViewModel(
         _editorSaveError.value = null
         _selectedAnimalId.value = animalId
         _subScreen.value = PawGuardSubScreen.Detail(animalId)
+        if (accountStatus.value == AccountAccessState.APPROVED &&
+            (_teamsMap.value.isEmpty() || userTeamIds.value.any { it !in _teamsMap.value })
+        ) {
+            refreshTeamsDirectory(forceRefresh = true)
+        }
         fetchDirectAnimal(animalId)
     }
 
@@ -833,11 +844,22 @@ class PawGuardViewModel(
     fun refreshTeamsDirectory(forceRefresh: Boolean = false) {
         if (accountStatus.value != AccountAccessState.APPROVED) return
         viewModelScope.launch {
-            repository.loadTeamsDirectory(
-                userTeamIds = userTeamIds.value,
-                forceRefresh = forceRefresh
-            ).onSuccess { map ->
-                _teamsMap.value = map
+            var attempt = 0
+            while (attempt < 3 && accountStatus.value == AccountAccessState.APPROVED) {
+                val result = repository.loadTeamsDirectory(
+                    userTeamIds = userTeamIds.value,
+                    forceRefresh = forceRefresh || attempt > 0
+                )
+                if (result.isSuccess) {
+                    _teamsMap.value = result.getOrDefault(emptyMap())
+                    return@launch
+                }
+                val err = result.exceptionOrNull()
+                attempt += 1
+                Log.w(TAG, "Failed to load teams directory (attempt $attempt/3)", err)
+                if (attempt < 3) {
+                    kotlinx.coroutines.delay(500L * attempt)
+                }
             }
         }
     }
@@ -1265,6 +1287,11 @@ class PawGuardViewModel(
         resetAiParseState()
         resetVoiceParseState()
         _selectedAnimalId.value = animalId
+        if (accountStatus.value == AccountAccessState.APPROVED &&
+            (_teamsMap.value.isEmpty() || userTeamIds.value.any { it !in _teamsMap.value })
+        ) {
+            refreshTeamsDirectory(forceRefresh = true)
+        }
         _subScreen.value = PawGuardSubScreen.Editor(
             animalId = animalId,
             lat = resolvedLat,

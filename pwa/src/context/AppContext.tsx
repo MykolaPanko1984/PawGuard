@@ -677,13 +677,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [firebase, userUid, accountStatus, retryTick]);
 
-  // Reset catalogMode back to 'all' if user loses all teams
+  // Reset catalogMode back to 'all' if user loses all teams, or refresh teams directory when userTeamIds changes
+  const userTeamIdsKey = userTeamIds.join(',');
   useEffect(() => {
     if (userTeamIds.length === 0) {
       setCatalogModeState('all');
       setMyTeamAnimals([]);
+      return;
     }
-  }, [userTeamIds]);
+    if (accountStatus === 'approved') {
+      void refreshTeamsDirectory(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userTeamIdsKey, accountStatus]);
 
   const refreshMyTeamAnimals = useCallback(
     async (forceRefresh = true) => {

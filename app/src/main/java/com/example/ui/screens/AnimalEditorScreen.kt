@@ -246,8 +246,14 @@ fun AnimalEditorScreen(
 
     // PawGuard v1 team & privacy state
     val userActiveTeams = remember(userTeamIds, teamsMap) {
-        userTeamIds.mapNotNull { id -> teamsMap[id]?.takeIf { it.isActive } }
-            .sortedBy { it.name.lowercase(Locale.ROOT) }
+        userTeamIds.mapNotNull { id ->
+            val info = teamsMap[id]
+            when {
+                info != null -> info.takeIf { it.isActive }
+                teamsMap.isEmpty() -> TeamBadgeInfo(id = id, name = id, isActive = true)
+                else -> null
+            }
+        }.sortedBy { it.name.lowercase(Locale.ROOT) }
     }
     val initialTeamId = remember(existingAnimal?.id, userTeamIds, userActiveTeams, isPendingUser) {
         if (isPendingUser) {

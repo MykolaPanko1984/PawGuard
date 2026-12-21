@@ -287,16 +287,39 @@ class PawGuardV1DataSource(
         forceRefresh: Boolean = false
     ): Result<Map<String, TeamBadgeInfo>> = runCatching {
         val uid = requireUserId()
+        try {
+            auth.currentUser?.getIdToken(false)?.await()
+        } catch (_: Exception) {
+            // Best-effort token warm-up; proceed so offline cache still works.
+        }
         coordinator.loadTeamsDirectory(
             uid = uid,
             teamIds = userTeamIds,
             forceRefresh = forceRefresh
         ) {
-            db.collection("teams")
+            val snapshot = db.collection("teams")
                 .limit(MAX_TEAMS_LIMIT.toLong())
                 .get()
                 .await()
-                .toObjects(Team::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            snapshot.documents.mapNotNull { doc ->
+                val id = doc.id.trim()
+                if (id.isBlank()) return@mapNotNull null
+                val name = doc.getString("name")?.trim()?.takeIf { it.isNotEmpty() } ?: id
+                val isActive = doc.getBoolean("isActive") ?: true
+                Team(
+                    id = id,
+                    name = name,
+                    isActive = isActive,
+                    createdAt = doc.getTimestamp(
+                        "createdAt",
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ),
+                    updatedAt = doc.getTimestamp(
+                        "updatedAt",
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                )
+            }
         }
     }
 

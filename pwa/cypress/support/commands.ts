@@ -7,6 +7,7 @@ declare global {
       ): Chainable<JQuery<HTMLElement>>;
       signInWithEmail(email: string, password: string): Chainable<void>;
       signOutPawGuard(): Chainable<void>;
+      ensureSignedOut(): Chainable<void>;
       openAdminTab(): Chainable<void>;
     }
   }
@@ -19,8 +20,24 @@ Cypress.Commands.add(
   }
 );
 
+Cypress.Commands.add('ensureSignedOut', () => {
+  // Firebase Auth persists sessions in IndexedDB (firebaseLocalStorageDb), which Cypress does not
+  // clear between tests. Wait for either auth_screen or the authenticated topbar logout button,
+  // and sign out if a previous test left an active session.
+  cy.get('[data-testid="auth_screen"], [data-testid="topbar_logout_button"]', {
+    timeout: 20_000
+  })
+    .should('be.visible')
+    .then(($el) => {
+      if ($el.filter('[data-testid="topbar_logout_button"]').length > 0) {
+        cy.getByTestId('topbar_logout_button').click();
+      }
+    });
+  cy.getByTestId('auth_screen', { timeout: 20_000 }).should('be.visible');
+});
+
 Cypress.Commands.add('signInWithEmail', (email: string, password: string) => {
-  cy.getByTestId('auth_screen').should('be.visible');
+  cy.ensureSignedOut();
   cy.getByTestId('auth_language_en_button').click();
   cy.getByTestId('auth_email_input').clear().type(email);
   cy.getByTestId('auth_password_input').clear().type(password, { log: false });

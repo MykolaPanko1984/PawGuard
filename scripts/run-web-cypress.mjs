@@ -12,14 +12,15 @@ const DATABASE_ID =
 const isWindows = process.platform === 'win32';
 const npmCmd = isWindows ? process.env.ComSpec ?? 'cmd.exe' : 'npm';
 
-function spawnNpm(npmArgs, extraEnv) {
+function spawnNpm(npmArgs, extraEnv, { detached = false } = {}) {
   const args = isWindows ? ['/d', '/s', '/c', `npm ${npmArgs.join(' ')}`] : npmArgs;
   return spawn(npmCmd, args, {
     env: {
       ...process.env,
       ...extraEnv
     },
-    stdio: 'inherit'
+    stdio: 'inherit',
+    detached: !isWindows && detached
   });
 }
 
@@ -50,12 +51,24 @@ const sharedEnv = {
 
 const viteServer = spawnNpm(
   ['--prefix', 'pwa', 'run', 'dev', '--', '--host', '127.0.0.1', '--port', PORT, '--strictPort'],
-  sharedEnv
+  sharedEnv,
+  { detached: true }
 );
 
 function cleanupServer() {
-  if (!viteServer.killed) {
-    viteServer.kill('SIGTERM');
+  if (viteServer.killed || !viteServer.pid) return;
+  try {
+    if (!isWindows) {
+      process.kill(-viteServer.pid, 'SIGTERM');
+    } else {
+      viteServer.kill('SIGTERM');
+    }
+  } catch {
+    try {
+      viteServer.kill('SIGTERM');
+    } catch {
+      // Process already exited
+    }
   }
 }
 
