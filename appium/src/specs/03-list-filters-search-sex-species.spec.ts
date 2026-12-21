@@ -20,6 +20,7 @@ describe('PawGuard Android — List Search, Sex & Species Filters', () => {
     // 1. Filter by species = CAT -> Luna Appium visible, Rex Appium hidden
     await animalsListPage.selectSpeciesFilter('cat');
     await animalsListPage.waitForAnimalCardById(SEEDED_ANIMALS.femaleCat.id, 10000);
+    await animalsListPage.waitForAnimalCardHiddenById(SEEDED_ANIMALS.maleDog.id, 5000);
     assert.equal(
       await animalsListPage.isAnimalCardVisibleById(SEEDED_ANIMALS.maleDog.id),
       false,
@@ -28,11 +29,12 @@ describe('PawGuard Android — List Search, Sex & Species Filters', () => {
 
     // Reset filters -> both cards return
     await animalsListPage.resetFiltersIfVisible();
-    await animalsListPage.waitForAnimalCardById(SEEDED_ANIMALS.maleDog.id, 10000);
+    await animalsListPage.waitForAnimalCardById(SEEDED_ANIMALS.maleDog.id, 15000);
 
     // 2. Filter by sex = MALE -> Rex Appium visible, Luna Appium hidden
     await animalsListPage.selectSexFilter('male');
-    await animalsListPage.waitForAnimalCardById(SEEDED_ANIMALS.maleDog.id, 10000);
+    await animalsListPage.waitForAnimalCardById(SEEDED_ANIMALS.maleDog.id, 15000);
+    await animalsListPage.waitForAnimalCardHiddenById(SEEDED_ANIMALS.femaleCat.id, 5000);
     assert.equal(
       await animalsListPage.isAnimalCardVisibleById(SEEDED_ANIMALS.femaleCat.id),
       false,
@@ -41,11 +43,12 @@ describe('PawGuard Android — List Search, Sex & Species Filters', () => {
 
     // Reset filters before search verification
     await animalsListPage.resetFiltersIfVisible();
-    await animalsListPage.waitForAnimalCardById(SEEDED_ANIMALS.femaleCat.id, 10000);
+    await animalsListPage.waitForAnimalCardById(SEEDED_ANIMALS.femaleCat.id, 15000);
 
     // 3. Search by unique seeded pet name -> narrows list to matching animal
     await animalsListPage.search(SEEDED_ANIMALS.femaleCat.name);
     await animalsListPage.waitForAnimalCardById(SEEDED_ANIMALS.femaleCat.id, 10000);
+    await animalsListPage.waitForAnimalCardHiddenById(SEEDED_ANIMALS.maleDog.id, 5000);
     assert.equal(
       await animalsListPage.isAnimalCardVisibleById(SEEDED_ANIMALS.maleDog.id),
       false,
@@ -54,7 +57,7 @@ describe('PawGuard Android — List Search, Sex & Species Filters', () => {
 
     // Clear all filters and confirm both seeded animals are restored
     await animalsListPage.resetFiltersIfVisible();
-    await animalsListPage.waitForAnimalCardById(SEEDED_ANIMALS.maleDog.id, 10000);
-    await animalsListPage.waitForAnimalCardById(SEEDED_ANIMALS.femaleCat.id, 10000);
+    await animalsListPage.waitForAnimalCardById(SEEDED_ANIMALS.maleDog.id, 15000);
+    await animalsListPage.waitForAnimalCardById(SEEDED_ANIMALS.femaleCat.id, 15000);
   });
 });

@@ -151,6 +151,80 @@ export async function scrollVerticallyToTestTag(
 }
 
 /**
+ * Vertically scrolls inside a specific scrollable container (e.g., Compose `LazyColumn`)
+ * until `targetTag` becomes visible. Swipes stay strictly inside the container bounds so
+ * sticky headers and bottom navigation bars are never accidentally dragged.
+ */
+export async function scrollContainerVerticallyToTestTag(
+  containerTag: string,
+  targetTag: string,
+  timeoutMs = 15000,
+  maxSwipesPerDirection = 4
+): Promise<ChainablePromiseElement> {
+  const deadline = Date.now() + timeoutMs;
+  const container = await waitForTestTag(containerTag, timeoutMs);
+  const target = $(byTestTag(targetTag));
+
+  if (await isTestTagDisplayed(targetTag)) {
+    return target;
+  }
+
+  // Wait briefly for in-flight Compose recomposition or Firestore snapshot updates before swiping
+  const initialWaitMs = Math.min(1500, Math.max(0, deadline - Date.now()));
+  if (initialWaitMs > 0) {
+    const appearedImmediately = await browser
+      .waitUntil(async () => isTestTagDisplayed(targetTag), {
+        timeout: initialWaitMs,
+        interval: 200
+      })
+      .catch(() => false);
+    if (appearedImmediately) {
+      return target;
+    }
+  }
+
+  const { width: windowWidth, height: windowHeight } = await driver.getWindowRect();
+
+  while (Date.now() < deadline) {
+    const loc = await container.getLocation();
+    const size = await container.getSize();
+    const top = Math.max(loc.y, 0);
+    const bottom = Math.min(loc.y + size.height, windowHeight - 1);
+    const usableHeight = Math.max(bottom - top, 120);
+    const centerX = Math.min(Math.max(loc.x + size.width * 0.5, 1), windowWidth - 1);
+    const downStartY = top + usableHeight * 0.78;
+    const downEndY = top + usableHeight * 0.22;
+    const upStartY = top + usableHeight * 0.22;
+    const upEndY = top + usableHeight * 0.78;
+
+    for (let attempt = 0; attempt < maxSwipesPerDirection && Date.now() < deadline; attempt++) {
+      await performSwipe(centerX, downStartY, centerX, downEndY);
+      if (await isTestTagDisplayed(targetTag)) {
+        return target;
+      }
+    }
+
+    for (let attempt = 0; attempt < maxSwipesPerDirection && Date.now() < deadline; attempt++) {
+      await performSwipe(centerX, upStartY, centerX, upEndY);
+      if (await isTestTagDisplayed(targetTag)) {
+        return target;
+      }
+    }
+
+    if (Date.now() < deadline) {
+      await browser.pause(350);
+      if (await isTestTagDisplayed(targetTag)) {
+        return target;
+      }
+    }
+  }
+
+  throw new Error(
+    `Expected Compose element with testTag="${targetTag}" to be displayed inside "${containerTag}" within ${timeoutMs}ms (including vertical scrolling)`
+  );
+}
+
+/**
  * Horizontally scrolls a Compose chip strip (anchored by one of `anchorTags` on the same row)
  * until `targetTag` becomes visible.
  */

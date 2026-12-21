@@ -2,8 +2,8 @@ import {
   byTestTag,
   byTextContains,
   isTestTagDisplayed,
+  scrollContainerVerticallyToTestTag,
   scrollHorizontallyToTestTag,
-  scrollVerticallyToTestTag,
   typeIntoTestTag,
   waitForTestTag
 } from '../support/selectors.js';
@@ -55,11 +55,30 @@ export class AnimalsListPage {
     if (await isTestTagDisplayed('clear_filters_button')) {
       const btn = $(byTestTag('clear_filters_button'));
       await btn.click();
+      await browser
+        .waitUntil(async () => !(await isTestTagDisplayed('clear_filters_button')), {
+          timeout: 5000,
+          interval: 200
+        })
+        .catch(() => undefined);
     }
   }
 
   async waitForAnimalCardById(animalId: string, timeoutMs = 15000): Promise<void> {
-    await waitForTestTag(`animal_card_${animalId}`, timeoutMs);
+    await scrollContainerVerticallyToTestTag(
+      'animals_lazy_list',
+      `animal_card_${animalId}`,
+      timeoutMs,
+      4
+    );
+  }
+
+  async waitForAnimalCardHiddenById(animalId: string, timeoutMs = 5000): Promise<void> {
+    await browser.waitUntil(async () => !(await this.isAnimalCardVisibleById(animalId)), {
+      timeout: timeoutMs,
+      interval: 200,
+      timeoutMsg: `Expected animal card "animal_card_${animalId}" to be hidden within ${timeoutMs}ms`
+    });
   }
 
   async isAnimalCardVisibleById(animalId: string): Promise<boolean> {
@@ -75,7 +94,12 @@ export class AnimalsListPage {
   }
 
   async scrollToAnimalCard(animalId: string): Promise<void> {
-    await scrollVerticallyToTestTag(`animal_card_${animalId}`, 'down', 6);
+    await scrollContainerVerticallyToTestTag(
+      'animals_lazy_list',
+      `animal_card_${animalId}`,
+      15000,
+      6
+    );
   }
 
   async getResultsCountText(): Promise<string> {
